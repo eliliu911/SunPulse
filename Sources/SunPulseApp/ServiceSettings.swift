@@ -70,8 +70,10 @@ struct ServiceSettingsSection: View {
             }
             if let err = service.lastError { Text(err).font(.caption).foregroundStyle(T.alert).textSelection(.enabled) }
             HStack {
-                Button(L("service.start")) { Task { await service.start(); await model.refreshAll() } }
-                    .disabled(isRunning || service.busy || service.helperURL == nil)
+                Button(service.needsRepair ? L("service.repair") : L("service.start")) {
+                    Task { await service.start(); await model.refreshAll() }
+                }
+                .disabled(isRunning || service.busy || service.helperURL == nil)
                 Button(L("service.stop")) { Task { await service.stop(); await model.refreshAll() } }
                     .disabled(!isLoaded || service.busy)
                 Button(L("service.restart")) { Task { await service.restart(); await model.refreshAll() } }
@@ -103,10 +105,11 @@ struct ServiceSettingsSection: View {
         switch service.state {
         case .unknown: "…"
         case .unavailable: L("service.state.unavailable")
-        case .notLoaded: L("service.state.notLoaded")
+        case .notLoaded: service.needsApproval ? L("service.state.needsApproval") : L("service.state.notLoaded")
         case .running: L("service.state.running")
         case .stopped(let code):
             code == nil || code == 0 ? (service.hasPasswordFile ? L("service.state.stopped") : L("service.state.waiting"))
+                : code == ServiceController.exConfig ? L("service.state.exConfig")
                 : String(format: L("service.state.failed"), Int(code!))
         }
     }

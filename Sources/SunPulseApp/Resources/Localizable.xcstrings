@@ -4702,6 +4702,57 @@
           }
         }
       }
+    },
+    "service.state.exConfig": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动失败（退出码 78：配置错误或签名不匹配，通常是 App 被替换后后台登记还指向旧版本）。点「修复并启动」会重新登记。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to start (exit code 78: configuration error or signature mismatch, usually because the app was replaced and the registration still points at the old copy). Click Repair and Start to register it again."
+          }
+        }
+      }
+    },
+    "service.repair": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修复并启动"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair and Start"
+          }
+        }
+      }
+    },
+    "service.state.needsApproval": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要在系统设置里批准"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs approval in System Settings"
+          }
+        }
+      }
     }
   }
 }

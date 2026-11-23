@@ -2,8 +2,9 @@
 # In-app update, started by SunPulse (Settings › About or the update banner) as
 #   /bin/sh update.sh <app pid> <staged SunPulse.app> <installed SunPulse.app> <agent label> <error file>
 # Waits for the app to quit, installs the staged copy next to the old one, swaps them by rename
-# (the old one is kept as .old until the new one is in place), re-registers it, restarts the
-# sunpulsed LaunchAgent and reopens the app. On failure it puts the old version back and leaves
+# (the old one is kept as .old until the new one is in place), re-registers it, stops the old
+# sunpulsed job and reopens the app, which registers the agent again for the new build.
+# On failure it puts the old version back and leaves
 # a message in <error file>, which the app shows on its next launch.
 # Only files under the installed app's folder and the staging folder are touched; the database,
 # settings, token and password in ~/Library/Application Support/SunPulse are left alone.
@@ -38,7 +39,10 @@ rm -rf "$DEST.new" "$DEST.old"
 mv "$DEST" "$DEST.old" || fail "could not move the old version aside"
 mv "$DEST.new" "$DEST" || fail "could not put the new version in place"
 "$LSREGISTER" -f "$DEST" || log "lsregister failed (ignored)"
-/bin/launchctl kickstart -k "gui/$(id -u)/$LABEL" || log "restart of $LABEL failed (not loaded?)"
+# The agent registration still names the old bundle (launchd would answer EX_CONFIG 78), so stop
+# the old job here; the reopened app sees the new build number and unregisters / registers the
+# agent again (SMAppService can only be driven from the app), which starts the new sunpulsed.
+/bin/launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || log "bootout of $LABEL skipped (not loaded)"
 rm -rf "$DEST.old" "$(dirname "$NEW")"
 rm -f "$ERR"
 log "installed"

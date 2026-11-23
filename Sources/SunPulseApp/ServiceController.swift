@@ -19,6 +19,8 @@ final class ServiceController {
     enum Mode: String { case smAppService = "SMAppService", userAgent = "~/Library/LaunchAgents" }
 
     var state: State = .unknown
+    /// `parent bundle version` launchd recorded when the agent was registered (SMAppService only).
+    var registeredBuild: String?
     var mode: Mode?
     var lastError: String?
     /// SMAppService says the user must allow it in System Settings → Login Items.
@@ -55,15 +57,33 @@ final class ServiceController {
     func refresh() async {
         guard helperURL != nil else { state = .unavailable; return }
         let (code, out) = await Self.launchctl(["print", target])
-        guard code == 0 else { state = .notLoaded; return }
+        guard code == 0 else { state = .notLoaded; registeredBuild = nil; return }
         state = Self.parse(out)
+        registeredBuild = Self.field("parent bundle version", in: out)
     }
 
-    nonisolated static func parse(_ text: String) -> State {
-        func value(_ key: String) -> String? {
-            text.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces) }
-                .first { $0.hasPrefix(key + " = ") }.map { String($0.dropFirst(key.count + 3)) }
+    /// EX_CONFIG: launchd could not use the registration (after the app was replaced, the agent
+    /// still points at the old bundle, so the helper is "not found" or fails its cdhash constraint).
+    static let exConfig = LaunchAgent.exConfig
+
+    /// The registration belongs to another build of the app, or launchd refuses to spawn it.
+    var needsRepair: Bool {
+        var lastExit: Int32?
+        if case .stopped(let code) = state { lastExit = code }
+        if LaunchAgent.needsReregistration(lastExit: lastExit, registeredBuild: registeredBuild, appBuild: AppVersion.build) {
+            return true
         }
+        if mode == .smAppService || FileManager.default.fileExists(atPath: bundledPlist.path) {
+            if case .running = state { return false }
+            if SMAppService.agent(plistName: LaunchAgent.plistName).status == .notFound, state != .notLoaded { return true }
+        }
+        return false
+    }
+
+    nonisolated static func field(_ key: String, in text: String) -> String? { LaunchAgent.printField(key, in: text) }
+
+    nonisolated static func parse(_ text: String) -> State {
+        func value(_ key: String) -> String? { field(key, in: text) }
         if value("state") == "running", let pid = value("pid").flatMap({ Int32($0) }) { return .running(pid: pid) }
         return .stopped(lastExit: value("last exit code").flatMap { Int32($0.prefix { $0 == "-" || $0.isNumber }) })
     }
@@ -71,17 +91,45 @@ final class ServiceController {
     // MARK: Actions
 
     /// Called at launch: keep the agent registered while auto start is on.
+    /// Also repairs a stale registration (app replaced, new build, EX_CONFIG) by registering again.
     func bootstrapIfNeeded() async {
+        Self.clearQuarantine()
         await refresh()
         guard autoStart, helperURL != nil else { return }
-        if state == .notLoaded { await register() } else { await refresh() }
+        // Not loaded (e.g. update.sh booted the old job out) or stale: register from scratch, since
+        // SMAppService.register() on an "enabled" item may not rebind it to this bundle.
+        if state == .notLoaded || needsRepair { await perform { await self.reregister() } }
+        else { await refresh() }
     }
 
+    /// Start button: unregister → register → start when the registration is missing or stale.
     func start() async {
         await perform {
             await self.refresh()
-            if self.state == .notLoaded { await self.register() }
+            if self.state == .notLoaded || self.needsRepair { await self.reregister() }
             _ = await Self.launchctl(["kickstart", self.target])
+        }
+    }
+
+    private func reregister() async {
+        NSLog("SunPulse: registering sunpulsed again (state \(state), registered build \(registeredBuild ?? "-"), app build \(AppVersion.build))")
+        await unregister()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await register()
+    }
+
+    /// A copy dragged from a download can carry com.apple.quarantine, which stops launchd from
+    /// running the helper. Strip it from this app's own bundle only.
+    nonisolated static func clearQuarantine() {
+        let root = Bundle.main.bundleURL
+        guard root.pathExtension == "app" else { return }
+        let name = "com.apple.quarantine"
+        var paths = [root.path]
+        if let e = FileManager.default.enumerator(atPath: root.path) {
+            for case let rel as String in e { paths.append(root.appendingPathComponent(rel).path) }
+        }
+        for p in paths where getxattr(p, name, nil, 0, 0, XATTR_NOFOLLOW) >= 0 {
+            removexattr(p, name, XATTR_NOFOLLOW)
         }
     }
 
@@ -95,7 +143,7 @@ final class ServiceController {
     func restart() async {
         await perform {
             await self.refresh()
-            if self.state == .notLoaded { await self.register() }
+            if self.state == .notLoaded || self.needsRepair { await self.reregister() }
             _ = await Self.launchctl(["kickstart", "-k", self.target])
         }
     }

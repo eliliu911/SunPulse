@@ -58,3 +58,21 @@ public enum LaunchAgent {
                                            format: .xml, options: 0)
     }
 }
+
+extension LaunchAgent {
+    /// EX_CONFIG: launchd cannot use the registration (e.g. it still points at a replaced app bundle).
+    public static let exConfig: Int32 = 78
+
+    /// `key = value` from `launchctl print` output.
+    public static func printField(_ key: String, in text: String) -> String? {
+        text.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix(key + " = ") }.map { String($0.dropFirst(key.count + 3)) }
+    }
+
+    /// Register again when launchd refused the job (78) or the registration came from another build.
+    public static func needsReregistration(lastExit: Int32?, registeredBuild: String?, appBuild: String) -> Bool {
+        if lastExit == exConfig { return true }
+        if let r = registeredBuild, r != appBuild { return true }
+        return false
+    }
+}
