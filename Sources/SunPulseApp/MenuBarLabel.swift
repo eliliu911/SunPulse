@@ -99,6 +99,7 @@ final class MenuBarImage {
         lastKey = key
         image = MenuBarRenderer.image(content, icon: o.icon, colored: colored)
         accessibilityText = "SunPulse " + content.plain(icon: o.icon)
+            + (content.alert ? " · " + String(format: L("menuBar.alerts"), model.unresolvedAlerts) : "")
     }
 }
 
@@ -107,7 +108,8 @@ extension AppModel {
         let running = connection == .online || connection == .gatewayOffline || connection == .connecting
         return MenuBarInput(pvKW: live?.pvKW, loadKW: live?.loadKW, gridKW: live?.gridKW, todayPVKWh: today?.pvKWh,
                             selfSufficiency: today.flatMap(EnergyRatios.selfSufficiency), serviceRunning: running,
-                            ratedKW: ratedKW, phase: coordinate == nil ? nil : dayPhase())
+                            ratedKW: ratedKW, phase: coordinate == nil ? nil : dayPhase(),
+                            openAlerts: unresolvedAlerts)
     }
 }
 
@@ -133,6 +135,13 @@ struct MenuBarLine: View {
             }
         }
         .frame(height: 18)
+        .padding(.trailing, content.alert ? 5 : 0)
+        .overlay(alignment: .topTrailing) {
+            // Alert dot: orange when coloured; in monochrome it is part of the template shape.
+            if content.alert {
+                Circle().fill(tint ?? Color(nsColor: NSColor(hex: 0xFF9F0A))).frame(width: 5, height: 5).offset(y: 2)
+            }
+        }
         .fixedSize()
         .opacity(content.dimmed ? 0.4 : 1)
     }

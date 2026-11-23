@@ -5790,6 +5790,23 @@
           }
         }
       }
+    },
+    "menuBar.alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 条告警"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d alerts"
+          }
+        }
+      }
     }
   }
 }

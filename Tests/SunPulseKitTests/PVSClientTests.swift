@@ -169,3 +169,26 @@ final class PVSClientTests: XCTestCase {
         }
     }
 }
+
+final class CertificateTrustTests: XCTestCase {
+    func testMismatchIsNotLatched() {
+        let t = CertificateTrust(pinnedSHA256: "AA11")
+        XCTAssertTrue(t.accept(fingerprint: "aa11"))
+        XCTAssertNil(t.mismatch)
+        XCTAssertFalse(t.accept(fingerprint: "bb22")) // gateway briefly serves another certificate
+        XCTAssertNotNil(t.mismatch)
+        XCTAssertEqual(t.observed, "bb22")
+        XCTAssertTrue(t.accept(fingerprint: "aa11"))  // back to the pinned one: recovers by itself
+        XCTAssertNil(t.mismatch)
+        XCTAssertFalse(t.accept(fingerprint: "bb22"))
+        t.resetMismatch() // done before every request
+        XCTAssertNil(t.mismatch)
+    }
+
+    func testTrustOnFirstUse() {
+        let t = CertificateTrust(pinnedSHA256: nil)
+        XCTAssertTrue(t.accept(fingerprint: "cc33"))
+        XCTAssertEqual(t.observed, "cc33")
+        XCTAssertNil(t.mismatch)
+    }
+}

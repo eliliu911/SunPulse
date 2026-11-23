@@ -22,6 +22,15 @@ final class MenuBarFormatTests: XCTestCase {
         XCTAssertEqual(text(noToday, .init(preset: .solarToday)), "☀ 3.42 kW")
     }
 
+    func testAlertDot() {
+        var input = day; input.openAlerts = 2
+        XCTAssertTrue(MenuBarFormat.content(input, .init(preset: .solar)).alert)
+        XCTAssertTrue(MenuBarFormat.content(input, .init(preset: .iconOnly)).alert) // also icon-only
+        XCTAssertFalse(MenuBarFormat.content(day, .init(preset: .solar)).alert)
+        input.serviceRunning = false
+        XCTAssertFalse(MenuBarFormat.content(input, .init()).alert) // dimmed state says enough
+    }
+
     func testShowDataOffIsIconOnly() {
         for p in MenuBarPreset.allCases {
             XCTAssertEqual(MenuBarFormat.content(day, .init(preset: p, showData: false)).pieces, [.icon], "\(p)")

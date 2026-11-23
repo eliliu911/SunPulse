@@ -8,6 +8,8 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         case panelLowOutput = "panel.low_output"
         case gatewayOffline = "gateway.offline"
         case gatewayFlashWear = "gateway.flash_wear"
+        /// The gateway presented a certificate other than the pinned one (params: expected, actual — 16-char prefixes).
+        case gatewayCertificate = "gateway.certificate_mismatch"
     }
     public enum Level: String, Sendable, Codable { case info, warning, critical }
 
@@ -42,6 +44,9 @@ public struct AlertEvent: Sendable, Equatable, Codable {
                           bundle: bundle, locale: locale)
         case .gatewayFlashWear:
             return String(localized: "alert.gateway.flash_wear \(Int(p["percent"] ?? "") ?? 0)",
+                          bundle: bundle, locale: locale)
+        case .gatewayCertificate:
+            return String(localized: "alert.gateway.certificate_mismatch \(p["expected"] ?? "?") \(p["actual"] ?? "?")",
                           bundle: bundle, locale: locale)
         }
     }

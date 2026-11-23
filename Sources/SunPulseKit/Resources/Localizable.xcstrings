@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "alert.gateway.certificate_mismatch %@ %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway certificate differs from the pinned one (pinned %1$@…, received %2$@…). After a gateway restart this clears by itself; if it persists, check Settings › Device." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "网关证书与已固定的不一致（已固定 %1$@…，收到 %2$@…）。网关刚重启时会自动恢复；若持续，请在「设置 › 设备」检查。" } }
+      }
+    },
     "alert.gateway.flash_wear %lld" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway flash wear has reached %lld%%" } },

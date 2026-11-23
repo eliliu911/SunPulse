@@ -13,6 +13,7 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     var imported = 10000.0
     var exported = 11000.0
     var fail = false
+    var certMismatch = false
     var flashWear: Double? = 30
     /// Site PV (livedata pv_p), kW.
     var pvKW = 0.0
@@ -41,7 +42,10 @@ final class FakeSource: PVSSource, @unchecked Sendable {
         }
     }
 
-    func check() throws { if lock.withLock({ fail }) { throw PVSError.http(status: 503, body: "") } }
+    func check() throws {
+        if lock.withLock({ certMismatch }) { throw PVSError.certificateMismatch(expected: String(repeating: "a", count: 64), actual: String(repeating: "b", count: 64)) }
+        if lock.withLock({ fail }) { throw PVSError.http(status: 503, body: "") }
+    }
     func liveData() async throws -> LiveData? { try check(); return VarserverParser.liveData(from: vars().0) }
     func meters() async throws -> [MeterReading] { try check(); return VarserverParser.meters(from: vars().1) }
     func inverters() async throws -> [InverterReading] {
@@ -144,6 +148,19 @@ final class CollectorTests: XCTestCase {
         clock.advance(60)
         let recovered = await c.tick(.live)
         XCTAssertEqual(recovered, 10)
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
+    }
+
+    func testCertificateMismatchAlertRaisedAndCleared() async throws {
+        let (c, src, db, clock) = try make()
+        src.lock.withLock { src.certMismatch = true }
+        await c.tick(.live)
+        let open = try db.alerts(openOnly: true)
+        XCTAssertEqual(open.map(\.code), ["gateway.certificate_mismatch"]) // at once, not after 5 minutes
+        XCTAssertEqual(open.first?.params, ["expected": "aaaaaaaaaaaaaaaa", "actual": "bbbbbbbbbbbbbbbb"])
+        src.lock.withLock { src.certMismatch = false }
+        clock.advance(60)
+        await c.tick(.live)
         XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
     }
 

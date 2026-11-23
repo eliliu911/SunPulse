@@ -54,6 +54,12 @@ final class VarserverParserTests: XCTestCase {
         XCTAssertEqual(g.flashWearPercent, 20)
     }
 
+    func testCertificateAlertMessage() {
+        let a = AlertEvent(code: .gatewayCertificate, level: .critical, params: ["expected": "5b75da7f", "actual": "ab02dd47"])
+        XCTAssertTrue(a.message(locale: Locale(identifier: "zh-Hans")).hasPrefix("网关证书与已固定的不一致（已固定 5b75da7f…，收到 ab02dd47…）"))
+        XCTAssertTrue(a.message(locale: Locale(identifier: "en")).hasPrefix("Gateway certificate differs from the pinned one"))
+    }
+
     func testAlertMessagesAreLocalized() {
         let a = AlertEvent(code: .panelSilent, level: .warning, params: ["panel": "B6", "minutes": "47"])
         XCTAssertFalse(a.message().isEmpty)

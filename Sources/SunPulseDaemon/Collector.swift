@@ -200,8 +200,16 @@ public actor Collector {
             task.lastError = nil
             task.consecutiveFailures = 0
             self[kind] = task
-            if kind == .live { try? db.resolveAlerts(code: .gatewayOffline, at: now) }
+            if kind == .live {
+                try? db.resolveAlerts(code: .gatewayOffline, at: now)
+                try? db.resolveAlerts(code: .gatewayCertificate, at: now)
+            }
         } catch {
+            if case PVSError.certificateMismatch(let expected, let actual) = error {
+                _ = try? db.raiseAlert(AlertEvent(code: .gatewayCertificate, level: .critical,
+                                                  params: ["expected": String(expected.prefix(16)),
+                                                           "actual": String(actual.prefix(16))], raisedAt: now))
+            }
             task.lastError = "\(error)"
             task.consecutiveFailures += 1
             self[kind] = task

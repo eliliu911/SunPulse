@@ -307,6 +307,7 @@ public actor PVSClient {
     /// The only place a request goes out; serialised by `acquire` / `release`.
     private func perform(_ req: URLRequest) async throws -> (Data, URLResponse) {
         await acquire()
+        trust.resetMismatch()
         inFlight += 1
         maxInFlight = max(maxInFlight, inFlight)
         defer { inFlight -= 1; release() }
@@ -347,6 +348,24 @@ final class CertificateTrust: NSObject, URLSessionDelegate, @unchecked Sendable 
 
     var observed: String? { lock.withLock { _observed } }
     var mismatch: PVSError? { lock.withLock { _mismatch } }
+    /// Called before each request (requests are serialised), so a mismatch only fails the request
+    /// whose handshake saw it.
+    func resetMismatch() { lock.withLock { _mismatch = nil } }
+
+    /// One handshake: records the fingerprint and decides. Never latched: a matching certificate
+    /// clears an earlier mismatch (the gateway can briefly serve another certificate while it
+    /// restarts; that must not block it until sunpulsed restarts).
+    func accept(fingerprint fp: String) -> Bool {
+        lock.withLock {
+            _observed = fp
+            if let pinned, pinned != fp {
+                _mismatch = .certificateMismatch(expected: pinned, actual: fp)
+                return false
+            }
+            _mismatch = nil
+            return true
+        }
+    }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
@@ -359,9 +378,7 @@ final class CertificateTrust: NSObject, URLSessionDelegate, @unchecked Sendable 
         }
         let der = SecCertificateCopyData(leaf) as Data
         let fp = SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
-        lock.withLock { _observed = fp }
-        if let pinned, pinned != fp {
-            lock.withLock { _mismatch = .certificateMismatch(expected: pinned, actual: fp) }
+        guard accept(fingerprint: fp) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
