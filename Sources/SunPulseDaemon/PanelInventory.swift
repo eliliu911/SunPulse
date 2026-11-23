@@ -11,12 +11,16 @@ public enum PanelInventory {
         let daytimeSince = try db.daytimeSince(thresholdKW: config.ratedKW * PanelAnalysis.daytimeShare)
         let fresh = rows.filter { now.timeIntervalSince1970 - Double($0.ts) < window }
         let median = PanelAnalysis.median(fresh.map(\.acKW))
+        let sunUp = config.latitude.flatMap { lat in
+            config.longitude.map { SolarClock.isUp(at: now, latitude: lat, longitude: $0) }
+        }
         for i in rows.indices {
             let r = rows[i]
             let lastReport = Date(timeIntervalSince1970: TimeInterval(r.ts))
             rows[i].status = PanelAnalysis.state(lastReport: lastReport, kW: r.acKW, now: now, sitePVKW: sitePV,
                                                  ratedKW: config.ratedKW, daytimeSince: daytimeSince, median: median,
-                                                 lowPercent: config.panelLowPercent, silentAfter: window).rawValue
+                                                 lowPercent: config.panelLowPercent, silentAfter: window,
+                                                 sunUp: sunUp).rawValue
             // Power is only meaningful while the panel is reporting.
             if rows[i].status == PanelState.sleeping.rawValue || rows[i].status == PanelState.offline.rawValue {
                 rows[i].acKW = 0

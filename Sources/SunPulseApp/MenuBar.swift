@@ -18,7 +18,8 @@ struct MenuBarView: View {
                 Spacer()
                 StatusChip()
             }
-            EnergyFlowView(live: live, ratedKW: model.ratedKW, mini: true, animate: model.popoverVisible)
+            EnergyFlowView(live: live, ratedKW: model.ratedKW, mini: true, animate: model.popoverVisible,
+                           phase: model.dayPhase(), nightCaption: model.nightCaption())
                 .frame(height: 120)
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {

@@ -1,4 +1,5 @@
 import Foundation
+import SunPulseKit
 
 /// What the menu bar item shows. Pure formatting so every preset can be unit tested.
 public enum MenuBarPreset: String, CaseIterable, Sendable, Identifiable {
@@ -50,13 +51,13 @@ public struct MenuBarInput: Equatable, Sendable {
     public var serviceRunning: Bool
     /// System rating, for the 1 % night threshold.
     public var ratedKW: Double?
-    /// From the configured location: true between sunrise and sunset; nil = no location set.
-    public var sunUp: Bool?
+    /// Sun position at the configured location (`DayPhase.current`); nil = no location set.
+    public var phase: DayPhase?
     public init(pvKW: Double? = nil, loadKW: Double? = nil, gridKW: Double? = nil, todayPVKWh: Double? = nil,
-                selfSufficiency: Double? = nil, serviceRunning: Bool = true, ratedKW: Double? = nil, sunUp: Bool? = nil) {
+                selfSufficiency: Double? = nil, serviceRunning: Bool = true, ratedKW: Double? = nil, phase: DayPhase? = nil) {
         self.pvKW = pvKW; self.loadKW = loadKW; self.gridKW = gridKW; self.todayPVKWh = todayPVKWh
         self.selfSufficiency = selfSufficiency; self.serviceRunning = serviceRunning
-        self.ratedKW = ratedKW; self.sunUp = sunUp
+        self.ratedKW = ratedKW; self.phase = phase
     }
 }
 
@@ -72,6 +73,8 @@ public struct MenuBarContent: Equatable, Sendable {
     public var pieces: [Piece]
     /// sunpulsed not running: draw greyed out.
     public var dimmed: Bool
+    /// Picks the sun icon's symbol (moon at night, sunrise / sunset in twilight).
+    public var phase: DayPhase = .day
 
     /// Plain text for tests and accessibility: icon → ☀ (or ⚡︎ / ◉), house → ⌂.
     public func plain(icon: MenuBarIcon) -> String {
@@ -92,7 +95,7 @@ public enum MenuBarFormat {
     /// Night = PV under the threshold, or the sun is down at the configured location.
     /// Without a location only the power threshold applies.
     public static func isNight(_ input: MenuBarInput) -> Bool {
-        if input.sunUp == false { return true }
+        if input.phase == .night { return true }
         let threshold = max(nightThresholdKW, (input.ratedKW ?? 0) * 0.01)
         return (input.pvKW ?? 0) < threshold
     }
@@ -101,7 +104,19 @@ public enum MenuBarFormat {
         String(format: "%.\(min(max(decimals, 0), 2))f", locale: Locale(identifier: "en_US_POSIX"), v)
     }
 
+    /// Icon phase: the location's phase, else day / night from the power threshold.
+    public static func phase(_ input: MenuBarInput) -> DayPhase {
+        if let p = input.phase { return p }
+        return isNight(input) ? .night : .day
+    }
+
     public static func content(_ input: MenuBarInput, _ o: MenuBarOptions) -> MenuBarContent {
+        var c = body(input, o)
+        c.phase = phase(input)
+        return c
+    }
+
+    static func body(_ input: MenuBarInput, _ o: MenuBarOptions) -> MenuBarContent {
         let iconOnly = MenuBarContent(pieces: [.icon], dimmed: !input.serviceRunning)
         guard input.serviceRunning else { return iconOnly }
         let night = isNight(input)

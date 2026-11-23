@@ -3570,47 +3570,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "位置（纬度, 经度）"
+            "value": "位置"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Location (latitude, longitude)"
-          }
-        }
-      }
-    },
-    "settings.location.note": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用于计算日出日落：夜间菜单栏只显示图标。不填则只按发电功率判断。只保存在本机。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used for sunrise and sunset, so the menu bar shows only the icon at night. Leave empty to judge by solar power only. Stored on this Mac only."
-          }
-        }
-      }
-    },
-    "settings.location.invalid": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "格式应为「纬度, 经度」，例如 37.40, -122.00"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use \"latitude, longitude\", e.g. 37.40, -122.00"
+            "value": "Location"
           }
         }
       }
@@ -4325,6 +4291,210 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diagnostics failed: %@"
+          }
+        }
+      }
+    },
+    "settings.latitude": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纬度"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latitude"
+          }
+        }
+      }
+    },
+    "settings.longitude": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经度"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longitude"
+          }
+        }
+      }
+    },
+    "settings.location.useCurrent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用当前位置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Current Location"
+          }
+        }
+      }
+    },
+    "settings.location.clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "settings.location.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置位置后可显示日出日落并自动切换昼夜图标"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a location to show sunrise and sunset and switch the day / night icon automatically"
+          }
+        }
+      }
+    },
+    "settings.location.today": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天日出 %@ · 日落 %@（本机计算，位置不会上传）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today sunrise %@ · sunset %@ (computed on this Mac; the location is never uploaded)"
+          }
+        }
+      }
+    },
+    "settings.location.midnightSun": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天是极昼，太阳不落。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Midnight sun today: the sun does not set."
+          }
+        }
+      }
+    },
+    "settings.location.polarNight": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天是极夜，太阳不升起。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polar night today: the sun does not rise."
+          }
+        }
+      }
+    },
+    "settings.location.denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有定位权限。可以在系统设置 › 隐私与安全性 › 定位服务里允许 SunPulse，或直接填写经纬度。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location access is off. Allow SunPulse in System Settings › Privacy & Security › Location Services, or type the coordinates."
+          }
+        }
+      }
+    },
+    "settings.location.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取位置失败：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the location: %@"
+          }
+        }
+      }
+    },
+    "flow.night": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night"
+          }
+        }
+      }
+    },
+    "flow.nightSunrise": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜间 · 日出 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night · sunrise %@"
           }
         }
       }

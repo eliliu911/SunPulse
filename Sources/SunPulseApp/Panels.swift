@@ -132,12 +132,19 @@ struct PanelHeatmapCard: View {
                 Spacer()
                 if !s.panels.isEmpty {
                     Text(stats(s)).font(T.mono(10)).foregroundStyle(T.text2)
-                    if s.isSleeping { Chip(text: L("panels.sleepingChip"), dot: T.sleep) }
+                    if s.isSleeping || model.dayPhase().isNight {
+                        HStack(spacing: 4) {
+                            Image(systemName: "moon.stars.fill").font(.system(size: 11)).foregroundStyle(T.moon)
+                            Chip(text: L("panels.sleepingChip"), dot: T.sleep)
+                        }
+                    }
                 }
             }
             if s.panels.isEmpty {
                 VStack(spacing: 6) {
-                    Image(systemName: "sun.horizon").font(.system(size: 22)).foregroundStyle(T.solar)
+                    let night = model.dayPhase().isNight
+                    Image(systemName: night ? "moon.stars" : "sun.horizon").font(.system(size: 22))
+                        .foregroundStyle(night ? T.moon : T.solar)
                     Text(L("panels.none")).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.text)
                 }
                 .frame(maxWidth: .infinity, minHeight: compact ? 120 : 220)

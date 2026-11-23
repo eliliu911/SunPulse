@@ -52,5 +52,12 @@ final class PanelAnalysisTests: XCTestCase {
         XCTAssertEqual(st(now.addingTimeInterval(-60), kW: 0.1, pv: 2, since: now.addingTimeInterval(-7200)), .low)
         XCTAssertTrue(PanelAnalysis.isDaytime(sitePVKW: 0.31, ratedKW: 6))
         XCTAssertFalse(PanelAnalysis.isDaytime(sitePVKW: 0.3, ratedKW: 6))
+        // Sun down at the configured location: sleeping even if the meter reads daytime power.
+        XCTAssertEqual(PanelAnalysis.state(lastReport: old, kW: 0, now: now, sitePVKW: 2, ratedKW: 6,
+                                           daytimeSince: now.addingTimeInterval(-7200), median: 0.25, lowPercent: 40,
+                                           sunUp: false), .sleeping)
+        XCTAssertEqual(PanelAnalysis.state(lastReport: old, kW: 0, now: now, sitePVKW: 2, ratedKW: 6,
+                                           daytimeSince: now.addingTimeInterval(-7200), median: 0.25, lowPercent: 40,
+                                           sunUp: true), .offline)
     }
 }

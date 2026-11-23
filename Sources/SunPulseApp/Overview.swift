@@ -1,6 +1,7 @@
 import Charts
 import SwiftUI
 import SunPulseClient
+import SunPulseKit
 
 struct OverviewPage: View {
     @Environment(AppModel.self) private var model
@@ -167,10 +168,20 @@ struct SunArc: View {
                     let cx = x(sel)
                     var line = Path(); line.move(to: CGPoint(x: cx, y: 2)); line.addLine(to: CGPoint(x: cx, y: base))
                     g.stroke(line, with: .color((model.isLive ? p.text2 : p.solar).opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    let sun = sel >= win.rise && sel <= win.set ? arcPt(fNow) : CGPoint(x: cx, y: base)
-                    g.fill(Path(ellipseIn: CGRect(x: sun.x - 9, y: sun.y - 9, width: 18, height: 18)),
-                           with: .radialGradient(Gradient(colors: [p.solarBright.opacity(0.7), .clear]), center: sun, startRadius: 0, endRadius: 9))
-                    g.fill(Path(ellipseIn: CGRect(x: sun.x - 4, y: sun.y - 4, width: 8, height: 8)), with: .color(p.solarBright))
+                    if sel >= win.rise && sel <= win.set && win.set > win.rise {
+                        let sun = arcPt(fNow)
+                        g.fill(Path(ellipseIn: CGRect(x: sun.x - 9, y: sun.y - 9, width: 18, height: 18)),
+                               with: .radialGradient(Gradient(colors: [p.solarBright.opacity(0.7), .clear]), center: sun, startRadius: 0, endRadius: 9))
+                        g.fill(Path(ellipseIn: CGRect(x: sun.x - 4, y: sun.y - 4, width: 8, height: 8)), with: .color(p.solarBright))
+                    } else {
+                        // night: a moon on the cursor, just above the axis
+                        let m = CGPoint(x: min(max(cx, 8), w - 8), y: base - 10)
+                        g.fill(Path(ellipseIn: CGRect(x: m.x - 10, y: m.y - 10, width: 20, height: 20)),
+                               with: .radialGradient(Gradient(colors: [p.moon.opacity(0.35), .clear]), center: m, startRadius: 0, endRadius: 10))
+                        var moon = g.resolve(Image(systemName: "moon.fill"))
+                        moon.shading = .color(p.moon)
+                        g.draw(moon, in: CGRect(x: m.x - 5.5, y: m.y - 5.5, width: 11, height: 11))
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -194,8 +205,9 @@ struct KPIRow: View {
         let net = s.live?.gridKW ?? 0
         let netColor = net > 0.005 ? T.importC : net < -0.005 ? T.export : T.idle
         let todayNet = EnergyRatios.netGrid(s.totals)
+        let phase = model.dayPhase(at: s.time)
         let cards = Group {
-            KPICard(title: L("kpi.solarNow"), symbol: "sun.max.fill", color: T.solar,
+            KPICard(title: L("kpi.solarNow"), symbol: phase.symbol, color: phase.isNight ? T.moon : T.solar,
                     value: s.live?.pvKW.fixed(2) ?? "—", unit: "kW",
                     sub: s.peakPV.map { String(format: L("kpi.peak"), $0.kW.fixed(2), Clock.hm($0.at)) } ?? L("kpi.noPeak"),
                     spark: pts.map(\.pvKW))
@@ -207,7 +219,8 @@ struct KPIRow: View {
                     value: s.live?.gridKW.map { abs($0).fixed(2) } ?? "—", unit: "kW",
                     sub: NetDirection(net) == .importing ? L("flow.importing") : NetDirection(net) == .exporting ? L("flow.exporting") : L("flow.noExchange"),
                     spark: pts.compactMap(\.gridKW))
-            KPICard(title: L("kpi.solarToday"), symbol: "sun.horizon.fill", color: T.solar,
+            KPICard(title: L("kpi.solarToday"), symbol: phase.isNight ? "moon.stars.fill" : "sun.horizon.fill",
+                    color: phase.isNight ? T.moon : T.solar,
                     value: s.totals.pvKWh.fixed(1), unit: "kWh", sub: vsYesterday(s.totals.pvKWh),
                     spark: Hourly.cumulative(s.hours) { $0.pvKWh })
             KPICard(title: L("kpi.netToday"), symbol: "arrow.left.arrow.right", color: todayNet > 0 ? T.importC : T.export,
@@ -252,7 +265,9 @@ struct EnergyFlowCard: View {
             HStack { CardTitle(text: L("overview.flow")); Spacer()
                 if let t = live?.date { Text(L("overview.updated") + " " + Clock.hms(t)).font(T.mono(10)).foregroundStyle(T.text3) }
             }
-            EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.windowVisible).frame(height: 330)
+            EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.windowVisible,
+                           phase: model.isLive ? model.dayPhase() : model.dayPhase(at: model.replayTime ?? Date()),
+                           nightCaption: model.nightCaption()).frame(height: 330)
             Divider().overlay(T.stroke)
             HStack(spacing: 16) {
                 legend(T.solar, L("legend.solarHome"), live?.flows.solarToHome)

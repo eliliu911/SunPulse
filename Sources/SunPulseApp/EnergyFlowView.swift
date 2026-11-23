@@ -1,5 +1,6 @@
 import SwiftUI
 import SunPulseClient
+import SunPulseKit
 
 /// Solar / grid / home energy flow. The static picture (nodes, lines, labels) is a Canvas redrawn
 /// only when the data changes; the moving particles and the solar pulse are Core Animation layers
@@ -10,6 +11,10 @@ struct EnergyFlowView: View {
     var mini = false
     /// False while the window / popover is not visible: draw a still frame, no animation clock.
     var animate = true
+    /// Moon at night (no pulse, no progress arc), sunrise / sunset symbols in twilight.
+    var phase: DayPhase = .day
+    /// Replaces the solar caption at night, e.g. "夜间 · 日出 06:41".
+    var nightCaption: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -67,7 +72,7 @@ struct EnergyFlowView: View {
                                       c0: NSColor(f.c0), c1: NSColor(f.c1))
         }
         let pv = max(0, live?.pvKW ?? 0)
-        let pulse = GaugeMath.fraction(pv, of: ratedKW) > 0
+        let pulse = !phase.isNight && GaugeMath.fraction(pv, of: ratedKW) > 0
             ? FlowParticles.Pulse(center: geo.solarP, radius: geo.r + 4, grow: geo.r * 0.6, color: NSColor(p.solar)) : nil
         return FlowParticles.Spec(size: size, lanes: lanes, pulse: pulse, dot: mini ? 1.6 : 2.4, glow: p.dark)
     }
@@ -130,9 +135,16 @@ struct EnergyFlowView: View {
 
         // Nodes
         let pvFrac = GaugeMath.fraction(pv, of: ratedKW)
-        drawNode(g, p, at: solarP, r: r, color: p.solar, intensity: pvFrac, symbol: "sun.max.fill",
-                 label: L("series.solar"), value: live?.pvKW,
-                 sub: pvFrac.percent + " · " + ratedKW.fixed(1) + " kW") { ctx in
+        let night = phase.isNight
+        drawNode(g, p, at: solarP, r: r, color: night ? p.moon : p.solar, intensity: night ? 0 : pvFrac,
+                 symbol: phase.symbol, label: L("series.solar"), value: live?.pvKW,
+                 sub: night ? (nightCaption ?? L("flow.night")) : pvFrac.percent + " · " + ratedKW.fixed(1) + " kW") { ctx in
+            if night {
+                // dim thin ring instead of the pulse and the progress arc
+                ctx.stroke(Path(ellipseIn: CGRect(x: solarP.x - r - 4, y: solarP.y - r - 4, width: (r + 4) * 2, height: (r + 4) * 2)),
+                           with: .color(p.moon.opacity(0.28)), lineWidth: 1)
+                return
+            }
             // progress arc (the pulse ring is in FlowParticles)
             if pvFrac > 0 {
                 var arc = Path()

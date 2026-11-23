@@ -103,7 +103,7 @@ extension AppModel {
         let running = connection == .online || connection == .gatewayOffline || connection == .connecting
         return MenuBarInput(pvKW: live?.pvKW, loadKW: live?.loadKW, gridKW: live?.gridKW, todayPVKWh: today?.pvKWh,
                             selfSufficiency: today.flatMap(EnergyRatios.selfSufficiency), serviceRunning: running,
-                            ratedKW: ratedKW, sunUp: sunUp())
+                            ratedKW: ratedKW, phase: coordinate == nil ? nil : dayPhase())
     }
 }
 
@@ -140,7 +140,7 @@ struct MenuBarLine: View {
             Image(systemName: content.dimmed ? "bolt.slash.fill" : "bolt.fill")
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(color(.solar))
         case .sun, .none:
-            Image(systemName: content.dimmed ? "sun.max.trianglebadge.exclamationmark" : "sun.max.fill")
+            Image(systemName: content.dimmed ? "sun.max.trianglebadge.exclamationmark" : content.phase.symbol)
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(color(.solar))
         }
     }

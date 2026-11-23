@@ -65,3 +65,36 @@ final class SolarClockTests: XCTestCase {
         XCTAssertEqual(SolarClock.elevation(at: noon, latitude: 51.5, longitude: -0.1333), 61.9, accuracy: 0.2)
     }
 }
+
+final class DayPhaseTests: XCTestCase {
+    let tz = TimeZone(identifier: "Europe/London")!
+    func at(_ s: String) -> Date {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = tz
+        f.dateFormat = "yyyy-MM-dd HH:mm"; return f.date(from: s)!
+    }
+    func phase(_ s: String) -> DayPhase {
+        DayPhase.current(at: at(s), latitude: 51.5, longitude: -0.13, timeZone: tz, pvKW: 3, ratedKW: 6)
+    }
+
+    func testPhasesWithLocation() {
+        XCTAssertEqual(phase("2026-06-21 02:00"), .night)
+        XCTAssertEqual(phase("2026-06-21 04:30"), .sunrise)
+        XCTAssertEqual(phase("2026-06-21 05:05"), .sunrise)
+        XCTAssertEqual(phase("2026-06-21 13:00"), .day)
+        XCTAssertEqual(phase("2026-06-21 21:40"), .sunset)
+        XCTAssertEqual(phase("2026-06-21 23:00"), .night)
+        XCTAssertEqual(DayPhase.night.symbol, "moon.stars.fill")
+    }
+
+    func testPowerFallbackWithoutLocation() {
+        XCTAssertEqual(DayPhase.current(at: Date(), latitude: nil, longitude: nil, pvKW: 0.006, ratedKW: 6), .night)
+        XCTAssertEqual(DayPhase.current(at: Date(), latitude: nil, longitude: nil, pvKW: 0.07, ratedKW: 10), .night)
+        XCTAssertEqual(DayPhase.current(at: Date(), latitude: nil, longitude: nil, pvKW: 0.5, ratedKW: 6), .day)
+    }
+
+    func testNextSunriseAndApproxLongitude() {
+        let r = DayPhase.nextSunrise(after: at("2026-06-21 23:00"), latitude: 51.5, longitude: -0.13, timeZone: tz)
+        XCTAssertEqual(r.map { Calendar.current.dateComponents(in: tz, from: $0).day }, 22)
+        XCTAssertEqual(DayPhase.approximateLongitude(TimeZone(identifier: "America/Los_Angeles")!, at: at("2026-06-21 12:00")), -120)
+    }
+}

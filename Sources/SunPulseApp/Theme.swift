@@ -13,6 +13,7 @@ enum T {
     // Accents
     static let solar = dyn(0xF5B841, 0xD98E0B)
     static let solarBright = dyn(0xFFE08A, 0xF2B233)
+    static let moon = dyn(0x9FB4FF, 0x5A6FD0)
     static let importC = dyn(0xA084FF, 0x7454EE)
     static let export = dyn(0x35D99A, 0x0FA56A)
     static let home = dyn(0x4EA8FF, 0x2479DC)
@@ -231,6 +232,8 @@ struct Pal {
     private func c(_ d: UInt32, _ l: UInt32, _ a: Double = 1) -> Color { Color(nsColor: NSColor(hex: dark ? d : l, alpha: a)) }
     var solar: Color { c(0xF5B841, 0xD98E0B) }
     var solarBright: Color { c(0xFFE08A, 0xF2B233) }
+    /// Night: the solar node turns into a pale blue-violet moon.
+    var moon: Color { c(0x9FB4FF, 0x5A6FD0) }
     var importC: Color { c(0xA084FF, 0x7454EE) }
     var export: Color { c(0x35D99A, 0x0FA56A) }
     var home: Color { c(0x4EA8FF, 0x2479DC) }

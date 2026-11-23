@@ -1,4 +1,5 @@
 import XCTest
+import SunPulseKit
 @testable import SunPulseClient
 
 final class MenuBarFormatTests: XCTestCase {
@@ -57,9 +58,13 @@ final class MenuBarFormatTests: XCTestCase {
         XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.08, ratedKW: 10)))
         XCTAssertFalse(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.08, ratedKW: 6)))
         // Sun down at the configured location wins over power; unknown location → power only.
-        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 2, sunUp: false)))
-        XCTAssertFalse(MenuBarFormat.isNight(MenuBarInput(pvKW: 2, sunUp: nil)))
-        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.01, sunUp: true)))
+        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 2, phase: .night)))
+        XCTAssertFalse(MenuBarFormat.isNight(MenuBarInput(pvKW: 2, phase: nil)))
+        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.01, phase: .day)))
+        // Icon: moon at night; the location's twilight phase wins over power.
+        XCTAssertEqual(MenuBarFormat.content(residual, .init(preset: .solar)).phase, .night)
+        XCTAssertEqual(MenuBarFormat.content(MenuBarInput(pvKW: 0.01, phase: .sunrise), .init()).phase, .sunrise)
+        XCTAssertEqual(MenuBarFormat.content(MenuBarInput(pvKW: 2), .init()).phase, .day)
     }
 
     func testServiceStoppedIsDimmedIconOnly() {

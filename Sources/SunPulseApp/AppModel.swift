@@ -54,8 +54,10 @@ final class AppModel {
     var ratedKW: Double { didSet { defaults.set(ratedKW, forKey: "ratedKW") } }
     var refreshSeconds: Double { didSet { defaults.set(refreshSeconds, forKey: "refreshSeconds"); restart() } }
     var panelLowPercent: Double { didSet { defaults.set(panelLowPercent, forKey: "panelLowPercent") } }
-    /// Site location for sunrise / sunset ("lat, lon" in degrees); empty = not set.
-    var location: String { didSet { defaults.set(location, forKey: "location") } }
+    /// Site location for sunrise / sunset (degrees, rounded to 2 decimals ≈ 1 km); nil = not set.
+    /// Mirrored into config.json so sunpulsed uses the same day / night for panel status.
+    var latitude: Double? { didSet { storeCoordinate(\.latitude, "latitude", latitude, limit: 90) } }
+    var longitude: Double? { didSet { storeCoordinate(\.longitude, "longitude", longitude, limit: 180) } }
     /// Panels (in label order) on the first roof; nil = split in half until configured.
     var firstRoofCount: Int? { didSet { defaults.set(firstRoofCount, forKey: "firstRoofCount") } }
 
@@ -73,7 +75,14 @@ final class AppModel {
         refreshSeconds = defaults.object(forKey: "refreshSeconds") as? Double ?? 10
         panelLowPercent = defaults.object(forKey: "panelLowPercent") as? Double ?? 40
         firstRoofCount = defaults.object(forKey: "firstRoofCount") as? Int
-        location = defaults.string(forKey: "location") ?? ""
+        latitude = defaults.object(forKey: "latitude") as? Double
+        longitude = defaults.object(forKey: "longitude") as? Double
+        // Earlier builds stored one "lat, lon" string.
+        if latitude == nil, let old = defaults.string(forKey: "location"), let c = Self.parseLocation(old) {
+            latitude = Self.round2(c.lat); longitude = Self.round2(c.lon)
+            defaults.set(latitude, forKey: "latitude"); defaults.set(longitude, forKey: "longitude")
+            defaults.removeObject(forKey: "location")
+        }
         if let s = defaults.string(forKey: "SunPulseSection"), let sec = NavSection(rawValue: s) { section = sec }
     }
 
@@ -97,8 +106,40 @@ final class AppModel {
 
     // MARK: Derived
 
-    /// Parsed `location`, if valid.
-    var coordinate: (lat: Double, lon: Double)? { Self.parseLocation(location) }
+    var coordinate: (lat: Double, lon: Double)? {
+        guard let latitude, let longitude else { return nil }
+        return (latitude, longitude)
+    }
+
+    static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+
+    private func storeCoordinate(_ path: ReferenceWritableKeyPath<AppModel, Double?>, _ key: String, _ v: Double?, limit: Double) {
+        if let v, (!v.isFinite || abs(v) > limit) { self[keyPath: path] = nil; return }
+        if let v, Self.round2(v) != v { self[keyPath: path] = Self.round2(v); return } // re-enters with the rounded value
+        defaults.set(v, forKey: key)
+        try? writeConfig(key, v ?? NSNull())
+    }
+
+    /// Day / night now (moon icon, no pulse at night). Location → sun elevation; else PV threshold.
+    func dayPhase(at date: Date = Date()) -> DayPhase {
+        DayPhase.current(at: date, latitude: latitude, longitude: longitude,
+                         pvKW: live?.pvKW, ratedKW: ratedKW)
+    }
+
+    /// Today's sunrise / sunset; nil without a location.
+    func solarDay(for date: Date = Date()) -> SolarClock.Day? {
+        coordinate.map { SolarClock.day(for: date, latitude: $0.lat, longitude: $0.lon, timeZone: .current) }
+    }
+
+    /// "夜间 · 日出 06:41" (sunrise only with a location).
+    func nightCaption(at date: Date = Date()) -> String {
+        guard let r = nextSunrise(after: date) else { return L("flow.night") }
+        return String(format: L("flow.nightSunrise"), Clock.hm(r))
+    }
+
+    func nextSunrise(after date: Date = Date()) -> Date? {
+        coordinate.flatMap { DayPhase.nextSunrise(after: date, latitude: $0.lat, longitude: $0.lon) }
+    }
 
     static func parseLocation(_ s: String) -> (lat: Double, lon: Double)? {
         let parts = s.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "，" }).compactMap { Double($0) }
@@ -106,10 +147,6 @@ final class AppModel {
         return (parts[0], parts[1])
     }
 
-    /// nil when no location is set.
-    func sunUp(at date: Date = Date()) -> Bool? {
-        coordinate.map { SunPosition.isUp(at: date, latitude: $0.lat, longitude: $0.lon) }
-    }
 
     var unresolvedAlerts: Int { alerts.filter { $0.resolvedAt == nil }.count }
     var isLive: Bool { replayTime == nil }
@@ -127,10 +164,21 @@ final class AppModel {
         PanelSummary(inverters: inverters, now: Date(), lowPercent: panelLowPercent, firstGroupCount: firstRoofCount)
     }
 
+    /// Timeline sun arc: astronomical sunrise / sunset at the configured location; else the PV
+    /// curve's start / end; else an estimate around the time zone's mean solar noon (dashed).
     var sunWindow: (rise: Date, set: Date, estimated: Bool) {
-        if let w = Replay.solarWindow(todayPower) { return (w.rise, w.set, false) }
         let start = LocalDay.start(Date())
-        return (start.addingTimeInterval(6.75 * 3600), start.addingTimeInterval(17 * 3600), true)
+        if let d = solarDay() {
+            switch d.kind {
+            case .normal: if let r = d.sunrise, let s = d.sunset { return (r, s, false) }
+            case .midnightSun: return (start, start.addingTimeInterval(86_400), false)
+            case .polarNight: return (d.solarNoon, d.solarNoon, false)
+            }
+        }
+        if let w = Replay.solarWindow(todayPower) { return (w.rise, w.set, false) }
+        let tz = TimeZone.current
+        let noon = start.addingTimeInterval(12 * 3600 + tz.daylightSavingTimeOffset(for: start))
+        return (noon.addingTimeInterval(-5.25 * 3600), noon.addingTimeInterval(5.25 * 3600), true)
     }
 
     var pvsHost: String { readPVSHost() }
@@ -302,7 +350,7 @@ final class AppModel {
     /// Updates one key; sunpulsed must be restarted to use it.
     func writeConfig(_ key: String, _ value: Any) throws {
         var obj = readConfig()
-        obj[key] = value
+        if value is NSNull { obj.removeValue(forKey: key) } else { obj[key] = value }
         try FileManager.default.createDirectory(at: Self.configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]).write(to: Self.configURL)
     }

@@ -315,12 +315,9 @@ struct SettingsPage: View {
             }
             ServiceSettingsSection()
             MenuBarSettingsSection()
+            LocationSettingsSection()
             Section(L("settings.display")) {
                 TextField(L("settings.ratedKW"), value: $model.ratedKW, format: .number.precision(.fractionLength(1)))
-                TextField(L("settings.location"), text: $model.location, prompt: Text(verbatim: "37.40, -122.00"))
-                    .font(T.mono(12))
-                Text(model.location.isEmpty || model.coordinate != nil ? L("settings.location.note") : L("settings.location.invalid"))
-                    .font(.caption).foregroundStyle(model.location.isEmpty || model.coordinate != nil ? T.text3 : T.warn)
                 Picker(L("settings.refresh"), selection: $model.refreshSeconds) {
                     ForEach([5.0, 10, 30, 60], id: \.self) { Text("\(Int($0)) s").tag($0) }
                 }

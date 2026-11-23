@@ -53,9 +53,10 @@ public enum PanelAnalysis {
     /// - daytimeSince: when site PV last rose above the daytime threshold (nil = unknown / not daytime).
     public static func state(lastReport: Date?, kW: Double, now: Date, sitePVKW: Double?, ratedKW: Double,
                              daytimeSince: Date?, median: Double?, lowPercent: Double,
-                             silentAfter: TimeInterval = 1800) -> PanelState {
+                             silentAfter: TimeInterval = 1800, sunUp: Bool? = nil) -> PanelState {
         let fresh = lastReport.map { now.timeIntervalSince($0) < silentAfter } ?? false
-        guard isDaytime(sitePVKW: sitePVKW, ratedKW: ratedKW) else {
+        // Sun below the horizon at the configured location: night, whatever the meter says.
+        guard sunUp != false, isDaytime(sitePVKW: sitePVKW, ratedKW: ratedKW) else {
             return fresh && kW >= minMedianKW ? .producing : .sleeping
         }
         if !fresh {
