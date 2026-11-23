@@ -18,6 +18,8 @@ public struct APIStatus: Codable, Sendable, Equatable {
     public var online: Bool
     /// nil for sunpulsed builds older than 0.3.0.
     public var version: String?
+    /// true only from the development demo server (mock gateway).
+    public var demo: Bool?
 }
 
 public struct APILive: Codable, Sendable, Equatable {
@@ -51,7 +53,16 @@ public struct APILive: Codable, Sendable, Equatable {
     /// Gateway clock minus Mac clock, seconds (negative = gateway behind).
     public var clockOffset: Int64? { deviceTs.map { $0 - ts } }
     /// Solar used by the home now.
-    public var solarToHomeKW: Double { max(0, pvKW - exportKW) }
+    public var solarToHomeKW: Double { flows.solarToHome }
+
+    /// The three energy-flow branches, always consistent with each other (conservation):
+    /// solar→home = min(pv, load), solar→grid = max(pv − load, 0), grid→home = max(load − pv, 0).
+    /// Load is the home meter when present, otherwise pv + net grid.
+    public var flows: (solarToHome: Double, solarToGrid: Double, gridToHome: Double) {
+        let pv = max(0, pvKW.isFinite ? pvKW : 0)
+        let load = max(0, loadKW ?? (pv + (gridKW ?? 0)))
+        return (min(pv, load), max(pv - load, 0), max(load - pv, 0))
+    }
 }
 
 public struct APIMeter: Codable, Sendable, Equatable, Identifiable {

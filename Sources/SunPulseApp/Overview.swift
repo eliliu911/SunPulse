@@ -255,9 +255,9 @@ struct EnergyFlowCard: View {
             EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.windowVisible).frame(height: 330)
             Divider().overlay(T.stroke)
             HStack(spacing: 16) {
-                legend(T.solar, L("legend.solarHome"), live?.solarToHomeKW)
-                legend(T.export, L("legend.solarGrid"), live?.exportKW)
-                legend(T.importC, L("legend.gridHome"), live?.importKW)
+                legend(T.solar, L("legend.solarHome"), live?.flows.solarToHome)
+                legend(T.export, L("legend.solarGrid"), live?.flows.solarToGrid)
+                legend(T.importC, L("legend.gridHome"), live?.flows.gridToHome)
                 Spacer()
             }
         }

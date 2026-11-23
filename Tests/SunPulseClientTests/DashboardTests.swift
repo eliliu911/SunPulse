@@ -33,6 +33,28 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(live.exportKW, 1)
         XCTAssertEqual(live.importKW, 0)
         XCTAssertEqual(live.solarToHomeKW, 2)
+    }
+
+    /// The energy-flow branches always add up, even when meters disagree (e.g. the 22:03 demo frame:
+    /// pv 3.96, load 1.80, net −1.20 showed solar→home 2.76 > load).
+    func testFlowConservation() {
+        let cases: [APILive] = [
+            APILive(ts: 0, pvKW: 3.96, gridKW: -1.2, loadKW: 1.8),
+            APILive(ts: 0, pvKW: 0.01, gridKW: 0.9, loadKW: 0.91),
+            APILive(ts: 0, pvKW: 0, gridKW: 1.4, loadKW: 1.4),
+            APILive(ts: 0, pvKW: 2.5, gridKW: -0.5, loadKW: nil),
+            APILive(ts: 0, pvKW: 1, gridKW: 1, loadKW: 2),
+        ]
+        for l in cases {
+            let f = l.flows, pv = max(0, l.pvKW), load = l.loadKW ?? (pv + (l.gridKW ?? 0))
+            XCTAssertEqual(f.solarToHome, min(pv, load), accuracy: 1e-9)
+            XCTAssertEqual(f.solarToGrid, max(pv - load, 0), accuracy: 1e-9)
+            XCTAssertEqual(f.gridToHome, max(load - pv, 0), accuracy: 1e-9)
+            XCTAssertEqual(f.solarToHome + f.solarToGrid, pv, accuracy: 1e-9, "solar out = solar")
+            XCTAssertEqual(f.solarToHome + f.gridToHome, load, accuracy: 1e-9, "home in = load")
+            XCTAssertLessThanOrEqual(f.solarToHome, load + 1e-9)
+        }
+        XCTAssertEqual(APILive(ts: 0, pvKW: 3.96, gridKW: -1.2, loadKW: 1.8).flows.solarToHome, 1.8, accuracy: 1e-9)
         XCTAssertEqual(EnergyRatios.netGrid(APIEnergy(period: "d", pvKWh: 5, importedKWh: 1, exportedKWh: 3, loadKWh: 3)), -2)
     }
 

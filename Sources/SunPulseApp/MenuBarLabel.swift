@@ -102,7 +102,8 @@ extension AppModel {
     var menuBarInput: MenuBarInput {
         let running = connection == .online || connection == .gatewayOffline || connection == .connecting
         return MenuBarInput(pvKW: live?.pvKW, loadKW: live?.loadKW, gridKW: live?.gridKW, todayPVKWh: today?.pvKWh,
-                            selfSufficiency: today.flatMap(EnergyRatios.selfSufficiency), serviceRunning: running)
+                            selfSufficiency: today.flatMap(EnergyRatios.selfSufficiency), serviceRunning: running,
+                            ratedKW: ratedKW, sunUp: sunUp())
     }
 }
 

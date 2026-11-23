@@ -48,6 +48,20 @@ final class MenuBarFormatTests: XCTestCase {
         XCTAssertEqual(text(night, .init(preset: .todaySolar, decimals: 1, nightIconOnly: false)), "☀ 18.6 kWh")
     }
 
+    func testNightRule() {
+        // The 20:58 case: 0.01 kW residual is night (below 0.05 kW).
+        let residual = MenuBarInput(pvKW: 0.0118, loadKW: 0.9, gridKW: 0.9)
+        XCTAssertTrue(MenuBarFormat.isNight(residual))
+        XCTAssertEqual(text(residual, .init(preset: .solar)), "☀")
+        // 1 % of the rating when that is higher: 0.08 kW on a 10 kW system is night.
+        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.08, ratedKW: 10)))
+        XCTAssertFalse(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.08, ratedKW: 6)))
+        // Sun down at the configured location wins over power; unknown location → power only.
+        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 2, sunUp: false)))
+        XCTAssertFalse(MenuBarFormat.isNight(MenuBarInput(pvKW: 2, sunUp: nil)))
+        XCTAssertTrue(MenuBarFormat.isNight(MenuBarInput(pvKW: 0.01, sunUp: true)))
+    }
+
     func testServiceStoppedIsDimmedIconOnly() {
         var stopped = day; stopped.serviceRunning = false
         let c = MenuBarFormat.content(stopped, .init(preset: .solarHome))

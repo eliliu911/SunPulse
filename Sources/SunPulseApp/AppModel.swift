@@ -52,6 +52,8 @@ final class AppModel {
     var ratedKW: Double { didSet { defaults.set(ratedKW, forKey: "ratedKW") } }
     var refreshSeconds: Double { didSet { defaults.set(refreshSeconds, forKey: "refreshSeconds"); restart() } }
     var panelLowPercent: Double { didSet { defaults.set(panelLowPercent, forKey: "panelLowPercent") } }
+    /// Site location for sunrise / sunset ("lat, lon" in degrees); empty = not set.
+    var location: String { didSet { defaults.set(location, forKey: "location") } }
     /// Panels (in label order) on the first roof; nil = split in half until configured.
     var firstRoofCount: Int? { didSet { defaults.set(firstRoofCount, forKey: "firstRoofCount") } }
 
@@ -64,15 +66,48 @@ final class AppModel {
     struct HourTotals: Equatable { var imported: Double; var exported: Double; var pv: Double }
 
     init() {
-        apiAddress = defaults.string(forKey: "apiAddress") ?? "http://127.0.0.1:8787"
+        apiAddress = Self.savedSetting("apiAddress") ?? "http://127.0.0.1:8787"
         ratedKW = defaults.object(forKey: "ratedKW") as? Double ?? 6.0
         refreshSeconds = defaults.object(forKey: "refreshSeconds") as? Double ?? 10
         panelLowPercent = defaults.object(forKey: "panelLowPercent") as? Double ?? 40
         firstRoofCount = defaults.object(forKey: "firstRoofCount") as? Int
+        location = defaults.string(forKey: "location") ?? ""
         if let s = defaults.string(forKey: "SunPulseSection"), let sec = NavSection(rawValue: s) { section = sec }
     }
 
+    /// A saved user setting. Release builds ignore command-line / environment overrides
+    /// (`-apiAddress …` lands in the argument domain), so the address only ever comes from Settings.
+    static func savedSetting(_ key: String) -> String? {
+        #if DEBUG || SUNPULSE_DEV
+        return UserDefaults.standard.string(forKey: key)
+        #else
+        guard let id = Bundle.main.bundleIdentifier else { return UserDefaults.standard.string(forKey: key) }
+        return UserDefaults.standard.persistentDomain(forName: id)?[key] as? String
+        #endif
+    }
+
+    /// Data is not from the user's own sunpulsed: a demo server, or an address other than the saved one.
+    var isDemoData: Bool {
+        if status?.demo == true { return true }
+        let saved = Self.savedSetting("apiAddress") ?? "http://127.0.0.1:8787"
+        return apiAddress != saved
+    }
+
     // MARK: Derived
+
+    /// Parsed `location`, if valid.
+    var coordinate: (lat: Double, lon: Double)? { Self.parseLocation(location) }
+
+    static func parseLocation(_ s: String) -> (lat: Double, lon: Double)? {
+        let parts = s.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "，" }).compactMap { Double($0) }
+        guard parts.count == 2, abs(parts[0]) <= 90, abs(parts[1]) <= 180 else { return nil }
+        return (parts[0], parts[1])
+    }
+
+    /// nil when no location is set.
+    func sunUp(at date: Date = Date()) -> Bool? {
+        coordinate.map { SunPosition.isUp(at: date, latitude: $0.lat, longitude: $0.lon) }
+    }
 
     var unresolvedAlerts: Int { alerts.filter { $0.resolvedAt == nil }.count }
     var isLive: Bool { replayTime == nil }

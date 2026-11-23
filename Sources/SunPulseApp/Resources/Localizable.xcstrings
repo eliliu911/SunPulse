@@ -3564,6 +3564,57 @@
         }
       }
     },
+    "settings.location": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置（纬度, 经度）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location (latitude, longitude)"
+          }
+        }
+      }
+    },
+    "settings.location.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于计算日出日落：夜间菜单栏只显示图标。不填则只按发电功率判断。只保存在本机。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for sunrise and sunset, so the menu bar shows only the icon at night. Leave empty to judge by solar power only. Stored on this Mac only."
+          }
+        }
+      }
+    },
+    "settings.location.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式应为「纬度, 经度」，例如 37.40, -122.00"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use \"latitude, longitude\", e.g. 37.40, -122.00"
+          }
+        }
+      }
+    },
     "conn.details": {
       "extractionState": "manual",
       "localizations": {
@@ -3662,6 +3713,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading the PVS6 failed. Retrying automatically."
+          }
+        }
+      }
+    },
+    "demo.banner": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示数据，非真实设备"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo data, not your device"
+          }
+        }
+      }
+    },
+    "instance.devRunning.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个开发版本正在运行"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another development build is running"
+          }
+        }
+      }
+    },
+    "instance.devRunning.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在运行的 SunPulse 来自 %@，不是 /Applications 里的正式版。要退出它并打开正式版吗？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The running SunPulse is from %@, not the release in /Applications. Quit it and open the release?"
+          }
+        }
+      }
+    },
+    "instance.devRunning.quitDev": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出开发版，打开正式版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit it and open the release"
+          }
+        }
+      }
+    },
+    "instance.devRunning.keep": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留开发版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the development build"
           }
         }
       }

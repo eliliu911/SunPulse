@@ -48,10 +48,15 @@ public struct MenuBarInput: Equatable, Sendable {
     public var selfSufficiency: Double?
     /// false when sunpulsed is not reachable.
     public var serviceRunning: Bool
+    /// System rating, for the 1 % night threshold.
+    public var ratedKW: Double?
+    /// From the configured location: true between sunrise and sunset; nil = no location set.
+    public var sunUp: Bool?
     public init(pvKW: Double? = nil, loadKW: Double? = nil, gridKW: Double? = nil, todayPVKWh: Double? = nil,
-                selfSufficiency: Double? = nil, serviceRunning: Bool = true) {
+                selfSufficiency: Double? = nil, serviceRunning: Bool = true, ratedKW: Double? = nil, sunUp: Bool? = nil) {
         self.pvKW = pvKW; self.loadKW = loadKW; self.gridKW = gridKW; self.todayPVKWh = todayPVKWh
         self.selfSufficiency = selfSufficiency; self.serviceRunning = serviceRunning
+        self.ratedKW = ratedKW; self.sunUp = sunUp
     }
 }
 
@@ -81,7 +86,16 @@ public struct MenuBarContent: Equatable, Sendable {
 }
 
 public enum MenuBarFormat {
-    public static let nightThresholdKW = 0.005
+    /// PV below this (or below 1 % of the rating, whichever is higher) counts as night.
+    public static let nightThresholdKW = 0.05
+
+    /// Night = PV under the threshold, or the sun is down at the configured location.
+    /// Without a location only the power threshold applies.
+    public static func isNight(_ input: MenuBarInput) -> Bool {
+        if input.sunUp == false { return true }
+        let threshold = max(nightThresholdKW, (input.ratedKW ?? 0) * 0.01)
+        return (input.pvKW ?? 0) < threshold
+    }
 
     public static func number(_ v: Double, _ decimals: Int) -> String {
         String(format: "%.\(min(max(decimals, 0), 2))f", locale: Locale(identifier: "en_US_POSIX"), v)
@@ -90,7 +104,7 @@ public enum MenuBarFormat {
     public static func content(_ input: MenuBarInput, _ o: MenuBarOptions) -> MenuBarContent {
         let iconOnly = MenuBarContent(pieces: [.icon], dimmed: !input.serviceRunning)
         guard input.serviceRunning else { return iconOnly }
-        let night = (input.pvKW ?? 0) < nightThresholdKW
+        let night = isNight(input)
         if o.preset == .iconOnly || (o.nightIconOnly && night && o.preset != .compact) { return iconOnly }
         if o.preset == .compact && o.nightIconOnly && night { return iconOnly }
 

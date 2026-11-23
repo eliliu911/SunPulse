@@ -3,23 +3,58 @@ import SwiftUI
 import SunPulseKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    #if DEBUG || SUNPULSE_DEV
+    /// Development builds use their own identity and lock, so they never take over (or get
+    /// activated in place of) the user's installed app.
+    static let instanceID = "app.sunpulse.dev"
+    static let lockName = "app.dev.lock"
+    #else
+    static let instanceID = "app.sunpulse"
+    static let lockName = "app.lock"
+    #endif
+
     /// Held for the life of the process (the kernel releases it on exit).
-    private let lock = InstanceLock(url: InstanceLock.supportFile("app.lock"))
+    private let lock = InstanceLock(url: InstanceLock.supportFile(AppDelegate.lockName))
 
     /// Single instance: hand over to an already running SunPulse and quit. The bundle-id check
-    /// covers the packaged app; the file lock also covers `swift run` builds without a bundle id.
+    /// covers packaged apps; the file lock also covers binaries without a bundle id.
     func applicationWillFinishLaunching(_ notification: Notification) {
         let me = ProcessInfo.processInfo.processIdentifier
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: "app.sunpulse")
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Self.instanceID)
             .filter { $0.processIdentifier != me }
-        var otherPID = others.first?.processIdentifier
-        if otherPID == nil {
-            do { try lock.acquire() } catch InstanceLock.Failure.held(let pid) { otherPID = pid ?? -1 } catch {}
+        if let other = others.first {
+            // The release in /Applications must not silently hand over to a build from elsewhere
+            // (e.g. build/SunPulse.app): ask instead.
+            let mine = Bundle.main.bundleURL.path, theirs = other.bundleURL?.path ?? "?"
+            if mine.hasPrefix("/Applications/"), !theirs.hasPrefix("/Applications/"), askReplace(other, path: theirs) {
+                other.terminate()
+                let deadline = Date().addingTimeInterval(5)
+                while !other.isTerminated && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+                if other.isTerminated { acquireOrQuit(); return }
+            }
+            handOver(to: other.processIdentifier)
         }
-        guard let pid = otherPID else { return }
+        acquireOrQuit()
+    }
+
+    private func acquireOrQuit() {
+        do { try lock.acquire() } catch InstanceLock.Failure.held(let pid) { handOver(to: pid ?? -1) } catch {}
+    }
+
+    private func handOver(to pid: Int32) -> Never {
         if pid > 0, let other = NSRunningApplication(processIdentifier: pid) { other.activate() }
         NSLog("SunPulse is already running (pid \(pid)); activating it and quitting.")
         exit(0) // before any window or menu bar item is created
+    }
+
+    /// true = quit the other build and continue with this one.
+    private func askReplace(_ other: NSRunningApplication, path: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = L("instance.devRunning.title")
+        alert.informativeText = String(format: L("instance.devRunning.detail"), path)
+        alert.addButton(withTitle: L("instance.devRunning.quitDev"))
+        alert.addButton(withTitle: L("instance.devRunning.keep"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -44,9 +79,10 @@ struct SunPulseApp: App {
             RootView()
                 .environment(model)
                 .task { model.start(); menuBarImage.attach(model) }
-                .frame(minWidth: 900, minHeight: 620)
+                // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
+                .frame(minWidth: 900, minHeight: 548)
         }
-        .defaultSize(width: 1440, height: 980)
+        .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button(L("menu.about")) { AppVersion.showAboutPanel() }

@@ -29,7 +29,11 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
     /// sunpulsed version (from ./VERSION at build time).
     public var version: String { SunPulseVersion.version }
 
-    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version }
+    /// Mock gateway (development demo server). Encoded only when true; the app then shows a
+    /// permanent "demo data" banner.
+    public var demo = false
+
+    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, demo }
     public init(startedAt: Int64) { self.startedAt = startedAt }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -37,6 +41,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         live = try c.decode(Task.self, forKey: .live)
         devices = try c.decode(Task.self, forKey: .devices)
         gateway = try c.decode(Task.self, forKey: .gateway)
+        demo = try c.decodeIfPresent(Bool.self, forKey: .demo) ?? false
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -46,6 +51,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         try c.encode(gateway, forKey: .gateway)
         try c.encode(online, forKey: .online)
         try c.encode(version, forKey: .version)
+        if demo { try c.encode(true, forKey: .demo) }
     }
 }
 
@@ -79,6 +85,8 @@ public actor Collector {
     }
 
     public func currentStatus() -> CollectorStatus { status }
+    /// Marks this collector as fed by a mock gateway (reported as `demo: true` in /status).
+    public func markDemo() { status.demo = true }
 
     /// livedata + meters (meters supply grid power on PV-only sites), live sample, energy counters.
     public func pollLive() async throws {

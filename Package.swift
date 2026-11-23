@@ -53,7 +53,8 @@ let package = Package(
         // Stress harness against a mocked PVS6 (URLProtocol); never touches the network.
         .executableTarget(
             name: "sunpulse-stress",
-            dependencies: ["SunPulseDaemon", "SunPulseKit", "SunPulseStore"]
+            dependencies: ["SunPulseDaemon", "SunPulseKit", "SunPulseStore",
+                           .product(name: "Hummingbird", package: "hummingbird")]
         ),
         .executableTarget(
             name: "sunpulse-probe",

@@ -86,6 +86,7 @@ struct RootView: View {
             ZStack {
                 AppBackground()
                 VStack(spacing: 0) {
+                    DemoBanner()
                     ConnectionBanner()
                     Group {
                         switch model.section {
@@ -99,6 +100,9 @@ struct RootView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                // Pages start below the toolbar; clip so scrolled content never slides under the
+                // transparent title bar and its chips (the background still runs to the top edge).
+                .clipped()
             }
         }
         .background(WindowChrome { visible in
@@ -145,6 +149,7 @@ struct WindowChrome: NSViewRepresentable {
             w.styleMask.insert(.fullSizeContentView)
             w.titlebarAppearsTransparent = true
             w.titlebarSeparatorStyle = .none
+            Self.fitOnScreen(w)
             token = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
                                                            object: w, queue: .main) { [weak self, weak w] _ in
                 guard let w else { return }
@@ -154,6 +159,18 @@ struct WindowChrome: NSViewRepresentable {
         }
         deinit { if let token { NotificationCenter.default.removeObserver(token) } }
 
+        /// A restored or default frame taller / wider than the visible screen hides the bottom of
+        /// every page (it looks like the page cannot scroll). Shrink and move it inside.
+        static func fitOnScreen(_ w: NSWindow) {
+            guard let screen = w.screen ?? NSScreen.main else { return }
+            let vis = screen.visibleFrame
+            var f = w.frame
+            f.size.width = min(f.width, vis.width)
+            f.size.height = min(f.height, vis.height)
+            f.origin.x = min(max(f.minX, vis.minX), vis.maxX - f.width)
+            f.origin.y = min(max(f.minY, vis.minY), vis.maxY - f.height)
+            if f != w.frame { w.setFrame(f, display: true) }
+        }
     }
     func makeNSView(context: Context) -> NSView { let p = Probe(); p.onVisibility = onVisibility; return p }
     func updateNSView(_ v: NSView, context: Context) {}
@@ -165,7 +182,7 @@ struct StatusChip: View {
     var body: some View {
         switch model.connection {
         case .online where model.isLive:
-            Chip(text: String(format: L("status.liveEvery"), Int(model.refreshSeconds)), dot: T.export, breathing: model.windowVisible)
+            Chip(text: String(format: L("status.liveEvery"), Int(model.refreshSeconds)), dot: T.export, beat: model.windowVisible ? model.lastUpdate : nil)
         case .online:
             Chip(text: L("status.replay") + " · " + Clock.hm(model.replayTime ?? Date()),
                  dot: T.warn)
@@ -245,6 +262,25 @@ struct Sidebar: View {
     }
 }
 
+/// Permanent orange strip whenever the numbers are not from the user's device.
+struct DemoBanner: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        if model.isDemoData {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                Text(L("demo.banner")).font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text(verbatim: model.apiAddress).font(T.mono(11))
+            }
+            .foregroundStyle(.black.opacity(0.85))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Color.orange)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 /// Shown whenever data is not live: daemon stopped, no token, or gateway unreachable.
 struct ConnectionBanner: View {
     @Environment(AppModel.self) private var model
@@ -309,6 +345,7 @@ struct Page<Content: View>: View {
                 content
             }
             .padding(20)
+            .padding(.bottom, 4) // 24 pt below the last card
             .frame(maxWidth: 1500, alignment: .leading)
             .frame(maxWidth: .infinity)
         }

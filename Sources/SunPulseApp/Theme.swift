@@ -127,31 +127,33 @@ struct BigNumber: View {
     }
 }
 
-/// Small capsule chip with an optional (breathing) status dot.
+/// Small capsule chip with an optional status dot. `beat` changes (e.g. each live update) make the
+/// dot blink once; there is no endless animation, which would re-render the window every frame.
 struct Chip: View {
     var text: String
     var dot: Color?
-    var breathing = false
+    var beat: Date? = nil
     var mono = false
-    @State private var on = false
+    @State private var flash = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
             if let dot {
                 Circle().fill(dot).frame(width: 7, height: 7)
-                    .shadow(color: dot.opacity(0.9), radius: on ? 4 : 1.5)
-                    .opacity(breathing && !reduceMotion ? (on ? 1 : 0.45) : 1)
-                    .animation(breathing && !reduceMotion ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true) : nil, value: on)
+                    .shadow(color: dot.opacity(0.9), radius: flash ? 4 : 2)
+                    .opacity(flash ? 0.45 : 1)
             }
             Text(text).font(mono ? T.mono(11) : .system(size: 11, weight: .medium)).foregroundStyle(T.text)
         }
         .padding(.horizontal, 9).padding(.vertical, 4)
         .background(Capsule().fill(T.track))
         .overlay(Capsule().strokeBorder(T.stroke))
-        .onAppear { on = breathing && !reduceMotion }
-        // Callers pass breathing: false while hidden, which stops the repeating animation.
-        .onChange(of: breathing) { _, b in on = b && !reduceMotion }
+        .onChange(of: beat) { _, b in
+            guard b != nil, !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.25)) { flash = true }
+            withAnimation(.easeIn(duration: 0.5).delay(0.25)) { flash = false }
+        }
     }
 }
 

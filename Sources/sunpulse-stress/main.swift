@@ -2,8 +2,11 @@
 // network) with timeouts, expired sessions (401 → re-login) and 500s, and reports RSS growth and
 // the maximum number of concurrent requests. Usage:
 //   swift run -c release sunpulse-stress [rounds=5000] [intervalMs=100] [dbPath]
+//   swift run sunpulse-stress --serve 18788   (demo API with daytime-like mock data, no faults;
+//                                              point the app at it: -apiAddress http://127.0.0.1:18788)
 import Darwin
 import Foundation
+import Hummingbird
 import SunPulseDaemon
 import SunPulseKit
 import SunPulseStore
@@ -16,6 +19,8 @@ final class MockPVS: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var rng = SplitMix(seed: 42)
     nonisolated(unsafe) static var sessionValid = false
     nonisolated(unsafe) static var tick = 0
+    /// Demo mode: no injected faults, device timestamps follow the real clock.
+    nonisolated(unsafe) static var demo = false
     static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -37,6 +42,8 @@ final class MockPVS: URLProtocol, @unchecked Sendable {
             Self.stats.logins += 1
             Self.sessionValid = true
             outcome = .ok(#"{"session":"mock-session"}"#)
+        } else if Self.demo {
+            outcome = Self.sessionValid ? .ok(Self.body(query: query, tick: Self.tick)) : .status(401, "login first")
         } else if roll < 30 {
             Self.stats.timeouts += 1; outcome = .timeout
         } else if roll < 60 || !Self.sessionValid || cookie == nil {
@@ -72,12 +79,12 @@ final class MockPVS: URLProtocol, @unchecked Sendable {
     }
 
     static func body(query: String, tick: Int) -> String {
-        let t = 1_750_000_000 + tick * 10
+        let t = Self.demo ? Int(Date().timeIntervalSince1970) : 1_750_000_000 + tick * 10
         if query.contains("sp_live") || query.contains("livedata") {
             let pv = 3.0 + Double(tick % 50) / 25
             return """
             {"/sys/livedata/time":"\(t)","/sys/livedata/pv_p":"\(pv)","/sys/livedata/pv_en":"\(40000 + Double(tick) * 0.01)",
-             "/sys/livedata/net_p":"-1.2","/sys/livedata/net_en":"\(6000 - Double(tick) * 0.003)",
+             "/sys/livedata/net_p":"\(1.8 - pv)","/sys/livedata/net_en":"\(6000 - Double(tick) * 0.003)",
              "/sys/livedata/site_load_p":"1.8","/sys/livedata/site_load_en":"\(46000 + Double(tick) * 0.005)"}
             """
         }
@@ -143,6 +150,28 @@ final class FakeClock: @unchecked Sendable {
 // MARK: Run
 
 let args = CommandLine.arguments
+#if DEBUG
+// Demo server: debug builds only, so a release binary can never serve mock data.
+if args.count > 2, args[1] == "--serve", let port = Int(args[2]) {
+    MockPVS.demo = true
+    let path = NSTemporaryDirectory() + "sunpulse-demo-\(getpid()).sqlite"
+    let db = try SunPulseDatabase(path: path)
+    let client = PVSClient(configuration: PVSConfiguration(baseURL: URL(string: "https://pvs.mock.invalid")!,
+                                                           password: "mock"),
+                           protocolClasses: [MockPVS.self])
+    let collector = Collector(source: client, db: db, config: DaemonConfig(host: "https://pvs.mock.invalid"))
+    await collector.markDemo()
+    let token = (try? TokenFile().read()) ?? "demo"
+    let app = Application(router: SunPulseAPI.router(db: db, collector: collector, token: token),
+                          configuration: .init(address: .hostname("127.0.0.1", port: port)))
+    print("demo API on http://127.0.0.1:\(port)/api/v1 (mock PVS6, db \(path))")
+    let ticker = Task { while !Task.isCancelled { MockPVS.lock.withLock { MockPVS.tick += 1 }; try? await Task.sleep(nanoseconds: 10_000_000_000) } }
+    let collecting = Task { await collector.run() }
+    try await app.runService()
+    collecting.cancel(); ticker.cancel()
+    exit(0)
+}
+#endif
 let rounds = args.count > 1 ? Int(args[1]) ?? 5000 : 5000
 let intervalMs = args.count > 2 ? Int(args[2]) ?? 100 : 100
 let dbPath = args.count > 3 ? args[3] : NSTemporaryDirectory() + "sunpulse-stress-\(getpid()).sqlite"

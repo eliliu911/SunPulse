@@ -1,7 +1,9 @@
 import SwiftUI
 import SunPulseClient
 
-/// Solar / grid / home energy flow drawn with Canvas + TimelineView.
+/// Solar / grid / home energy flow. The static picture (nodes, lines, labels) is a Canvas redrawn
+/// only when the data changes; the moving particles and the solar pulse are Core Animation layers
+/// (`FlowParticles`), animated by the render server, so the app does no per-frame work.
 struct EnergyFlowView: View {
     var live: APILive?
     var ratedKW: Double
@@ -13,12 +15,16 @@ struct EnergyFlowView: View {
 
     var body: some View {
         // Nothing flowing (e.g. no data yet): draw once instead of animating.
-        let active = (live?.pvKW ?? 0) > 0.005 || (live?.importKW ?? 0) > 0.005
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active || !animate)) { ctx in
-            Canvas { g, size in
-                draw(g, size, time: reduceMotion || !animate ? 0 : ctx.date.timeIntervalSinceReferenceDate)
+        let moving = !reduceMotion
+        Canvas { g, size in draw(g, size, time: moving ? 1 : 0) }
+            .overlay {
+                if moving {
+                    GeometryReader { geo in
+                        FlowParticles(spec: particleSpec(geo.size), running: animate)
+                    }
+                    .allowsHitTesting(false)
+                }
             }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([L("series.solar") + " " + (live?.pvKW.kW ?? "—"),
                              L("series.home") + " " + (live?.loadKW?.kW ?? "—"),
@@ -31,23 +37,49 @@ struct EnergyFlowView: View {
         var c0: Color, c1: Color
     }
 
-    func draw(_ g: GraphicsContext, _ size: CGSize, time: TimeInterval) {
-        let p = Pal(scheme)
+    struct Geometry { var r: CGFloat; var solarP, gridP, homeP: CGPoint; var flows: [Flow] }
+
+    func geometry(_ size: CGSize, _ p: Pal) -> Geometry {
         let w = size.width, h = size.height
         let r = mini ? min(max(min(w, h) * 0.13, 14), 22) : min(max(min(w, h) * 0.12, 30), 50)
         let solarP = CGPoint(x: w * 0.5, y: h * 0.17 + (mini ? 2 : 0))
         let gridP = CGPoint(x: w * 0.15, y: h * (mini ? 0.66 : 0.6))
         let homeP = CGPoint(x: w * 0.85, y: h * (mini ? 0.66 : 0.6))
+        let f3 = live?.flows ?? (solarToHome: 0, solarToGrid: 0, gridToHome: 0)
+        let flows = [
+            Flow(from: solarP, ctrl: CGPoint(x: w * 0.76, y: h * 0.22), to: homeP, kW: f3.solarToHome, c0: p.solar, c1: p.home),
+            Flow(from: solarP, ctrl: CGPoint(x: w * 0.24, y: h * 0.22), to: gridP, kW: f3.solarToGrid, c0: p.solar, c1: p.export),
+            Flow(from: gridP, ctrl: CGPoint(x: w * 0.5, y: h * (mini ? 0.98 : 0.92)), to: homeP, kW: f3.gridToHome, c0: p.importC, c1: p.home),
+        ]
+        return Geometry(r: r, solarP: solarP, gridP: gridP, homeP: homeP, flows: flows)
+    }
+
+    /// What the Core Animation overlay draws; equal specs keep the running animations.
+    func particleSpec(_ size: CGSize) -> FlowParticles.Spec {
+        let p = Pal(scheme)
+        let geo = geometry(size, p)
+        let lanes = geo.flows.filter { $0.kW > 0.005 }.map { f -> FlowParticles.Lane in
+            let (t0, t1) = trim(f, r: geo.r)
+            let pts = (0...40).map { point(f, t0 + (t1 - t0) * Double($0) / 40) }
+            return FlowParticles.Lane(points: pts, count: min(22, 3 + Int(f.kW * 4)),
+                                      period: (1 / (0.12 + min(f.kW, 8) * 0.05) * 10).rounded() / 10,
+                                      brightness: (min(1, 0.55 + f.kW / 6) * 10).rounded() / 10,
+                                      c0: NSColor(f.c0), c1: NSColor(f.c1))
+        }
+        let pv = max(0, live?.pvKW ?? 0)
+        let pulse = GaugeMath.fraction(pv, of: ratedKW) > 0
+            ? FlowParticles.Pulse(center: geo.solarP, radius: geo.r + 4, grow: geo.r * 0.6, color: NSColor(p.solar)) : nil
+        return FlowParticles.Spec(size: size, lanes: lanes, pulse: pulse, dot: mini ? 1.6 : 2.4, glow: p.dark)
+    }
+
+    func draw(_ g: GraphicsContext, _ size: CGSize, time: TimeInterval) {
+        let p = Pal(scheme)
+        let geo = geometry(size, p)
+        let r = geo.r, solarP = geo.solarP, gridP = geo.gridP, homeP = geo.homeP, flows = geo.flows
         let pv = max(0, live?.pvKW ?? 0)
         let net = live?.gridKW ?? 0
         let dir = NetDirection(net)
         let gridColor = dir == .importing ? p.importC : dir == .exporting ? p.export : p.idle
-
-        let flows = [
-            Flow(from: solarP, ctrl: CGPoint(x: w * 0.76, y: h * 0.22), to: homeP, kW: live?.solarToHomeKW ?? 0, c0: p.solar, c1: p.home),
-            Flow(from: solarP, ctrl: CGPoint(x: w * 0.24, y: h * 0.22), to: gridP, kW: live?.exportKW ?? 0, c0: p.solar, c1: p.export),
-            Flow(from: gridP, ctrl: CGPoint(x: w * 0.5, y: h * (mini ? 0.98 : 0.92)), to: homeP, kW: live?.importKW ?? 0, c0: p.importC, c1: p.home),
-        ]
 
         // Lines
         for f in flows {
@@ -79,30 +111,8 @@ struct EnergyFlowView: View {
                 tri.move(to: CGPoint(x: 6, y: 0)); tri.addLine(to: CGPoint(x: -4, y: -4.5)); tri.addLine(to: CGPoint(x: -4, y: 4.5)); tri.closeSubpath()
                 g.fill(tri.applying(CGAffineTransform(rotationAngle: a)).applying(CGAffineTransform(translationX: pt.x, y: pt.y)),
                        with: .color(f.c1))
-            } else {
-                let count = min(22, 3 + Int(f.kW * 4))
-                let speed = 0.12 + min(f.kW, 8) * 0.05
-                let brightness = min(1, 0.55 + f.kW / 6)
-                for i in 0..<count {
-                    let phase = (time * speed + Double(i) / Double(count)).truncatingRemainder(dividingBy: 1)
-                    for k in 0..<9 {
-                        let ph = phase - Double(k) * 0.011
-                        guard ph > 0 else { continue }
-                        let t = t0 + (t1 - t0) * ph
-                        let pt = point(f, t)
-                        let fade = (1 - Double(k) / 9) * brightness
-                        let rad = (mini ? 1.6 : 2.4) * (1 - Double(k) * 0.07)
-                        let color = ph < 0.5 ? f.c0 : f.c1
-                        if k == 0 && p.dark { // glow without an offscreen blur layer per particle
-                            g.fill(Path(ellipseIn: CGRect(x: pt.x - rad * 3, y: pt.y - rad * 3, width: rad * 6, height: rad * 6)),
-                                   with: .radialGradient(Gradient(colors: [color.opacity(0.55 * fade), .clear]),
-                                                         center: pt, startRadius: 0, endRadius: rad * 3))
-                        }
-                        g.fill(Path(ellipseIn: CGRect(x: pt.x - rad, y: pt.y - rad, width: rad * 2, height: rad * 2)),
-                               with: .color(color.opacity(fade)))
-                    }
-                }
             }
+            // Moving particles: FlowParticles overlay.
         }
 
         // kW chips at curve midpoints
@@ -123,17 +133,11 @@ struct EnergyFlowView: View {
         drawNode(g, p, at: solarP, r: r, color: p.solar, intensity: pvFrac, symbol: "sun.max.fill",
                  label: L("series.solar"), value: live?.pvKW,
                  sub: pvFrac.percent + " · " + ratedKW.fixed(1) + " kW") { ctx in
-            // progress arc + pulse
+            // progress arc (the pulse ring is in FlowParticles)
             if pvFrac > 0 {
                 var arc = Path()
                 arc.addArc(center: solarP, radius: r + 4, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * pvFrac), clockwise: false)
                 ctx.stroke(arc, with: .color(p.solar), style: StrokeStyle(lineWidth: mini ? 2 : 3, lineCap: .round))
-                if time > 0 {
-                    let ph = (time / 2.4).truncatingRemainder(dividingBy: 1)
-                    let pr = r + 4 + ph * r * 0.6
-                    ctx.stroke(Path(ellipseIn: CGRect(x: solarP.x - pr, y: solarP.y - pr, width: pr * 2, height: pr * 2)),
-                               with: .color(p.solar.opacity(0.45 * (1 - ph))), lineWidth: 1.5)
-                }
             }
         }
         let gridSub = dir == .importing ? L("flow.importing") : dir == .exporting ? L("flow.exporting") : L("flow.noExchange")
