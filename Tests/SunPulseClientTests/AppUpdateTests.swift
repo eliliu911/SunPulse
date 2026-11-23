@@ -44,4 +44,11 @@ final class AppUpdateTests: XCTestCase {
                               "/Applications/SunPulse.app", "app.sunpulse.sunpulsed",
                               "/Users/u/Library/Application Support/SunPulse/update-error.txt"])
     }
+
+    func testAutoInstallOnlyWhenIdleInBackground() {
+        XCTAssertTrue(AppUpdate.shouldAutoInstall(appActive: false, idleFor: 130, candidateAge: 125))
+        XCTAssertFalse(AppUpdate.shouldAutoInstall(appActive: true, idleFor: 600, candidateAge: 600))  // in use
+        XCTAssertFalse(AppUpdate.shouldAutoInstall(appActive: false, idleFor: 60, candidateAge: 600))  // just used
+        XCTAssertFalse(AppUpdate.shouldAutoInstall(appActive: false, idleFor: 600, candidateAge: 30))  // build just appeared
+    }
 }

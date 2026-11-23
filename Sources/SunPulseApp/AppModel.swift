@@ -3,6 +3,7 @@ import Observation
 import ServiceManagement
 import SunPulseClient
 import SunPulseKit
+import SunPulseStore
 
 enum NavSection: String, CaseIterable, Identifiable, Hashable {
     case overview, panels, history, alerts, gateway, settings
@@ -49,17 +50,35 @@ final class AppModel {
     /// Set by the "enter the password" banner: Settings focuses the password field.
     var focusPassword = false
 
-    // Settings (UserDefaults)
-    var apiAddress: String { didSet { defaults.set(apiAddress, forKey: "apiAddress"); token = nil } }
-    var ratedKW: Double { didSet { defaults.set(ratedKW, forKey: "ratedKW") } }
-    var refreshSeconds: Double { didSet { defaults.set(refreshSeconds, forKey: "refreshSeconds"); restart() } }
-    var panelLowPercent: Double { didSet { defaults.set(panelLowPercent, forKey: "panelLowPercent") } }
+    // Site settings: stored in the shared database (SiteStore); these mirror it for the UI.
+    @ObservationIgnored let site = SiteStore.shared
+    typealias Key = SiteSettings.Key
+    /// The local API address (port from settings). Development builds may override it.
+    var apiAddress: String { didSet { token = nil } }
+    /// Rated power as entered; nil = not set (an estimate from the highest PV seen is used).
+    var ratedSetting: Double? { didSet { site.set(Key.ratedKW, ratedSetting.flatMap { $0 > 0 ? SiteSettings.text($0) : nil }) } }
+    var observedMaxKW: Double?
+    var ratedKW: Double { SiteSettings.effectiveRatedKW(setting: ratedSetting, observedMaxKW: observedMaxKW).kW }
+    var ratedIsEstimate: Bool { ratedSetting == nil }
+    var refreshSeconds: Double { didSet { site.set(Key.refreshSeconds, SiteSettings.text(refreshSeconds)); restart() } }
+    var panelLowPercent: Double { didSet { site.set(Key.panelLowPercent, SiteSettings.text(panelLowPercent)) } }
+    /// Icon-only sidebar (View › 紧凑侧边栏, ⌃⌘S); stored in the settings table.
+    var sidebarCompact = false {
+        didSet { if sidebarCompact != oldValue { site.set(Key.sidebarCompact, sidebarCompact ? "1" : nil) } }
+    }
     /// Site location for sunrise / sunset (degrees, rounded to 2 decimals ≈ 1 km); nil = not set.
-    /// Mirrored into config.json so sunpulsed uses the same day / night for panel status.
-    var latitude: Double? { didSet { storeCoordinate(\.latitude, "latitude", latitude, limit: 90) } }
-    var longitude: Double? { didSet { storeCoordinate(\.longitude, "longitude", longitude, limit: 180) } }
-    /// Panels (in label order) on the first roof; nil = split in half until configured.
-    var firstRoofCount: Int? { didSet { defaults.set(firstRoofCount, forKey: "firstRoofCount") } }
+    var latitude: Double? { didSet { storeCoordinate(\.latitude, Key.latitude, latitude, limit: 90) } }
+    var longitude: Double? { didSet { storeCoordinate(\.longitude, Key.longitude, longitude, limit: 180) } }
+    /// Gateway address and account (password: 0600 file, never in the database).
+    var deviceHost: String { site.settings.host ?? "" }
+    /// User-defined panel groups (none = one implicit "all panels" group).
+    var panelGroups: [PanelGroup] = []
+    /// First-run setup needed: no gateway address or no password.
+    /// First run: no device configured in the settings table, and nothing is answering already
+    /// (an older install whose daemon still runs from config.json is not asked again).
+    var needsOnboarding: Bool {
+        !site.settings.isConfigured && !isDemoData && connection != .online && connection != .connecting
+    }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var token: String?
@@ -70,38 +89,47 @@ final class AppModel {
     struct HourTotals: Equatable { var imported: Double; var exported: Double; var pv: Double }
 
     init() {
-        apiAddress = Self.savedSetting("apiAddress") ?? "http://127.0.0.1:8787"
-        ratedKW = defaults.object(forKey: "ratedKW") as? Double ?? 6.0
-        refreshSeconds = defaults.object(forKey: "refreshSeconds") as? Double ?? 10
-        panelLowPercent = defaults.object(forKey: "panelLowPercent") as? Double ?? 40
-        firstRoofCount = defaults.object(forKey: "firstRoofCount") as? Int
-        latitude = defaults.object(forKey: "latitude") as? Double
-        longitude = defaults.object(forKey: "longitude") as? Double
-        // Earlier builds stored one "lat, lon" string.
-        if latitude == nil, let old = defaults.string(forKey: "location"), let c = Self.parseLocation(old) {
-            latitude = Self.round2(c.lat); longitude = Self.round2(c.lon)
-            defaults.set(latitude, forKey: "latitude"); defaults.set(longitude, forKey: "longitude")
-            defaults.removeObject(forKey: "location")
-        }
+        site.importAppDefaultsOnce()
+        site.loadPrefsIntoDefaults()
+        let st = site.settings
+        #if DEBUG || SUNPULSE_DEV
+        apiAddress = UserDefaults.standard.string(forKey: "apiAddress") ?? "http://127.0.0.1:\(st.apiPort)"
+        #else
+        apiAddress = "http://127.0.0.1:\(st.apiPort)"
+        #endif
+        ratedSetting = st.ratedKW
+        refreshSeconds = st.refreshSeconds
+        panelLowPercent = st.panelLowPercent
+        sidebarCompact = st.bool(Key.sidebarCompact) ?? false
+        latitude = st.latitude
+        longitude = st.longitude
+        panelGroups = site.groups
+        observedMaxKW = site.observedMaxKW()
         if let s = defaults.string(forKey: "SunPulseSection"), let sec = NavSection(rawValue: s) { section = sec }
     }
 
-    /// A saved user setting. Release builds ignore command-line / environment overrides
-    /// (`-apiAddress …` lands in the argument domain), so the address only ever comes from Settings.
-    static func savedSetting(_ key: String) -> String? {
-        #if DEBUG || SUNPULSE_DEV
-        return UserDefaults.standard.string(forKey: key)
-        #else
-        guard let id = Bundle.main.bundleIdentifier else { return UserDefaults.standard.string(forKey: key) }
-        return UserDefaults.standard.persistentDomain(forName: id)?[key] as? String
-        #endif
+    /// Picks up changes written elsewhere (another window, onboarding, sunpulsed's flags).
+    func reloadSite(force: Bool = false) {
+        let prevHost = site.settings.host
+        guard site.reload(force: force) else { site.savePrefsFromDefaults(); return }
+        let st = site.settings
+        if ratedSetting != st.ratedKW { ratedSetting = st.ratedKW }
+        if latitude != st.latitude { latitude = st.latitude }
+        if longitude != st.longitude { longitude = st.longitude }
+        if panelLowPercent != st.panelLowPercent { panelLowPercent = st.panelLowPercent }
+        if refreshSeconds != st.refreshSeconds { refreshSeconds = st.refreshSeconds }
+        let compact = st.bool(Key.sidebarCompact) ?? false
+        if sidebarCompact != compact { sidebarCompact = compact }
+        panelGroups = site.groups
+        if prevHost != st.host { siteRevision += 1 }
     }
+    /// Bumped when the device address changes (views showing it refresh).
+    var siteRevision = 0
 
     /// Data is not from the user's own sunpulsed: a demo server, or an address other than the saved one.
     var isDemoData: Bool {
         if status?.demo == true { return true }
-        let saved = Self.savedSetting("apiAddress") ?? "http://127.0.0.1:8787"
-        return apiAddress != saved
+        return apiAddress != "http://127.0.0.1:\(site.settings.apiPort)"
     }
 
     // MARK: Derived
@@ -116,8 +144,7 @@ final class AppModel {
     private func storeCoordinate(_ path: ReferenceWritableKeyPath<AppModel, Double?>, _ key: String, _ v: Double?, limit: Double) {
         if let v, (!v.isFinite || abs(v) > limit) { self[keyPath: path] = nil; return }
         if let v, Self.round2(v) != v { self[keyPath: path] = Self.round2(v); return } // re-enters with the rounded value
-        defaults.set(v, forKey: key)
-        try? writeConfig(key, v ?? NSNull())
+        site.set(key, v.map(SiteSettings.text))
     }
 
     /// Day / night now (moon icon, no pulse at night). Location → sun elevation; else PV threshold.
@@ -161,7 +188,7 @@ final class AppModel {
     }
 
     var panelSummary: PanelSummary {
-        PanelSummary(inverters: inverters, now: Date(), lowPercent: panelLowPercent, firstGroupCount: firstRoofCount)
+        PanelSummary(inverters: inverters, now: Date(), lowPercent: panelLowPercent)
     }
 
     /// Timeline sun arc: astronomical sunrise / sunset at the configured location; else the PV
@@ -181,7 +208,7 @@ final class AppModel {
         return (noon.addingTimeInterval(-5.25 * 3600), noon.addingTimeInterval(5.25 * 3600), true)
     }
 
-    var pvsHost: String { readPVSHost() }
+    var pvsHost: String { deviceHost }
     /// Host without scheme or trailing slash, for the toolbar chip.
     var pvsHostShort: String { URL(string: pvsHost)?.host ?? pvsHost }
 
@@ -211,7 +238,7 @@ final class AppModel {
 
     func client() -> SunPulseAPIClient {
         if token == nil { token = try? TokenFile().read() }
-        return SunPulseAPIClient(baseURL: URL(string: apiAddress) ?? URL(string: "http://127.0.0.1:8787")!, token: token)
+        return SunPulseAPIClient(baseURL: URL(string: apiAddress) ?? URL(string: "http://127.0.0.1:\(site.settings.apiPort)")!, token: token)
     }
 
     func refreshFast() async {
@@ -236,6 +263,8 @@ final class AppModel {
     }
 
     func refreshSlow() async {
+        reloadSite()
+        observedMaxKW = site.observedMaxKW()
         guard connection == .online || connection == .gatewayOffline else { return }
         lastSlow = Date()
         let c = client()
@@ -334,26 +363,7 @@ final class AppModel {
                           deviceSerial: a.deviceSerial, params: a.params).message(locale: uiLocale)
     }
 
-    // MARK: sunpulsed config.json (host, panel threshold)
-
-    static var configURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SunPulse/config.json")
-    }
-
-    private func readConfig() -> [String: Any] {
-        (try? Data(contentsOf: Self.configURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-    }
-
-    func readPVSHost() -> String { readConfig()["host"] as? String ?? "" }
-
-    /// Updates one key; sunpulsed must be restarted to use it.
-    func writeConfig(_ key: String, _ value: Any) throws {
-        var obj = readConfig()
-        if value is NSNull { obj.removeValue(forKey: key) } else { obj[key] = value }
-        try FileManager.default.createDirectory(at: Self.configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]).write(to: Self.configURL)
-    }
+    static var configURL: URL { SiteStore.configURL }
 
     // MARK: Login item
 

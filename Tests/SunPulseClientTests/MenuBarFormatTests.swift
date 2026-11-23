@@ -17,6 +17,15 @@ final class MenuBarFormatTests: XCTestCase {
         XCTAssertEqual(text(day, .init(preset: .todaySolar, decimals: 1)), "☀ 18.6 kWh")
         XCTAssertEqual(text(day, .init(preset: .selfSufficiency)), "☀ 66%")
         XCTAssertEqual(text(day, .init(preset: .compact, decimals: 1)), "3.4↑2.1")
+        XCTAssertEqual(text(day, .init(preset: .solarToday)), "☀ 3.42 kW · 18.6 kWh")
+        var noToday = day; noToday.todayPVKWh = nil
+        XCTAssertEqual(text(noToday, .init(preset: .solarToday)), "☀ 3.42 kW")
+    }
+
+    func testShowDataOffIsIconOnly() {
+        for p in MenuBarPreset.allCases {
+            XCTAssertEqual(MenuBarFormat.content(day, .init(preset: p, showData: false)).pieces, [.icon], "\(p)")
+        }
     }
 
     func testGridArrows() {

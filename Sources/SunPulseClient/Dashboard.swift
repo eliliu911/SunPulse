@@ -81,8 +81,8 @@ public struct PanelInfo: Identifiable, Sendable, Equatable {
     public var id: String { inverter.serial }
     public var inverter: APIInverter
     public var label: String
-    /// 0 = first roof group, 1 = second.
-    public var group: Int
+    /// User-defined panel group (device.roof); nil = not assigned to any group.
+    public var groupID: Int64?
     public var status: PanelStatus
     /// Output relative to the array median (−0.3 = 30 % below); nil unless producing.
     public var relative: Double?
@@ -104,15 +104,13 @@ public struct PanelSummary: Sendable, Equatable {
     public var maxTodayKWh: Double { panels.map { $0.inverter.todayKWh ?? 0 }.max() ?? 0 }
 
     /// Uses the status from sunpulsed when present; older daemons get a local estimate.
-    /// - firstGroupCount: panels (in label order) assigned to the first roof; nil = half.
     /// - silentAfter: seconds without a new report before a panel counts as offline (daytime only).
     public init(inverters: [APIInverter], now: Date, lowPercent: Double = 40,
-                firstGroupCount: Int? = nil, silentAfter: TimeInterval = 1800) {
+                silentAfter: TimeInterval = 1800) {
         let sorted = inverters.sorted { $0.serial < $1.serial }
         let fresh = sorted.filter { now.timeIntervalSince1970 - Double($0.ts) < silentAfter }
         let legacyMedian = PanelAnalysis.median(fresh.map(\.acKW))
         let legacyNight = (legacyMedian ?? 0) < PanelAnalysis.minMedianKW
-        let split = min(sorted.count, max(0, firstGroupCount ?? (sorted.count + 1) / 2))
         var list: [PanelInfo] = sorted.enumerated().map { i, inv in
             let status: PanelStatus
             if let s = inv.status.flatMap(PanelStatus.init(rawValue:)) {
@@ -122,7 +120,7 @@ public struct PanelSummary: Sendable, Equatable {
                 status = legacyNight ? .sleeping : stale ? .offline
                     : PanelAnalysis.isLow(inv.acKW, median: legacyMedian, belowPercent: lowPercent) ? .low : .producing
             }
-            return PanelInfo(inverter: inv, label: PanelAnalysis.label(index: i), group: i < split ? 0 : 1,
+            return PanelInfo(inverter: inv, label: PanelAnalysis.label(index: i), groupID: inv.roof.flatMap { Int64($0) },
                              status: status, relative: nil)
         }
         let reporting = list.filter(\.isReporting).map(\.inverter.acKW)

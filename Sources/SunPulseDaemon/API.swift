@@ -86,8 +86,9 @@ public enum SunPulseAPI {
         api.get("live") { _, _ in Envelope(data: try db.latestLive()) }
         api.get("meters") { _, _ in Envelope(data: try db.latestMeters()) }
         // Full panel inventory, each with status producing | sleeping | low | offline.
-        let config = collector?.config ?? DaemonConfig(host: "")
-        api.get("inverters") { _, _ in Envelope(data: try PanelInventory.rows(db: db, config: config, now: now())) }
+        api.get("inverters") { _, _ in
+            Envelope(data: try PanelInventory.rows(db: db, config: collector?.config ?? DaemonConfig(host: ""), now: now()))
+        }
         // /inverters/{serial}/history?from&to&step — power curve plus daily energy (local days in range).
         api.get("inverters/:serial/history") { req, ctx -> Envelope<PanelHistory> in
             guard let serial = ctx.parameters.get("serial") else { throw HTTPError(.badRequest) }

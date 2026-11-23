@@ -291,8 +291,6 @@ struct MeterCard: View {
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
-    @State private var host = ""
-    @State private var hostSaved = false
     @State private var language = AppLanguage.current
     private let launchLanguage = AppLanguage.current
     @State private var loginItem = false
@@ -301,23 +299,14 @@ struct SettingsPage: View {
         @Bindable var model = model
         Form {
             Section { } header: { PageHeader(subtitle: nil) }
+            DeviceSettingsSection()
             Section(L("settings.connection")) {
-                HStack {
-                    TextField(L("settings.pvsHost"), text: $host).font(T.mono(12))
-                    Button(L("action.save")) {
-                        try? model.writeConfig("host", host.trimmingCharacters(in: .whitespaces)); hostSaved = true
-                    }
-                    .disabled(host.isEmpty || host == model.pvsHost)
-                }
-                if hostSaved { Text(L("settings.pvsHost.restart")).font(.caption).foregroundStyle(T.warn) }
-                PasswordRow()
-                TextField(L("settings.apiAddress"), text: $model.apiAddress).font(T.mono(12))
+                LabeledContent(L("settings.apiAddress"), value: model.apiAddress).font(T.mono(12))
             }
             ServiceSettingsSection()
             MenuBarSettingsSection()
             LocationSettingsSection()
             Section(L("settings.display")) {
-                TextField(L("settings.ratedKW"), value: $model.ratedKW, format: .number.precision(.fractionLength(1)))
                 Picker(L("settings.refresh"), selection: $model.refreshSeconds) {
                     ForEach([5.0, 10, 30, 60], id: \.self) { Text("\(Int($0)) s").tag($0) }
                 }
@@ -342,12 +331,9 @@ struct SettingsPage: View {
                     Slider(value: $model.panelLowPercent, in: 10...80, step: 5)
                     Text("\(Int(model.panelLowPercent))%").font(T.mono(12)).frame(width: 40)
                 }
-                .onChange(of: model.panelLowPercent) { _, v in try? model.writeConfig("panelLowPercent", v) }
                 Text(L("settings.panelLow.note")).font(.caption).foregroundStyle(T.text3)
-                LabeledContent(L("settings.panelLayout")) {
-                    Text(L("settings.panelLayout.placeholder")).foregroundStyle(T.text3)
-                }
             }
+            PanelGroupsSection()
             Section(L("settings.about")) {
                 LabeledContent(L("settings.appVersion"), value: AppVersion.display)
                 UpdateSettingsRows()
@@ -365,6 +351,6 @@ struct SettingsPage: View {
         .contentMargins(.bottom, 24, for: .scrollContent)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
-        .onAppear { host = model.pvsHost; loginItem = model.launchAtLogin }
+        .onAppear { loginItem = model.launchAtLogin }
     }
 }

@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 import SunPulseClient
 import SunPulseKit
+import SunPulseStore
 
 /// Heat colour on a 0…1 scale: #141B2B → gold (0.5) → bright (1).
 /// Daytime: watts / 320 W. Sleeping: today's kWh / the best panel's kWh today.
@@ -40,7 +41,47 @@ extension PanelStatus {
     }
 }
 
-func roofTitle(_ group: Int) -> String { group == 0 ? L("panels.roof.south") : L("panels.roof.west") }
+/// Display sections for the heatmap: the user's groups in order, then unassigned panels. With no
+/// groups at all, a single implicit "all panels" group.
+struct GroupSection: Identifiable {
+    var id: Int64? // nil = unassigned / all
+    var title: String
+    var panels: [PanelInfo]
+}
+
+func groupSections(_ panels: [PanelInfo], groups: [PanelGroup]) -> [GroupSection] {
+    guard !groups.isEmpty else { return [GroupSection(id: nil, title: L("panels.group.all"), panels: panels)] }
+    let known = Set(groups.map(\.id))
+    var out = groups.map { g in GroupSection(id: g.id, title: groupTitle(g), panels: panels.filter { $0.groupID == g.id }) }
+    let rest = panels.filter { $0.groupID.map { !known.contains($0) } ?? true }
+    if !rest.isEmpty { out.append(GroupSection(id: nil, title: L("panels.group.unassigned"), panels: rest)) }
+    return out
+}
+
+func groupTitle(_ g: PanelGroup) -> String {
+    guard let o = g.orientation, !o.isEmpty else { return g.name }
+    return g.name + " · " + Orientation.title(o)
+}
+
+func groupName(_ id: Int64?, _ groups: [PanelGroup]) -> String {
+    guard let id, let g = groups.first(where: { $0.id == id }) else {
+        return groups.isEmpty ? L("panels.group.all") : L("panels.group.unassigned")
+    }
+    return g.name
+}
+
+/// Optional compass orientation of a group (stored as N, NE, E, … or "flat").
+enum Orientation {
+    static let all = ["S", "SW", "W", "NW", "N", "NE", "E", "SE", "flat"]
+    static func title(_ code: String) -> String {
+        switch code {
+        case "S": L("orientation.S"); case "SW": L("orientation.SW"); case "W": L("orientation.W")
+        case "NW": L("orientation.NW"); case "N": L("orientation.N"); case "NE": L("orientation.NE")
+        case "E": L("orientation.E"); case "SE": L("orientation.SE"); case "flat": L("orientation.flat")
+        default: code
+        }
+    }
+}
 
 extension PanelInfo {
     /// Power for display: "—" unless the panel is reporting.
@@ -50,6 +91,7 @@ extension PanelInfo {
 /// Panels grouped by roof, as tiles shaped like modules.
 struct PanelHeatmap: View {
     var summary: PanelSummary
+    var groups: [PanelGroup] = []
     var selected: String?
     var tileWidth: CGFloat = 34
     var onTap: (PanelInfo) -> Void
@@ -57,11 +99,11 @@ struct PanelHeatmap: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach([0, 1], id: \.self) { g in
-                let panels = summary.panels.filter { $0.group == g }
+            ForEach(groupSections(summary.panels, groups: groups)) { sec in
+                let panels = sec.panels
                 if !panels.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(roofTitle(g) + " · \(panels.count)").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(T.text3)
+                        Text(sec.title + " · \(panels.count)").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(T.text3)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth), spacing: 5)], alignment: .leading, spacing: 5) {
                             ForEach(panels) { tile($0) }
                         }
@@ -149,7 +191,7 @@ struct PanelHeatmapCard: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: compact ? 120 : 220)
             } else {
-                PanelHeatmap(summary: s, selected: model.selectedPanel, tileWidth: compact ? 30 : 40) { p in
+                PanelHeatmap(summary: s, groups: model.panelGroups, selected: model.selectedPanel, tileWidth: compact ? 30 : 40) { p in
                     model.selectedPanel = p.id
                     if compact { model.section = .panels }
                 }
@@ -170,7 +212,7 @@ struct PanelHeatmapCard: View {
 
 struct PanelsPage: View {
     @Environment(AppModel.self) private var model
-    enum Filter: String, CaseIterable, Identifiable { case all, attention, south, west; var id: String { rawValue } }
+    enum Filter: Hashable { case all, attention, group(Int64?) }
     @State private var filter: Filter = .all
     @State private var search = ""
     @State private var sort = [KeyPathComparator(\Row.label)]
@@ -186,7 +228,7 @@ struct PanelsPage: View {
         var today: Double { info.inverter.todayKWh ?? 0 }
         var lifetime: Double { info.inverter.lifetimeKWh ?? 0 }
         var status: String { info.status.rawValue }
-        var group: Int { info.group }
+        var groupKey: Int64 { info.groupID ?? -1 }
     }
 
     var body: some View {
@@ -226,8 +268,7 @@ struct PanelsPage: View {
             switch filter {
             case .all: true
             case .attention: p.status == .low || p.status == .offline
-            case .south: p.group == 0
-            case .west: p.group == 1
+            case .group(let id): p.groupID == id
             }
         }
         .filter { search.isEmpty || $0.label.localizedCaseInsensitiveContains(search) || $0.inverter.serial.localizedCaseInsensitiveContains(search) }
@@ -243,8 +284,7 @@ struct PanelsPage: View {
                 Picker("", selection: $filter) {
                     Text(L("panels.filter.all")).tag(Filter.all)
                     Text(L("panels.filter.attention")).tag(Filter.attention)
-                    Text(L("panels.roof.south")).tag(Filter.south)
-                    Text(L("panels.roof.west")).tag(Filter.west)
+                    ForEach(model.panelGroups) { g in Text(g.name).tag(Filter.group(g.id)) }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
                 Spacer()
@@ -252,7 +292,7 @@ struct PanelsPage: View {
             }
             Table(data, selection: $model.selectedPanel, sortOrder: $sort) {
                 TableColumn(L("panels.col.panel"), value: \.label) { r in Text(r.label).font(T.mono(11, .semibold)) }.width(56)
-                TableColumn(L("panels.col.location"), value: \.group) { r in Text(roofTitle(r.group)).foregroundStyle(T.text2) }.width(80)
+                TableColumn(L("panels.col.location"), value: \.groupKey) { r in Text(groupName(r.info.groupID, model.panelGroups)).foregroundStyle(T.text2) }.width(80)
                 TableColumn(L("panels.col.watts"), value: \.watts) { r in WattsCell(row: r, maxW: maxW) }.width(min: 110, ideal: 140)
                 TableColumn(L("panels.col.dcV"), value: \.dcV) { r in LastKnown(value: r.info.inverter.dcVolts?.fixed(1), info: r.info) }.width(min: 70, ideal: 110)
                 TableColumn(L("panels.col.dcA"), value: \.dcA) { r in LastKnown(value: r.info.inverter.dcAmps?.fixed(2), info: r.info) }.width(min: 60, ideal: 80)
@@ -313,7 +353,8 @@ struct PanelInspector: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(panel.label).font(T.number(24))
-                        Text(roofTitle(panel.group) + " · …" + String(inv.serial.suffix(4))).font(T.mono(10)).foregroundStyle(T.text3)
+                        Text("…" + String(inv.serial.suffix(4))).font(T.mono(10)).foregroundStyle(T.text3)
+                        GroupPicker(panel: panel)
                     }
                     Spacer()
                     Button { model.selectedPanel = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)

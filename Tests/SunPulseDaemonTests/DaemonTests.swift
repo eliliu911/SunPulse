@@ -417,3 +417,35 @@ final class TokenTests: XCTestCase {
         XCTAssertEqual(try Secrets.apiToken(file: file, keychain: kc), t1)
     }
 }
+
+final class EffectiveConfigTests: XCTestCase {
+    func testNeutralWithoutSettings() {
+        let c = DaemonConfig.effective(bootstrap: nil, settings: SiteSettings(), observedMaxKW: nil)
+        XCTAssertEqual(c.host, "")
+        XCTAssertEqual(c.ratedKW, 1) // estimate floor until PV has been seen
+        XCTAssertNil(c.latitude)
+        XCTAssertEqual(c.apiPort, 8787)
+    }
+
+    func testSettingsWin() {
+        var boot = DaemonConfig(host: "https://old.example"); boot.apiHost = "127.0.0.1"
+        let s = SiteSettings([SiteSettings.Key.host: "https://pvs.example", SiteSettings.Key.ratedKW: "7.848",
+                              SiteSettings.Key.liveInterval: "15", SiteSettings.Key.apiPort: "8790"])
+        let c = DaemonConfig.effective(bootstrap: boot, settings: s, observedMaxKW: 5.2)
+        XCTAssertEqual(c.host, "https://pvs.example")
+        XCTAssertEqual(c.ratedKW, 7.848)
+        XCTAssertEqual(c.liveInterval, 15)
+        XCTAssertEqual(c.apiPort, 8790)
+        XCTAssertEqual(DaemonConfig.effective(bootstrap: nil, settings: SiteSettings(), observedMaxKW: 5.2).ratedKW, 5.5)
+    }
+
+    func testRestartOnlyForSessionChanges() {
+        let a = DaemonConfig(host: "https://pvs.example")
+        var b = a; b.liveInterval = 30; b.ratedKW = 7.848
+        XCTAssertFalse(b.needsRestart(comparedTo: a)) // applied live
+        b.apiPort = 8790
+        XCTAssertTrue(b.needsRestart(comparedTo: a))
+        var h = a; h.host = "https://other.example"
+        XCTAssertTrue(h.needsRestart(comparedTo: a))
+    }
+}

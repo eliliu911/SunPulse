@@ -11,6 +11,8 @@ public enum MenuBarPreset: String, CaseIterable, Sendable, Identifiable {
     case solarHome
     /// ↓ 1.60 kW (import) / ↑ 2.10 kW (export)
     case grid
+    /// ☀ 3.42 kW · 18.6 kWh
+    case solarToday
     /// ☀ 18.6 kWh
     case todaySolar
     /// ☀ 66%
@@ -33,10 +35,12 @@ public struct MenuBarOptions: Equatable, Sendable {
     public var showUnit = true
     /// With no PV production, show only the icon.
     public var nightIconOnly = true
+    /// Off = icon only, whatever the preset.
+    public var showData = true
     public init(preset: MenuBarPreset = .solar, icon: MenuBarIcon = .sun, decimals: Int = 2,
-                showUnit: Bool = true, nightIconOnly: Bool = true) {
+                showUnit: Bool = true, nightIconOnly: Bool = true, showData: Bool = true) {
         self.preset = preset; self.icon = icon; self.decimals = decimals
-        self.showUnit = showUnit; self.nightIconOnly = nightIconOnly
+        self.showUnit = showUnit; self.nightIconOnly = nightIconOnly; self.showData = showData
     }
 }
 
@@ -120,7 +124,7 @@ public enum MenuBarFormat {
         let iconOnly = MenuBarContent(pieces: [.icon], dimmed: !input.serviceRunning)
         guard input.serviceRunning else { return iconOnly }
         let night = isNight(input)
-        if o.preset == .iconOnly || (o.nightIconOnly && night && o.preset != .compact) { return iconOnly }
+        if !o.showData || o.preset == .iconOnly || (o.nightIconOnly && night && o.preset != .compact) { return iconOnly }
         if o.preset == .compact && o.nightIconOnly && night { return iconOnly }
 
         func n(_ v: Double) -> String { number(v, o.decimals) }
@@ -146,6 +150,12 @@ public enum MenuBarFormat {
             case .balanced: ("", .neutral)
             }
             pieces = lead + [.text(arrow + n(abs(g)) + unit("kW"), tone)]
+        case .solarToday:
+            guard let pv = input.pvKW else { return iconOnly }
+            pieces = lead + [.text(n(pv) + unit("kW"), .solar)]
+            if let e = input.todayPVKWh {
+                pieces += [.text(" · ", .neutral), .text(number(e, 1) + unit("kWh"), .solar)]
+            }
         case .todaySolar:
             guard let e = input.todayPVKWh else { return iconOnly }
             pieces = lead + [.text(n(e) + unit("kWh"), .solar)]

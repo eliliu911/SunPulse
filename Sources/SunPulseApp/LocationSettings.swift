@@ -11,9 +11,9 @@ struct LocationSettingsSection: View {
         @Bindable var model = model
         Section(L("settings.location")) {
             TextField(L("settings.latitude"), value: $model.latitude, format: .number.precision(.fractionLength(2)),
-                      prompt: Text(verbatim: "37.40")).font(T.mono(12))
+                      prompt: Text(L("location.latitude.prompt"))).font(T.mono(12))
             TextField(L("settings.longitude"), value: $model.longitude, format: .number.precision(.fractionLength(2)),
-                      prompt: Text(verbatim: "-122.00")).font(T.mono(12))
+                      prompt: Text(L("location.longitude.prompt"))).font(T.mono(12))
             HStack {
                 Button(L("settings.location.useCurrent")) {
                     locator.request { lat, lon in model.latitude = AppModel.round2(lat); model.longitude = AppModel.round2(lon) }

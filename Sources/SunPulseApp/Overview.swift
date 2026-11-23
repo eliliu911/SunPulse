@@ -27,7 +27,8 @@ struct OverviewPage: View {
 
     var header: String {
         Date().formatted(.dateTime.year().month(.wide).day().weekday(.wide)) + " · " + L("overview.pvOnly")
-            + " · " + String(format: L("overview.rated"), model.ratedKW.fixed(1))
+            + " · " + String(format: model.ratedIsEstimate ? L("overview.rated.estimate") : L("overview.rated"),
+                            SiteSettings.formatKW(model.ratedKW))
     }
 }
 

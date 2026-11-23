@@ -144,6 +144,23 @@ public final class SunPulseDatabase: Sendable {
                 try setLastReading(db, serial: serial, row: r)
             }
         }
+        m.registerMigration("v4") { db in
+            // Site configuration lives in the user's database, not in code: key → value text.
+            // Secrets are never stored here (password / token stay in their 0600 files).
+            try db.execute(sql: """
+                CREATE TABLE setting (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE panel_group (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    orientation TEXT,
+                    position INTEGER NOT NULL DEFAULT 0
+                );
+                """)
+        }
         return m
     }
 

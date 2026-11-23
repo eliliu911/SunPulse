@@ -38,10 +38,11 @@ let package = Package(
             name: "SunPulseClient",
             dependencies: ["SunPulseKit"]
         ),
-        // macOS SwiftUI app + menu bar extra. Reads only the local API.
+        // macOS SwiftUI app + menu bar extra. Data from the local API; site settings straight from
+        // the shared database (so first-run setup works before sunpulsed can start).
         .executableTarget(
             name: "SunPulseApp",
-            dependencies: ["SunPulseClient", "SunPulseKit"],
+            dependencies: ["SunPulseClient", "SunPulseKit", "SunPulseStore"],
             resources: [.process("Resources")]
         ),
         .executableTarget(

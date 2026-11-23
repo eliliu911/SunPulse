@@ -6,7 +6,7 @@ import SunPulseKit
 public struct DaemonConfig: Codable, Sendable, Equatable {
     /// e.g. "https://192.168.1.10"
     public var host: String
-    public var username: String = "ssm_owner"
+    public var username: String = SiteSettings.Defaults.username
     public var liveInterval: Double = 10
     public var deviceInterval: Double = 60
     public var gatewayInterval: Double = 300
@@ -24,7 +24,10 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     /// … for at least this long. Also the panel.silent threshold.
     public var panelAlertMinutes: Double = 30
     /// Array rating (kW DC); site PV above 5 % of it counts as daytime for panel status.
-    public var ratedKW: Double = 6.0
+    public var ratedKW: Double = 0
+    /// Rating used for the daylight threshold: `ratedKW`, or 1 kW while it is unknown (never 0,
+    /// which would make every trickle of PV count as daytime).
+    public var daylightRatedKW: Double { ratedKW > 0 ? ratedKW : 1 }
     /// Optional earlier gateway address (e.g. the PVS6's old LAN IP); only the inventory diagnostic
     /// tries it, with a 5 s timeout.
     public var legacyHost: String?
@@ -57,7 +60,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         timeZone = try c.decodeIfPresent(String.self, forKey: .timeZone)
         panelLowPercent = try c.decodeIfPresent(Double.self, forKey: .panelLowPercent) ?? d.panelLowPercent
         panelAlertMinutes = try c.decodeIfPresent(Double.self, forKey: .panelAlertMinutes) ?? d.panelAlertMinutes
-        ratedKW = try c.decodeIfPresent(Double.self, forKey: .ratedKW) ?? d.ratedKW
+        ratedKW = SiteSettings.importedRatedKW(try c.decodeIfPresent(Double.self, forKey: .ratedKW)) ?? 0
         legacyHost = try c.decodeIfPresent(String.self, forKey: .legacyHost)
         latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
         longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
@@ -76,6 +79,36 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
 
     public var resolvedDatabasePath: String {
         databasePath ?? Self.directory.appendingPathComponent("sunpulse.sqlite").path
+    }
+
+    /// The configuration sunpulsed runs with: the settings table over the bootstrap file
+    /// (config.json now only needs `databasePath` / `apiHost`, if anything). Rating: the setting,
+    /// else an estimate from the highest PV seen.
+    public static func effective(bootstrap: DaemonConfig?, settings s: SiteSettings, observedMaxKW: Double?) -> DaemonConfig {
+        var c = bootstrap ?? DaemonConfig(host: "")
+        c.host = s.host ?? ""
+        c.username = s.username
+        c.certificateSHA256 = s[SiteSettings.Key.certificateSHA256]
+        c.legacyHost = s[SiteSettings.Key.legacyHost]
+        c.timeZone = s[SiteSettings.Key.timeZone] ?? bootstrap?.timeZone
+        c.liveInterval = s.liveInterval
+        c.deviceInterval = s.deviceInterval
+        c.gatewayInterval = s.gatewayInterval
+        c.requestTimeout = s.requestTimeout
+        c.apiPort = s.apiPort
+        c.panelLowPercent = s.panelLowPercent
+        c.panelAlertMinutes = s.panelAlertMinutes
+        c.ratedKW = SiteSettings.effectiveRatedKW(setting: s.ratedKW, observedMaxKW: observedMaxKW).kW
+        c.latitude = s.latitude
+        c.longitude = s.longitude
+        return c
+    }
+
+    /// Changes that need a new gateway session or listener: sunpulsed restarts itself for these.
+    public func needsRestart(comparedTo o: DaemonConfig) -> Bool {
+        host != o.host || username != o.username || certificateSHA256 != o.certificateSHA256 ||
+            apiPort != o.apiPort || apiHost != o.apiHost || resolvedTimeZone != o.resolvedTimeZone ||
+            requestTimeout != o.requestTimeout
     }
 
     public var resolvedTimeZone: TimeZone {

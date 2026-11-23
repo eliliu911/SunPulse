@@ -26,6 +26,13 @@ public enum AppUpdate {
 
     /// Build numbers are yyyyMMddHHmm; compared numerically (a non-numeric current build, e.g.
     /// "dev", is never updated in place).
+    /// Hands-off install rule: app in the background, unused for `delay`, and the new build has
+    /// been sitting there unchanged for `delay` (so a build that is still being written is skipped).
+    public static func shouldAutoInstall(appActive: Bool, idleFor: TimeInterval, candidateAge: TimeInterval,
+                                         delay: TimeInterval = 120) -> Bool {
+        !appActive && idleFor >= delay && candidateAge >= delay
+    }
+
     public static func isNewer(build: String, than current: String) -> Bool {
         guard let a = Int64(build), let b = Int64(current) else { return false }
         return a > b

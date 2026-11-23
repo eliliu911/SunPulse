@@ -138,7 +138,7 @@ struct EnergyFlowView: View {
         let night = phase.isNight
         drawNode(g, p, at: solarP, r: r, color: night ? p.moon : p.solar, intensity: night ? 0 : pvFrac,
                  symbol: phase.symbol, label: L("series.solar"), value: live?.pvKW,
-                 sub: night ? (nightCaption ?? L("flow.night")) : pvFrac.percent + " · " + ratedKW.fixed(1) + " kW") { ctx in
+                 sub: night ? (nightCaption ?? L("flow.night")) : pvFrac.percent + " · " + SiteSettings.formatKW(ratedKW) + " kW") { ctx in
             if night {
                 // dim thin ring instead of the pulse and the progress arc
                 ctx.stroke(Path(ellipseIn: CGRect(x: solarP.x - r - 4, y: solarP.y - r - 4, width: (r + 4) * 2, height: (r + 4) * 2)),

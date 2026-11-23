@@ -19,7 +19,7 @@ public struct PVSConfiguration: Sendable {
     public var pinnedCertificateSHA256: String?
     public var timeout: TimeInterval
 
-    public init(baseURL: URL, username: String = "ssm_owner", password: String,
+    public init(baseURL: URL, username: String = SiteSettings.Defaults.username, password: String,
                 pinnedCertificateSHA256: String? = nil, timeout: TimeInterval = 10) {
         self.baseURL = baseURL
         self.username = username

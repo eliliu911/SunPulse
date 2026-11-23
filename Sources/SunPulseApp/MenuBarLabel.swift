@@ -11,6 +11,8 @@ enum MenuBarKeys {
     static let decimals = "menuBar.decimals"
     static let showUnit = "menuBar.showUnit"
     static let nightIconOnly = "menuBar.nightIconOnly"
+    static let showData = "menuBar.showData"
+    static let all = [show, preset, icon, colored, decimals, showUnit, nightIconOnly, showData]
 }
 
 extension MenuBarPreset {
@@ -20,6 +22,7 @@ extension MenuBarPreset {
         case .solar: L("menuBar.preset.solar")
         case .solarHome: L("menuBar.preset.solarHome")
         case .grid: L("menuBar.preset.grid")
+        case .solarToday: L("menuBar.preset.solarToday")
         case .todaySolar: L("menuBar.preset.todaySolar")
         case .selfSufficiency: L("menuBar.preset.selfSufficiency")
         case .compact: L("menuBar.preset.compact")
@@ -80,7 +83,8 @@ final class MenuBarImage {
                                icon: MenuBarIcon(rawValue: d.string(forKey: MenuBarKeys.icon) ?? "") ?? .sun,
                                decimals: d.object(forKey: MenuBarKeys.decimals) == nil ? 2 : d.integer(forKey: MenuBarKeys.decimals),
                                showUnit: bool(MenuBarKeys.showUnit, true),
-                               nightIconOnly: bool(MenuBarKeys.nightIconOnly, true))
+                               nightIconOnly: bool(MenuBarKeys.nightIconOnly, true),
+                               showData: bool(MenuBarKeys.showData, true))
         return (o, bool(MenuBarKeys.colored, false))
     }
 
@@ -115,7 +119,9 @@ struct MenuBarLine: View {
     var tint: Color?
 
     var body: some View {
-        HStack(spacing: 0) {
+        // One baseline for icon and numbers: SF Symbols carry a text baseline; the app glyph (an
+        // image) is aligned to it explicitly.
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             ForEach(Array(content.pieces.enumerated()), id: \.offset) { _, piece in
                 switch piece {
                 case .icon: iconView
@@ -135,7 +141,8 @@ struct MenuBarLine: View {
         switch icon {
         case .app:
             Image(nsImage: MenuBarRenderer.appGlyph).resizable().renderingMode(.template)
-                .frame(width: 16, height: 16).foregroundStyle(color(.solar))
+                .frame(width: 15, height: 15).foregroundStyle(color(.solar))
+                .alignmentGuide(.firstTextBaseline) { d in d.height - 2.5 }
         case .bolt:
             Image(systemName: content.dimmed ? "bolt.slash.fill" : "bolt.fill")
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(color(.solar))
@@ -224,14 +231,17 @@ struct MenuBarSettingsSection: View {
     @AppStorage(MenuBarKeys.decimals) private var decimals = 2
     @AppStorage(MenuBarKeys.showUnit) private var showUnit = true
     @AppStorage(MenuBarKeys.nightIconOnly) private var nightIconOnly = true
+    @AppStorage(MenuBarKeys.showData) private var showData = true
 
     var body: some View {
         Section(L("menuBar.title")) {
             Toggle(L("menuBar.show"), isOn: $show)
+            Toggle(L("menuBar.showData"), isOn: $showData).disabled(!show)
             Group {
                 Picker(L("menuBar.content"), selection: $preset) {
                     ForEach(MenuBarPreset.allCases) { Text($0.title).tag($0) }
                 }
+                .disabled(!showData)
                 Picker(L("menuBar.icon"), selection: $icon) {
                     ForEach(MenuBarIcon.allCases) { Text($0.title).tag($0) }
                 }
@@ -249,7 +259,8 @@ struct MenuBarSettingsSection: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("menuBar.preview")).font(.caption).foregroundStyle(T.text2)
                     MenuBarPreview(options: MenuBarOptions(preset: preset, icon: icon, decimals: decimals,
-                                                           showUnit: showUnit, nightIconOnly: nightIconOnly),
+                                                           showUnit: showUnit, nightIconOnly: nightIconOnly,
+                                                           showData: showData),
                                    colored: colored)
                         .padding(.bottom, 14)
                     Text(L("menuBar.dimmedNote")).font(.caption).foregroundStyle(T.text3)

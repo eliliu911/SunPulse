@@ -33,7 +33,6 @@ enum T {
     static let bgBottom = dyn(0x0A0E17, 0xE2E7F0)
     static let stroke = dyn(0x8CA5DC, 0x1E2846, 0.12, 0.10)
     /// Sidebar: a little deeper than the content background, over material.
-    static let sidebarTint = dyn(0x04060B, 0xDDE3EE, 0.78, 0.72)
     static let cardTint = dyn(0x0E1420, 0xFFFFFF, 0.35, 0.78)
     static let track = dyn(0x8CA5DC, 0x1E2846, 0.10, 0.08)
     static let panelOff = dyn(0x141B2B, 0xD6DCE8)

@@ -120,8 +120,11 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(s.online, 3)
         XCTAssertEqual(s.lowest?.label, "P04")
         XCTAssertEqual(s.attention.count, 2)
-        XCTAssertEqual(s.panels.map(\.group), [0, 0, 1, 1])
-        XCTAssertEqual(PanelSummary(inverters: invs, now: now, firstGroupCount: 3).panels.map(\.group), [0, 0, 0, 1])
+        // Groups come from device.roof (user-defined group ids); unassigned panels have none.
+        XCTAssertEqual(s.panels.map(\.groupID), [nil, nil, nil, nil])
+        var grouped = invs
+        grouped[1].roof = "7"; grouped[3].roof = "9"
+        XCTAssertEqual(PanelSummary(inverters: grouped, now: now).panels.map(\.groupID), [7, nil, 9, nil]) // sorted by serial: E1, E2, E3, E4
 
         let night = PanelSummary(inverters: invs.map { var i = $0; i.acKW = 0; return i }, now: now)
         XCTAssertTrue(night.isSleeping)

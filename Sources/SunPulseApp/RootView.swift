@@ -66,9 +66,10 @@ struct AppearanceMenu: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Label(L("appearance.title"), systemImage: appearance.symbol)
+            Label(L("appearance.title"), systemImage: appearance.symbol).labelStyle(.iconOnly)
         }
         .menuIndicator(.hidden)
+        .fixedSize()
         .help(L("appearance.title"))
     }
 }
@@ -76,15 +77,17 @@ struct AppearanceMenu: View {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
+    @State private var onboardingDismissed = false
 
     var body: some View {
-        // One continuous window: themed sidebar | 1 pt hairline | content, all under a transparent
-        // title bar. The background runs to the top edge and toolbar controls float on it.
-        HStack(spacing: 0) {
-            Sidebar().frame(width: 212)
-            Rectangle().fill(T.stroke).frame(width: 1).ignoresSafeArea()
-            ZStack {
-                AppBackground()
+        // One continuous surface: a single background behind sidebar, title bar and page header (full
+        // size content, transparent title bar), no separator line or sidebar band between them.
+        ZStack {
+            AppBackground()
+            HStack(spacing: 0) {
+                // Full: production layout (212 pt). Compact: icons only (60 pt).
+                Sidebar().frame(width: model.sidebarCompact ? Sidebar.compactWidth : Sidebar.fullWidth, alignment: .leading)
+                    .clipped()
                 VStack(spacing: 0) {
                     UpdateBanner()
                     DemoBanner()
@@ -127,7 +130,12 @@ struct RootView: View {
             ToolbarItem(placement: .primaryAction) { AppearanceMenu() }
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
-        .preferredColorScheme(appearance.scheme)
+        .sheet(isPresented: Binding(get: { model.needsOnboarding && !onboardingDismissed },
+                                    set: { if !$0 { onboardingDismissed = true } })) {
+            OnboardingView()
+        }
+        // Appearance is applied on the AppKit side only: SwiftUI's preferredColorScheme(nil) does not
+        // hand a window back to the system appearance once it was forced, which broke 自动.
         .onAppear { appearance.applyToApp() }
         .onChange(of: appearance) { _, a in a.applyToApp() }
         .tint(T.home)
@@ -198,10 +206,80 @@ struct StatusChip: View {
 }
 
 struct Sidebar: View {
+    static let fullWidth: CGFloat = 212
+    static let compactWidth: CGFloat = 60
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        if model.sidebarCompact { compactBody } else { fullBody }
+    }
+
+    // MARK: Compact (icons only)
+
+    var compactBody: some View {
+        VStack(spacing: 2) {
+            ForEach(NavSection.monitoring) { compactRow($0) }
+            Divider().frame(width: 24).padding(.vertical, 8)
+            ForEach(NavSection.system) { compactRow($0) }
+            Spacer()
+            toggleButton
+            Circle().fill(statusDot).frame(width: 8, height: 8)
+                .help(statusHelp)
+                .padding(.top, 8).padding(.bottom, 4)
+        }
+        .padding(.top, 18)
+        .padding(.horizontal, 8)
+        .frame(width: Self.compactWidth)
+    }
+
+    func compactRow(_ s: NavSection) -> some View {
+        let selected = model.section == s
+        return Image(systemName: s.icon)
+            .font(.system(size: 14))
+            .foregroundStyle(selected ? T.home : T.text2)
+            .frame(width: 40, height: 30)
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? T.home.opacity(0.16) : .clear))
+            .overlay(alignment: .topTrailing) {
+                if s == .alerts, model.unresolvedAlerts > 0 {
+                    Circle().fill(T.warn).frame(width: 7, height: 7).offset(x: -6, y: 5)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { model.section = s }
+            .help(s == .alerts && model.unresolvedAlerts > 0 ? "\(s.title) (\(model.unresolvedAlerts))" : s.title)
+            .accessibilityLabel(s.title)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    var toggleButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.22)) { model.sidebarCompact.toggle() }
+        } label: {
+            Image(systemName: model.sidebarCompact ? "sidebar.right" : "sidebar.left")
+                .font(.system(size: 12)).foregroundStyle(T.text3)
+                .frame(width: 28, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help((model.sidebarCompact ? L("sidebar.expand") : L("sidebar.compact")) + "  ⌃⌘S")
+    }
+
+    var statusDot: Color {
+        switch model.connection {
+        case .online: model.isLive ? T.export : T.warn
+        case .connecting: T.idle
+        case .gatewayOffline: T.warn
+        default: T.alert
+        }
+    }
+
+    var statusHelp: String {
+        "SunPulse \(AppVersion.display) · sunpulsed " + (model.status?.version ?? "—")
+    }
+
+    // MARK: Full (production layout)
+
+    var fullBody: some View {
         VStack(alignment: .leading, spacing: 2) {
             group(L("nav.group.monitoring"), NavSection.monitoring)
             group(L("nav.group.system"), NavSection.system).padding(.top, 10)
@@ -209,14 +287,7 @@ struct Sidebar: View {
             footer
         }
         .padding(.horizontal, 10)
-        .background {
-            // Same family as the content background, a touch deeper, over a translucent material.
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(T.sidebarTint)
-            }
-            .ignoresSafeArea()
-        }
+        .frame(width: Self.fullWidth)
     }
 
     func group(_ title: String, _ items: [NavSection]) -> some View {
@@ -260,6 +331,8 @@ struct Sidebar: View {
         .font(T.mono(10)).foregroundStyle(T.text3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8).padding(.bottom, 12)
+        // The compact-mode toggle floats over the footer's corner, so the full layout is unchanged.
+        .overlay(alignment: .bottomTrailing) { toggleButton.padding(.bottom, 10) }
     }
 }
 

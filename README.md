@@ -31,16 +31,32 @@ swift run sunpulse-probe https://<PVS 地址> > probe.json
 
 ## 采集后台 sunpulsed
 
-安装版 App（`scripts/make-app.sh --install`）自带 sunpulsed（`SunPulse.app/Contents/Helpers/sunpulsed`），并把它注册成登录项后台服务 `app.sunpulse.sunpulsed`（优先 SMAppService，否则写 `~/Library/LaunchAgents`）。在「设置 › 连接」填写设备密码后后台自动启动；「设置 › 后台服务」可以查看状态、启动/停止/重启、打开日志（`~/Library/Logs/SunPulse/`）。密码保存在 `~/Library/Application Support/SunPulse/pvs-password`（0600）。缺少密码或地址时 sunpulsed 以 0 退出，不会被反复拉起；崩溃时 10 秒后自动重启。
+安装版 App（`scripts/make-app.sh --install`）自带 sunpulsed（`SunPulse.app/Contents/Helpers/sunpulsed`），并把它注册成登录项后台服务 `app.sunpulse.sunpulsed`（优先 SMAppService，否则写 `~/Library/LaunchAgents`）。在首次运行引导或「设置 › 设备」填写网关地址和密码后后台自动启动；「设置 › 后台服务」可以查看状态、启动/停止/重启、打开日志（`~/Library/Logs/SunPulse/`）。密码保存在 `~/Library/Application Support/SunPulse/pvs-password`（0600）。缺少密码或网关地址时 sunpulsed 以 0 退出，不会被反复拉起；崩溃时 10 秒后自动重启。
+
+### 站点设置（数据库 `setting` 表）
+
+站点相关的配置不再写死在代码或 `config.json` 里，而是存在共享数据库的 `setting` 表（GRDB 迁移 `v4`）中，App 和 sunpulsed 都以它为唯一来源：网关地址、用户名、证书指纹、额定功率、经纬度、各采集间隔、API 端口、菜单栏/外观偏好、更新来源路径等。
+
+- 代码里的默认值是中性的：没有网关地址、没有位置；额定功率未设置时按已观测到的最大光伏功率向上取整到 0.5 kW 估算（至少 1 kW），界面上标注为「估算」。
+- 密钥不进数据库：设备密码仍在 `pvs-password`（0600）或钥匙串，API 令牌在 `api-token`（0600）；表里只记录「已设置」标志（`secret.passwordSet` / `secret.tokenSet`）。
+- sunpulsed 启动时读取设置，之后每 5 秒检查一次修订号：采集间隔、额定功率、面板阈值等直接生效；网关地址、用户名、证书、端口、时区或密码改变时它以 75 退出，由 launchd 随后重新拉起。
+- 旧安装首次运行新版时，`config.json` 和 App 偏好会被一次性导入（表中已有的键优先）；旧版默认的 6.0 kW 不会被当成用户设置导入。
+- 首次运行：没有配置时 App 显示引导页——网关地址、用户名、密码、「测试连接」（只读：登录一次、读取型号/固件/序列号（只显示后 4 位）、退出），然后是额定功率（附估算建议）和可选的位置。之后都可以在「设置 › 设备」修改，同样带「测试连接」。
+
+### 面板分组
+
+分组是用户自定义的站点配置（`panel_group` 表，名称 + 可选朝向，数量不限），面板通过 `device.roof` 记录所属分组的 id。没有分组时所有面板显示为「全部面板」。分组在「设置 › 面板分组」增删改名，面板归属可以在「面板」页的检查器里修改。旧版按两个屋面显示的安装会迁移成两个分组，面板首次出现时按原来的数量（未设置则对半）分配一次，之后不再自动改动。
+
+面板清单：PVS6 夜间不列出微逆，sunpulsed 在白天第一次采集时把每块面板写入 `device` 表并永久保留，夜间显示为「休眠」并保留最后读数（有测试锁定这一行为）。
 
 开发时也可以在终端直接运行：
 
 ```sh
-swift run sunpulsed            # 读取 ~/Library/Application Support/SunPulse/config.json
-swift run sunpulsed my.json    # 或指定配置文件
+swift run sunpulsed            # 读取数据库 setting 表；config.json 只是可选的引导文件
+swift run sunpulsed my.json    # 或指定引导文件（databasePath / apiHost 等）
 ```
 
-最小配置：`{"host": "https://192.168.1.10"}`。可选项及默认值：`username` (`ssm_owner`)、`liveInterval` (10 秒)、`deviceInterval` (60 秒)、`gatewayInterval` (300 秒)、`requestTimeout` (30 秒)、`apiHost` (`127.0.0.1`)、`apiPort` (8787)、`certificateSHA256`（不填则首次信任，日志里会打印指纹）、`databasePath`（默认配置目录下 `sunpulse.sqlite`）、`timeZone`（默认本机时区）。
+引导文件可选项：`databasePath`（默认配置目录下 `sunpulse.sqlite`）、`apiHost` (`127.0.0.1`)；其余键（`host`、`username`、`liveInterval` 等）只在首次导入时读取一次。默认值：`username` (`ssm_owner`)、`liveInterval` (10 秒)、`deviceInterval` (60 秒)、`gatewayInterval` (300 秒)、`requestTimeout` (30 秒)、`apiPort` (8787)、`certificateSHA256`（不填则首次信任，日志里会打印指纹）。
 
 - 密码：依次读取环境变量 `SUNPULSE_PVS_PASSWORD`、App 设置里保存的 `pvs-password` 文件、钥匙串（service `app.sunpulse`，account `pvs`）。
 - 采集：实时数据 + 电表每 10 秒（纯光伏站点的电网功率来自用电表），电表/逆变器样本每 60 秒（逆变器只在设备报文时间变化时入库），网关每 5 分钟；失败时按间隔 × 2ⁿ 退避，上限 5 分钟。

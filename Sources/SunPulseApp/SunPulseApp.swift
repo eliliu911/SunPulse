@@ -98,6 +98,12 @@ struct SunPulseApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button(L("menu.about")) { AppVersion.showAboutPanel() }
             }
+            CommandGroup(before: .sidebar) {
+                Button(model.sidebarCompact ? L("sidebar.expand") : L("sidebar.compact")) {
+                    withAnimation(.easeInOut(duration: 0.22)) { model.sidebarCompact.toggle() }
+                }
+                .keyboardShortcut("s", modifiers: [.control, .command])
+            }
         }
         // isInserted bound straight to @AppStorage in the App makes SwiftUI rebuild the scene in a loop;
         // MenuBarImage mirrors the setting instead.

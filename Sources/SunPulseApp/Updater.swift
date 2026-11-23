@@ -1,13 +1,12 @@
 import AppKit
 import SwiftUI
 import SunPulseClient
+import SunPulseKit
 
 /// Watches a locally built SunPulse.app and installs it on request (blue banner, menu bar hint,
 /// Settings › About). The swap itself runs in `Contents/Resources/update.sh` after the app quits.
 @MainActor @Observable
 final class Updater {
-    static let sourceKey = "updateSourcePath"
-
     var available: AppUpdate.Candidate?
     var busy = false
     var error: String?
@@ -15,10 +14,27 @@ final class Updater {
     var lastFailure: String?
 
     var sourcePath: String {
-        didSet { UserDefaults.standard.set(sourcePath, forKey: Self.sourceKey); check() }
+        didSet {
+            // Stored in the settings table (app.updateSource); the default path is not written.
+            SiteStore.shared.set(SiteSettings.Key.updateSource, sourcePath == AppUpdate.defaultSource ? nil : sourcePath)
+            check()
+        }
     }
 
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// When the current candidate was first seen; a build is only auto-installed once it has sat
+    /// unchanged for a while (never half-copied).
+    @ObservationIgnored private var candidateSince: (build: String, at: Date)?
+    /// Last time the app was frontmost (or now, while it is).
+    @ObservationIgnored private var lastActive = Date()
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    /// 自动安装更新（空闲时）: install without a tap when the app is in the background and has not been
+    /// used for `idleDelay`. Stored in the settings table; on unless turned off.
+    var autoInstall: Bool {
+        didSet { SiteStore.shared.set(SiteSettings.Key.autoInstallUpdates, autoInstall ? nil : "0") }
+    }
+    static let idleDelay: TimeInterval = 120
 
     static var errorFile: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -40,7 +56,8 @@ final class Updater {
     }
 
     init() {
-        sourcePath = UserDefaults.standard.string(forKey: Self.sourceKey) ?? AppUpdate.defaultSource
+        sourcePath = SiteStore.shared.settings[SiteSettings.Key.updateSource] ?? AppUpdate.defaultSource
+        autoInstall = SiteStore.shared.settings.bool(SiteSettings.Key.autoInstallUpdates) ?? true
         if let text = try? String(contentsOf: Self.errorFile, encoding: .utf8) {
             lastFailure = text.trimmingCharacters(in: .whitespacesAndNewlines)
             try? FileManager.default.removeItem(at: Self.errorFile)
@@ -49,9 +66,16 @@ final class Updater {
 
     func start() {
         guard loop == nil, Self.supported else { return }
+        let nc = NotificationCenter.default
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lastActive = Date() }
+            })
+        }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.check()
+                self?.autoInstallIfIdle()
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
@@ -64,6 +88,18 @@ final class Updater {
         case .success(let c): available = c
         case .failure: available = nil
         }
+    }
+
+    /// Background + untouched for 2 minutes + the build has been there unchanged for 2 minutes.
+    func autoInstallIfIdle(now: Date = Date()) {
+        guard let c = available else { candidateSince = nil; return }
+        if candidateSince?.build != c.build { candidateSince = (c.build, now) }
+        if NSApp.isActive { lastActive = now }
+        guard autoInstall, !busy, lastFailure == nil,
+              AppUpdate.shouldAutoInstall(appActive: NSApp.isActive, idleFor: now.timeIntervalSince(lastActive),
+                                          candidateAge: now.timeIntervalSince(candidateSince?.at ?? now),
+                                          delay: Self.idleDelay) else { return }
+        install()
     }
 
     /// Copy → verify the copy → start update.sh → quit.
@@ -153,6 +189,8 @@ struct UpdateSettingsRows: View {
                 Spacer()
             }
             TextField(L("update.source"), text: $updater.sourcePath).font(T.mono(11))
+            Toggle(L("update.auto"), isOn: $updater.autoInstall)
+            Text(L("update.auto.note")).font(.caption).foregroundStyle(T.text3)
             if let e = updater.error { Text(e).font(.caption).foregroundStyle(T.alert) }
         }
     }

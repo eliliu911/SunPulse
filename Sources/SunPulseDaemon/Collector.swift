@@ -62,7 +62,9 @@ public actor Collector {
 
     let source: PVSSource
     let db: SunPulseDatabase
-    public nonisolated let config: DaemonConfig
+    /// Current configuration; replaced in place when the settings table changes.
+    public nonisolated var config: DaemonConfig { box.value }
+    private nonisolated let box: ConfigBox
     let clock: @Sendable () -> Date
     private(set) var status: CollectorStatus
     private var lastCounters: EnergyCounters?
@@ -79,12 +81,14 @@ public actor Collector {
 
     public init(source: PVSSource, db: SunPulseDatabase, config: DaemonConfig,
                 clock: @escaping @Sendable () -> Date = { Date() }) {
-        self.source = source; self.db = db; self.config = config; self.clock = clock
+        self.source = source; self.db = db; self.box = ConfigBox(config); self.clock = clock
         self.status = CollectorStatus(startedAt: Int64(clock().timeIntervalSince1970))
         self.lastCounters = try? db.lastCounters()
     }
 
     public func currentStatus() -> CollectorStatus { status }
+    /// New intervals / thresholds / rating take effect from the next poll.
+    public func update(config: DaemonConfig) { box.value = config }
     /// Marks this collector as fed by a mock gateway (reported as `demo: true` in /status).
     public func markDemo() { status.demo = true }
 
@@ -110,6 +114,9 @@ public actor Collector {
         try db.insertMeters(try await source.meters(), at: now)
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
+        // Panels seen for the first time keep their place in the user's groups (one-time split
+        // migrated from the old two-roof layout).
+        if !inverters.isEmpty { try? db.applyPendingGroupSplit() }
         try evaluatePanels(inverters, now: now)
     }
 
@@ -253,5 +260,16 @@ public actor Collector {
                 }
             }
         }
+    }
+}
+
+/// Lock-protected config so the API (other threads) and the collector read the same, current value.
+final class ConfigBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: DaemonConfig
+    init(_ v: DaemonConfig) { _value = v }
+    var value: DaemonConfig {
+        get { lock.withLock { _value } }
+        set { lock.withLock { _value = newValue } }
     }
 }
