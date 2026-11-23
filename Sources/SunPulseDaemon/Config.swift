@@ -25,12 +25,19 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     public var panelAlertMinutes: Double = 30
     /// Array rating (kW DC); site PV above 5 % of it counts as daytime for panel status.
     public var ratedKW: Double = 6.0
+    /// Optional earlier gateway address (e.g. the PVS6's old LAN IP); only the inventory diagnostic
+    /// tries it, with a 5 s timeout.
+    public var legacyHost: String?
+    /// Optional site location for sunrise / sunset (degrees, 2 decimals). Set by the app.
+    public var latitude: Double?
+    public var longitude: Double?
 
     public init(host: String) { self.host = host }
 
     enum CodingKeys: String, CodingKey {
         case host, username, liveInterval, deviceInterval, gatewayInterval, requestTimeout,
-             apiHost, apiPort, certificateSHA256, databasePath, timeZone, panelLowPercent, panelAlertMinutes, ratedKW
+             apiHost, apiPort, certificateSHA256, databasePath, timeZone, panelLowPercent, panelAlertMinutes, ratedKW,
+             legacyHost, latitude, longitude
     }
 
     /// Missing keys fall back to defaults, so a config can be as small as `{"host": "https://…"}`.
@@ -51,6 +58,9 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         panelLowPercent = try c.decodeIfPresent(Double.self, forKey: .panelLowPercent) ?? d.panelLowPercent
         panelAlertMinutes = try c.decodeIfPresent(Double.self, forKey: .panelAlertMinutes) ?? d.panelAlertMinutes
         ratedKW = try c.decodeIfPresent(Double.self, forKey: .ratedKW) ?? d.ratedKW
+        legacyHost = try c.decodeIfPresent(String.self, forKey: .legacyHost)
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
     }
 
     public static var directory: URL {

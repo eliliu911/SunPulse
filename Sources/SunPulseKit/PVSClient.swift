@@ -234,6 +234,29 @@ public actor PVSClient {
         return String(text[r])
     }
 
+    // MARK: Diagnostics (read-only GETs on the existing session)
+
+    /// Plain `GET /vars?match=<m>&fmt=obj` without a cache. Returns the HTTP status and, on 200, the
+    /// variables (minus `redactedVariables`). A rejected session is renewed once, like `query`.
+    public func diagnosticVars(match: String) async throws -> (status: Int, vars: [String: Any]) {
+        let items = [URLQueryItem(name: "match", value: match), URLQueryItem(name: "fmt", value: "obj")]
+        let (data, status) = try await diagnosticGet(path: "/vars", query: items)
+        guard status == 200 else { return (status, [:]) }
+        let obj = (try? VarserverParser.decodeObject(data)) ?? [:]
+        return (status, obj.filter { !Self.redactedVariables.contains($0.key) })
+    }
+
+    /// `GET <path>?<query>` with the session cookie; never a write. 401/403 → log in once and retry.
+    public func diagnosticGet(path: String, query: [URLQueryItem]) async throws -> (Data, Int) {
+        try await ensureSession()
+        var (data, status) = try await send(url(path, query: query))
+        if [401, 403].contains(status) {
+            try await login()
+            (data, status) = try await send(url(path, query: query))
+        }
+        return (data, status)
+    }
+
     // MARK: Snapshots
 
     public func liveData() async throws -> LiveData? {

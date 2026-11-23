@@ -38,7 +38,8 @@ public enum Daemon {
         let collector = Collector(source: client, db: db, config: config)
 
         let app = Application(
-            router: SunPulseAPI.router(db: db, collector: collector, token: token),
+            router: SunPulseAPI.router(db: db, collector: collector, token: token,
+                                      inventory: InventoryProbe(client: client, config: config)),
             configuration: .init(address: .hostname(config.apiHost, port: config.apiPort), serverName: "sunpulsed"),
             logger: logger)
 

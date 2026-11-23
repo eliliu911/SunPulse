@@ -21,3 +21,4 @@ api-token
 
 # Generated icon set (source PNG and AppIcon.icns are kept)
 Resources/AppIcon/*.iconset/
+inventory*.json

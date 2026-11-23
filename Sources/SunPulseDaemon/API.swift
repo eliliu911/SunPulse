@@ -73,6 +73,7 @@ public struct RateLimitMiddleware<Context: RequestContext>: RouterMiddleware {
 /// Read-only JSON API. Times are UTC epoch seconds; alerts are code + params (no text).
 public enum SunPulseAPI {
     public static func router(db: SunPulseDatabase, collector: Collector?, token: String,
+                              inventory: InventoryProbe? = nil,
                               now: @escaping @Sendable () -> Date = { Date() }) -> Router<BasicRequestContext> {
         let router = Router(context: BasicRequestContext.self)
         let api = router.group("api/v1")
@@ -145,6 +146,14 @@ public enum SunPulseAPI {
             let open = q.get("open").map { $0 == "true" || $0 == "1" } ?? false
             let limit = min(max(q.get("limit", as: Int.self) ?? 200, 1), 1000)
             return Envelope(data: try db.alerts(openOnly: open, limit: limit))
+        }
+
+        // Read-only diagnostic: which device lists the gateway answers (also saved as inventory.json).
+        api.get("diagnostics/inventory") { _, _ -> Response in
+            guard let inventory else { throw HTTPError(.notFound) }
+            let data = try await inventory.run()
+            return Response(status: .ok, headers: [.contentType: "application/json"],
+                            body: .init(byteBuffer: ByteBuffer(bytes: data)))
         }
         return router
     }

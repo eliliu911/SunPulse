@@ -79,6 +79,7 @@ struct ServiceSettingsSection: View {
                 Spacer()
                 Button(L("service.openLog")) { service.openLog() }
             }
+            InventoryRow(enabled: isRunning)
             Toggle(L("service.autoStart"), isOn: Binding(get: { service.autoStart },
                                                          set: { v in Task { await service.setAutoStart(v) } }))
                 .disabled(service.helperURL == nil || service.busy)
@@ -131,5 +132,47 @@ struct ServiceSettingsSection: View {
         case .stopped, .notLoaded: T.warn
         default: T.idle
         }
+    }
+}
+
+/// 诊断：读取设备清单 — asks sunpulsed for a read-only device-list check (saved as inventory.json).
+struct InventoryRow: View {
+    @Environment(AppModel.self) private var model
+    let enabled: Bool
+    @State private var running = false
+    @State private var result: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button(L("service.inventory")) { Task { await run() } }.disabled(!enabled || running)
+                if running { ProgressView().controlSize(.small) }
+                Spacer()
+                if result != nil {
+                    Button(L("service.inventory.show")) {
+                        NSWorkspace.shared.activateFileViewerSelecting([InventoryFile.url])
+                    }
+                }
+            }
+            Text(result ?? L("service.inventory.note")).font(.caption).foregroundStyle(T.text3).textSelection(.enabled)
+        }
+    }
+
+    private func run() async {
+        running = true
+        defer { running = false }
+        do {
+            let r = try await model.client().inventory()
+            result = String(format: L("service.inventory.done"), r.verdict)
+        } catch {
+            result = String(format: L("service.inventory.failed"), "\(error)")
+        }
+    }
+}
+
+enum InventoryFile {
+    static var url: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SunPulse/inventory.json")
     }
 }

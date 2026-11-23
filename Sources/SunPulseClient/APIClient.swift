@@ -67,6 +67,21 @@ public struct SunPulseAPIClient: Sendable {
         return try await get("inverters/\(safe)/history", range(from, to, step))
     }
 
+    /// Read-only gateway diagnostic (`/diagnostics/inventory`): sunpulsed sends a few GETs on its
+    /// session and saves inventory.json. Slow (several gateway round trips), hence its own timeout.
+    public func inventory() async throws -> APIInventory {
+        guard let token, !token.isEmpty else { throw APIClientError.missingToken }
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/v1/diagnostics/inventory"), timeoutInterval: 300)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let data: Data, resp: URLResponse
+        do { (data, resp) = try await URLSession.shared.data(for: req) } catch { throw APIClientError.unreachable }
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw APIClientError.unauthorized }
+        guard status == 200 else { throw APIClientError.http(status) }
+        do { return try JSONDecoder().decode(APIInventory.self, from: data) }
+        catch { throw APIClientError.decoding("\(error)") }
+    }
+
     func range(_ from: Date, _ to: Date, _ step: Int) -> [URLQueryItem] {
         [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
          URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970))),
@@ -92,4 +107,9 @@ public struct SunPulseAPIClient: Sendable {
         do { return try JSONDecoder().decode(APIEnvelope<T>.self, from: data).data }
         catch { throw APIClientError.decoding("\(error)") }
     }
+}
+
+public struct APIInventory: Decodable, Sendable, Equatable {
+    public var generatedAt: String
+    public var verdict: String
 }
