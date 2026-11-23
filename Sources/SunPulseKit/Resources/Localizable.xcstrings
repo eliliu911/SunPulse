@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "alert.gateway.flash_wear %lld" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway flash wear has reached %lld%%" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "网关闪存磨损已达 %lld%%" } }
+      }
+    },
+    "alert.gateway.offline %lld" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway unreachable for %lld min" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "网关已 %lld 分钟无法连接" } }
+      }
+    },
+    "alert.panel.low_output %@ %lld %lld" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Panel %1$@ is at %2$lld%% of the array median (threshold %3$lld%%)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "面板 %1$@ 产量为同阵列中位数的 %2$lld%%（阈值 %3$lld%%）" } }
+      }
+    },
+    "alert.panel.silent %@ %lld" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Panel %1$@ has not reported for %2$lld min" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "面板 %1$@ 已 %2$lld 分钟没有报文" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

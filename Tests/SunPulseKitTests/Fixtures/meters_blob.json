@@ -1,0 +1,16 @@
+{
+  "/sys/devices/11/meter/data": {
+    "ctSclFctr": 50, "freqHz": 60.0150032, "msmtEps": "2025-06-28T04:10:00Z",
+    "netLtea3phsumKwh": 40747.87, "p3phsumKw": 0.0158712063, "prodMdlNm": "PVS6M0400p",
+    "q3phsumKvar": 1.25327051, "s3phsumKva": 1.26208436, "sn": "PVS6M00000000p",
+    "totPfRto": 0.00977255497, "v12V": 248.283142, "vldFldMsk": "67174655"
+  },
+  "/sys/devices/12/meter/data": {
+    "ctSclFctr": 300, "freqHz": 60.0150032, "i1A": 13.9226713, "i2A": 12.32792,
+    "msmtEps": "2025-06-28T04:10:00Z", "negLtea3phsumKwh": 1111.11, "netLtea3phsumKwh": 1111.11,
+    "p1Kw": 0.316900551, "p2Kw": 0.16260837, "p3phsumKw": 0.479508936, "posLtea3phsumKwh": 2222.22,
+    "prodMdlNm": "PVS6M0400c", "q3phsumKvar": -3.15799665, "s3phsumKva": 3.25863361,
+    "sn": "PVS6M00000000c", "totPfRto": 0.196262509, "v12V": 248.283142, "v1nV": 124.040031,
+    "v2nV": 124.243462, "vldFldMsk": "70239999"
+  }
+}

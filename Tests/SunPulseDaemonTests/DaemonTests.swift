@@ -1,0 +1,251 @@
+import XCTest
+import Hummingbird
+import HummingbirdTesting
+@testable import SunPulseKit
+import SunPulseStore
+@testable import SunPulseDaemon
+
+/// Fake gateway shaped like the real PV-only PVS6: livedata net/load "nan", per-field meters,
+/// no inverters at night, device clock ~4 h behind.
+final class FakeSource: PVSSource, @unchecked Sendable {
+    let lock = NSLock()
+    var pvLifetime = 12345.67
+    var imported = 10000.0
+    var exported = 11000.0
+    var fail = false
+    var flashWear: Double? = 30
+
+    func vars() -> ([String: Any], [String: Any]) {
+        lock.withLock {
+            let live: [String: Any] = ["/sys/livedata/pv_p": "0.000000", "/sys/livedata/pv_en": "\(pvLifetime)",
+                                       "/sys/livedata/net_p": "nan", "/sys/livedata/site_load_p": "nan",
+                                       "/sys/livedata/soc": "nan", "/sys/livedata/time": "1795390157"]
+            let meters: [String: Any] = [
+                "/sys/devices/meter/0/sn": "PVS6M00000001c", "/sys/devices/meter/0/prodMdlNm": "PVS6M0400c",
+                "/sys/devices/meter/0/p3phsumKw": "1.362024",
+                "/sys/devices/meter/0/posLtea3phsumKwh": "\(imported)",
+                "/sys/devices/meter/0/negLtea3phsumKwh": "\(exported)",
+                "/sys/devices/meter/0/msmtEps": "2026-11-22T23:20:00Z",
+                "/sys/devices/meter/1/sn": "PVS6M00000001p", "/sys/devices/meter/1/prodMdlNm": "PVS6M0400p",
+                "/sys/devices/meter/1/p3phsumKw": "0.002413", "/sys/devices/meter/1/netLtea3phsumKwh": "\(pvLifetime)",
+            ]
+            return (live, meters)
+        }
+    }
+
+    func check() throws { if lock.withLock({ fail }) { throw PVSError.http(status: 503, body: "") } }
+    func liveData() async throws -> LiveData? { try check(); return VarserverParser.liveData(from: vars().0) }
+    func meters() async throws -> [MeterReading] { try check(); return VarserverParser.meters(from: vars().1) }
+    func inverters() async throws -> [InverterReading] { try check(); return [] }
+    func gateway() async throws -> GatewayInfo {
+        try check()
+        return GatewayInfo(serial: "ZT00000000000TEST", model: "PVS6", softwareVersion: "2025.10.20.61846",
+                           hardwareVersion: "6.02", uptimeSeconds: 3244.73, cpuPercent: 66, ramPercent: 6,
+                           flashPercent: 73, flashWearPercent: lock.withLock { flashWear })
+    }
+}
+
+final class TestClock: @unchecked Sendable {
+    let lock = NSLock()
+    var now = Date(timeIntervalSince1970: 1_795_405_000)
+    func advance(_ s: TimeInterval) { lock.withLock { now += s } }
+    var date: Date { lock.withLock { now } }
+}
+
+final class CollectorTests: XCTestCase {
+    func make() throws -> (Collector, FakeSource, SunPulseDatabase, TestClock) {
+        let src = FakeSource(), clock = TestClock()
+        let db = try SunPulseDatabase.inMemory(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let c = Collector(source: src, db: db, config: DaemonConfig(host: "https://pvs.test"), clock: { clock.date })
+        return (c, src, db, clock)
+    }
+
+    func testLivePollUsesReceiveTimeAndMeterGrid() async throws {
+        let (c, _, db, clock) = try make()
+        let wait = await c.tick(.live)
+        XCTAssertEqual(wait, 10)
+        let live = try XCTUnwrap(db.latestLive())
+        XCTAssertEqual(live.ts, Int64(clock.date.timeIntervalSince1970)) // not the device's 1795390157
+        XCTAssertEqual(live.pvKW, 0)
+        XCTAssertEqual(try XCTUnwrap(live.gridKW), 1.362024, accuracy: 1e-9)
+        XCTAssertEqual(live.gridSource, "meter")
+        let status = await c.currentStatus()
+        XCTAssertTrue(status.online)
+    }
+
+    func testEnergyFromCounterDifferences() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.live)
+        src.lock.withLock { src.imported += 0.5; src.exported += 0.1; src.pvLifetime += 0.2 }
+        clock.advance(10)
+        await c.tick(.live)
+        let day = try XCTUnwrap(db.energy(.day).first)
+        XCTAssertEqual(day.importedKWh, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(day.exportedKWh, 0.1, accuracy: 1e-6)
+        XCTAssertEqual(day.pvKWh, 0.2, accuracy: 1e-6)
+    }
+
+    func testEnergyContinuesAcrossRestart() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.live)
+        src.lock.withLock { src.imported += 1 }
+        clock.advance(60)
+        let restarted = Collector(source: src, db: db, config: DaemonConfig(host: "https://pvs.test"),
+                                  clock: { clock.date })
+        _ = c
+        await restarted.tick(.live)
+        XCTAssertEqual(try XCTUnwrap(db.energy(.day).first).importedKWh, 1, accuracy: 1e-6)
+    }
+
+    func testBackoffOfflineAlertAndRecovery() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.live)
+        src.lock.withLock { src.fail = true }
+        var waits: [TimeInterval] = []
+        for _ in 0..<6 { clock.advance(60); waits.append(await c.tick(.live)) }
+        XCTAssertEqual(waits, [20, 40, 80, 160, 300, 300])
+        let status = await c.currentStatus()
+        XCTAssertFalse(status.online)
+        XCTAssertEqual(status.live.consecutiveFailures, 6)
+        let open = try db.alerts(openOnly: true)
+        XCTAssertEqual(open.map(\.code), ["gateway.offline"])
+        XCTAssertEqual(open.first?.params["minutes"], "5") // raised at the first failure ≥ 5 min down
+
+        src.lock.withLock { src.fail = false }
+        clock.advance(60)
+        let recovered = await c.tick(.live)
+        XCTAssertEqual(recovered, 10)
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
+    }
+
+    func testDevicesAndGateway() async throws {
+        let (c, src, db, _) = try make()
+        await c.tick(.devices)
+        await c.tick(.gateway)
+        XCTAssertEqual(try db.latestMeters().map(\.kind), ["consumption", "production"])
+        XCTAssertTrue(try db.latestInverters().isEmpty)
+        XCTAssertEqual(try db.latestGateway()?.softwareVersion, "2025.10.20.61846")
+        XCTAssertTrue(try db.alerts().isEmpty)
+        src.lock.withLock { src.flashWear = 90 }
+        await c.tick(.gateway)
+        XCTAssertEqual(try db.alerts(openOnly: true).first?.code, "gateway.flash_wear")
+        XCTAssertEqual(try db.alerts(openOnly: true).first?.params, ["percent": "90"])
+    }
+
+    func testConfigDefaultsFromMinimalJSON() throws {
+        let c = try JSONDecoder().decode(DaemonConfig.self, from: Data(#"{"host":"https://192.168.1.10"}"#.utf8))
+        XCTAssertEqual(c.username, "ssm_owner")
+        XCTAssertEqual(c.liveInterval, 10)
+        XCTAssertEqual(c.deviceInterval, 60)
+        XCTAssertEqual(c.gatewayInterval, 300)
+        XCTAssertEqual(c.requestTimeout, 30)
+        XCTAssertEqual(c.apiHost, "127.0.0.1")
+        XCTAssertEqual(c.apiPort, 8787)
+        XCTAssertNil(c.certificateSHA256)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(c), as: UTF8.self).lowercased().contains("password"))
+    }
+
+    func testPasswordFromEnvironment() {
+        XCTAssertEqual(Secrets.pvsPassword(keychain: KeychainStore(service: "app.sunpulse.tests.none"),
+                                           env: ["SUNPULSE_PVS_PASSWORD": "x"]), "x")
+    }
+}
+
+final class APITests: XCTestCase {
+    let token = "test-token"
+    var auth: HTTPFields { [.authorization: "Bearer \(token)"] }
+
+    func makeApp() async throws -> (some ApplicationProtocol, SunPulseDatabase) {
+        let src = FakeSource(), clock = TestClock()
+        let db = try SunPulseDatabase.inMemory(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let c = Collector(source: src, db: db, config: DaemonConfig(host: "https://pvs.test"), clock: { clock.date })
+        await c.tick(.live)
+        src.lock.withLock { src.imported += 0.5 }
+        clock.advance(10)
+        await c.tick(.live)
+        await c.tick(.devices)
+        await c.tick(.gateway)
+        try db.raiseAlert(AlertEvent(code: .panelSilent, level: .warning, deviceSerial: "E001",
+                                     params: ["panel": "B6", "minutes": "47"], raisedAt: clock.date))
+        let router = SunPulseAPI.router(db: db, collector: c, token: token, now: { clock.date.addingTimeInterval(1) })
+        return (Application(router: router), db)
+    }
+
+    func json(_ r: TestResponse) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(buffer: r.body)) as? [String: Any])
+    }
+
+    func testRequiresBearerToken() async throws {
+        let (app, _) = try await makeApp()
+        try await app.test(.router) { client in
+            try await client.execute(uri: "/api/v1/live", method: .get) { XCTAssertEqual($0.status, .unauthorized) }
+            try await client.execute(uri: "/api/v1/live", method: .get,
+                                     headers: [.authorization: "Bearer wrong"]) { XCTAssertEqual($0.status, .unauthorized) }
+            try await client.execute(uri: "/api/v1/live", method: .get, headers: self.auth) { XCTAssertEqual($0.status, .ok) }
+        }
+    }
+
+    func testRoutes() async throws {
+        let (app, _) = try await makeApp()
+        try await app.test(.router) { client in
+            try await client.execute(uri: "/api/v1/status", method: .get, headers: self.auth) { r in
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual(d["online"] as? Bool, true)
+                XCTAssertEqual(d["version"] as? String, SunPulseVersion.version)
+            }
+            try await client.execute(uri: "/api/v1/live", method: .get, headers: self.auth) { r in
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual(d["gridSource"] as? String, "meter")
+                XCTAssertEqual(d["ts"] as? Int, 1_795_405_010)
+            }
+            try await client.execute(uri: "/api/v1/meters", method: .get, headers: self.auth) { r in
+                XCTAssertEqual((try self.json(r)["data"] as? [[String: Any]])?.count, 2)
+            }
+            try await client.execute(uri: "/api/v1/inverters", method: .get, headers: self.auth) { r in
+                XCTAssertEqual((try self.json(r)["data"] as? [Any])?.count, 0)
+            }
+            try await client.execute(uri: "/api/v1/gateway", method: .get, headers: self.auth) { r in
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual(d["softwareVersion"] as? String, "2025.10.20.61846")
+            }
+            try await client.execute(uri: "/api/v1/history/power?step=60", method: .get, headers: self.auth) { r in
+                let pts = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(pts.count, 1)
+                XCTAssertEqual(pts.first?["samples"] as? Int, 2)
+            }
+            try await client.execute(uri: "/api/v1/history/energy?period=day", method: .get, headers: self.auth) { r in
+                let rows = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(rows.first?["period"] as? String, "2026-11-22")
+                XCTAssertEqual(try XCTUnwrap(rows.first?["importedKWh"] as? Double), 0.5, accuracy: 1e-6)
+            }
+            try await client.execute(uri: "/api/v1/history/energy/slots", method: .get, headers: self.auth) { r in
+                let rows = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(rows.count, 1)
+                XCTAssertEqual(rows.first?["slot"] as? Int, 1_795_404_600)
+                XCTAssertEqual(try XCTUnwrap(rows.first?["importedKWh"] as? Double), 0.5, accuracy: 1e-6)
+            }
+            try await client.execute(uri: "/api/v1/history/energy?period=week", method: .get, headers: self.auth) {
+                XCTAssertEqual($0.status, .badRequest)
+            }
+            try await client.execute(uri: "/api/v1/alerts?open=true", method: .get, headers: self.auth) { r in
+                let rows = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(rows.first?["code"] as? String, "panel.silent")
+                XCTAssertEqual(rows.first?["params"] as? [String: String], ["panel": "B6", "minutes": "47"])
+                XCTAssertNil(rows.first?["message"]) // language-neutral
+            }
+        }
+    }
+}
+
+final class TokenTests: XCTestCase {
+    func testApiTokenUsesFileNotKeychainAfterMigration() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sunpulse-daemon-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = TokenFile(url: dir.appendingPathComponent("api-token"))
+        // A Keychain service that has no items: nothing to migrate, so a new token is generated.
+        let kc = KeychainStore(service: "app.sunpulse.tests.none")
+        let t1 = try Secrets.apiToken(file: file, keychain: kc)
+        XCTAssertEqual(try file.read(), t1)
+        XCTAssertEqual(try Secrets.apiToken(file: file, keychain: kc), t1)
+    }
+}

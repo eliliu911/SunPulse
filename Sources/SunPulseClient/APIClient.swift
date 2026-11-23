@@ -1,0 +1,75 @@
+import Foundation
+
+public enum APIClientError: Error, Equatable, Sendable {
+    /// sunpulsed is not running / not reachable.
+    case unreachable
+    /// No API token in the Keychain (sunpulsed has never run on this Mac).
+    case missingToken
+    case unauthorized
+    case http(Int)
+    case decoding(String)
+}
+
+/// Reads the local sunpulsed API. Read-only.
+public struct SunPulseAPIClient: Sendable {
+    public var baseURL: URL
+    public var token: String?
+    let session: URLSession
+
+    public init(baseURL: URL, token: String?, session: URLSession? = nil) {
+        self.baseURL = baseURL
+        self.token = token
+        if let session { self.session = session } else {
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.timeoutIntervalForRequest = 5
+            self.session = URLSession(configuration: cfg)
+        }
+    }
+
+    public func status() async throws -> APIStatus? { try await get("status") }
+    public func live() async throws -> APILive? { try await get("live") }
+    public func meters() async throws -> [APIMeter] { try await get("meters") }
+    public func inverters() async throws -> [APIInverter] { try await get("inverters") }
+    public func gateway() async throws -> APIGateway? { try await get("gateway") }
+    public func alerts(openOnly: Bool = false) async throws -> [APIAlert] {
+        try await get("alerts", [URLQueryItem(name: "open", value: openOnly ? "true" : "false")])
+    }
+    public func power(from: Date, to: Date, step: Int) async throws -> [APIPowerPoint] {
+        try await get("history/power", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
+                                        URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970))),
+                                        URLQueryItem(name: "step", value: String(step))])
+    }
+    /// `period`: day | month | year; `from`/`to`: YYYY-MM-DD (to exclusive).
+    public func energy(period: String, from: String? = nil, to: String? = nil) async throws -> [APIEnergy] {
+        var q = [URLQueryItem(name: "period", value: period)]
+        if let from { q.append(URLQueryItem(name: "from", value: from)) }
+        if let to { q.append(URLQueryItem(name: "to", value: to)) }
+        return try await get("history/energy", q)
+    }
+
+    /// 15-minute energy slots (needs a sunpulsed with `/history/energy/slots`).
+    public func energySlots(from: Date, to: Date) async throws -> [APIEnergySlot] {
+        try await get("history/energy/slots", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
+                                               URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970)))])
+    }
+
+    func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> T {
+        guard let token, !token.isEmpty else { throw APIClientError.missingToken }
+        var c = URLComponents(url: baseURL.appendingPathComponent("api/v1/\(path)"), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { c.queryItems = query }
+        var req = URLRequest(url: c.url!)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data: Data, resp: URLResponse
+        do { (data, resp) = try await session.data(for: req) } catch { throw APIClientError.unreachable }
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw APIClientError.unauthorized }
+        guard status == 200 else { throw APIClientError.http(status) }
+        return try Self.decode(data)
+    }
+
+    public static func decode<T: Decodable>(_ data: Data) throws -> T {
+        do { return try JSONDecoder().decode(APIEnvelope<T>.self, from: data).data }
+        catch { throw APIClientError.decoding("\(error)") }
+    }
+}

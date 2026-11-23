@@ -1,0 +1,14 @@
+{
+  "values": [
+    {"name": "/sys/devices/inverter/0/sn", "value": "E00100000000003"},
+    {"name": "/sys/devices/inverter/0/prodMdlNm", "value": "AC_Module_Type_H"},
+    {"name": "/sys/devices/inverter/0/p3phsumKw", "value": "0.2412"},
+    {"name": "/sys/devices/inverter/0/msmtEps", "value": "2025-06-28T18:35:00Z"},
+    {"name": "/sys/devices/inverter/0/tHtsnkDegc", "value": "41"},
+    {"name": "/sys/devices/inverter/1/sn", "value": "E00100000000004"},
+    {"name": "/sys/devices/inverter/1/p3phsumKw", "value": "0.2301"},
+    {"name": "/sys/devices/inverter/10/sn", "value": "E00100000000005"},
+    {"name": "/sys/devices/inverter/10/p3phsumKw", "value": "0.0"}
+  ],
+  "count": 9
+}

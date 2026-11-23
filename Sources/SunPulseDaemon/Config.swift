@@ -1,0 +1,84 @@
+import Foundation
+import SunPulseKit
+
+/// `~/Library/Application Support/SunPulse/config.json`. Never contains the PVS password (Keychain
+/// service `app.sunpulse`, account `pvs`) or the API token (`api-token`, mode 0600).
+public struct DaemonConfig: Codable, Sendable, Equatable {
+    /// e.g. "https://192.168.1.10"
+    public var host: String
+    public var username: String = "ssm_owner"
+    public var liveInterval: Double = 10
+    public var deviceInterval: Double = 60
+    public var gatewayInterval: Double = 300
+    public var requestTimeout: Double = 30
+    public var apiHost: String = "127.0.0.1"
+    public var apiPort: Int = 8787
+    /// SHA-256 of the gateway certificate. nil = trust on first use (the daemon logs the fingerprint).
+    public var certificateSHA256: String?
+    /// Defaults to `<config dir>/sunpulse.sqlite`.
+    public var databasePath: String?
+    /// IANA zone for daily/monthly energy; defaults to the Mac's zone.
+    public var timeZone: String?
+
+    public init(host: String) { self.host = host }
+
+    enum CodingKeys: String, CodingKey {
+        case host, username, liveInterval, deviceInterval, gatewayInterval, requestTimeout,
+             apiHost, apiPort, certificateSHA256, databasePath, timeZone
+    }
+
+    /// Missing keys fall back to defaults, so a config can be as small as `{"host": "https://…"}`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = DaemonConfig(host: "")
+        host = try c.decode(String.self, forKey: .host)
+        username = try c.decodeIfPresent(String.self, forKey: .username) ?? d.username
+        liveInterval = try c.decodeIfPresent(Double.self, forKey: .liveInterval) ?? d.liveInterval
+        deviceInterval = try c.decodeIfPresent(Double.self, forKey: .deviceInterval) ?? d.deviceInterval
+        gatewayInterval = try c.decodeIfPresent(Double.self, forKey: .gatewayInterval) ?? d.gatewayInterval
+        requestTimeout = try c.decodeIfPresent(Double.self, forKey: .requestTimeout) ?? d.requestTimeout
+        apiHost = try c.decodeIfPresent(String.self, forKey: .apiHost) ?? d.apiHost
+        apiPort = try c.decodeIfPresent(Int.self, forKey: .apiPort) ?? d.apiPort
+        certificateSHA256 = try c.decodeIfPresent(String.self, forKey: .certificateSHA256)
+        databasePath = try c.decodeIfPresent(String.self, forKey: .databasePath)
+        timeZone = try c.decodeIfPresent(String.self, forKey: .timeZone)
+    }
+
+    public static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SunPulse", isDirectory: true)
+    }
+
+    public static var defaultURL: URL { directory.appendingPathComponent("config.json") }
+
+    public static func load(from url: URL = defaultURL) throws -> DaemonConfig {
+        try JSONDecoder().decode(DaemonConfig.self, from: Data(contentsOf: url))
+    }
+
+    public var resolvedDatabasePath: String {
+        databasePath ?? Self.directory.appendingPathComponent("sunpulse.sqlite").path
+    }
+
+    public var resolvedTimeZone: TimeZone {
+        timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
+    }
+}
+
+public enum Secrets {
+    public static let pvsAccount = "pvs"
+    public static let apiAccount = "api"
+
+    /// env `SUNPULSE_PVS_PASSWORD`, else Keychain. Never written to disk by SunPulse.
+    public static func pvsPassword(keychain: KeychainStore = KeychainStore(),
+                                   env: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        if let p = env["SUNPULSE_PVS_PASSWORD"], !p.isEmpty { return p }
+        return try? keychain.get(account: pvsAccount)
+    }
+
+    /// API bearer token from `api-token` in the config directory (0600). On first run it migrates
+    /// the token an older sunpulsed stored in the Keychain (account `api`), or generates a new one.
+    /// After that the Keychain `api` item is never read.
+    public static func apiToken(file: TokenFile = TokenFile(), keychain: KeychainStore = KeychainStore()) throws -> String {
+        try file.loadOrCreate(migrating: { try? keychain.get(account: apiAccount) })
+    }
+}

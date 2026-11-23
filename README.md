@@ -1,0 +1,78 @@
+# SunPulse
+
+本地 SunPower PVS6 实时监控：macOS 原生 App、本地 API、SQLite。设计文档见项目里的《SunPulse 设计方案 v1》。
+
+## 当前进度
+
+| 模块 | 状态 |
+| --- | --- |
+| `SunPulseKit`：PVS6 客户端（登录、cache 查询、自动重登、证书指纹锁定）、数据模型、varserver 解析、功率推算与电量差分、钥匙串、告警代码与多语言文案 | 已完成，已在真机（PVS6，fw 2025.10.20）上只读验证 |
+| `sunpulse-probe`：只读探测命令行工具 | 已完成 |
+| `SunPulseStore`：SQLite（GRDB 7）表结构、写入、历史查询、保留策略 | 已完成 |
+| `sunpulsed`：采集后台 + 本地 API（Hummingbird 2） | 已完成，尚未对真机长时间运行 |
+| SwiftUI App 与菜单栏 | 之后 |
+
+## 构建与测试
+
+需要 macOS 14+ 和 Xcode 16+（GRDB 7 需要 Swift 6 编译器）。首次构建会由 SwiftPM 下载 GRDB.swift 和 Hummingbird 及其依赖。
+
+```sh
+swift build
+swift test
+```
+
+## 只读探测
+
+```sh
+swift run sunpulse-probe https://<PVS 地址> > probe.json
+```
+
+密码依次从环境变量 `SUNPULSE_PVS_PASSWORD`、钥匙串（service `app.sunpulse`，account `pvs`）读取，都没有时会在终端提示输入。只发送 `/auth?login`、`/vars?match=…` 和 `/auth?logout`，不写入任何变量；输出里的序列号只保留后 4 位。`probe*.json` 已在 `.gitignore` 中。
+
+## 采集后台 sunpulsed
+
+```sh
+swift run sunpulsed            # 读取 ~/Library/Application Support/SunPulse/config.json
+swift run sunpulsed my.json    # 或指定配置文件
+```
+
+最小配置：`{"host": "https://192.168.1.10"}`。可选项及默认值：`username` (`ssm_owner`)、`liveInterval` (10 秒)、`deviceInterval` (60 秒)、`gatewayInterval` (300 秒)、`requestTimeout` (30 秒)、`apiHost` (`127.0.0.1`)、`apiPort` (8787)、`certificateSHA256`（不填则首次信任，日志里会打印指纹）、`databasePath`（默认配置目录下 `sunpulse.sqlite`）、`timeZone`（默认本机时区）。
+
+- 密码：环境变量 `SUNPULSE_PVS_PASSWORD` 或钥匙串（service `app.sunpulse`，account `pvs`），不会写入任何文件。
+- 采集：实时数据 + 电表每 10 秒（纯光伏站点的电网功率来自用电表），电表/逆变器样本每 60 秒（逆变器只在设备报文时间变化时入库），网关每 5 分钟；失败时按间隔 × 2ⁿ 退避，上限 5 分钟。
+- 时间：一律用本机收到数据的时间（UTC 秒）。网关时钟可能偏差数小时，设备时间只用于判断逆变器是否有新报文。
+- 电量：只用累计计数器相减（发电 `pv_en` 或发电表累计值；购电/送电取用电表 `posLtea`/`negLtea`），计数器回退超过 1 kWh 视为清零。按 15 分钟和本地日汇总。
+- 保留：实时样本 30 天，电表/逆变器/网关原始样本 7 天；电量表和告警长期保存。
+- 告警：网关连续 5 分钟无法读取 → `gateway.offline`（恢复后自动关闭）；闪存磨损 ≥ 80% → `gateway.flash_wear`。
+
+### 本地 API
+
+默认 `http://127.0.0.1:8787/api/v1`，需要 `Authorization: Bearer <令牌>`。令牌在首次运行时生成，保存在 `~/Library/Application Support/SunPulse/api-token`（目录 0700、文件 0600，原子写入）；旧版本存在钥匙串（account `api`）里的令牌会在首次启动时迁移过去一次，之后不再读取钥匙串。App 从同一个文件读取令牌。
+
+```sh
+cat ~/Library/Application\ Support/SunPulse/api-token
+```
+
+| 路径 | 内容 |
+| --- | --- |
+| `GET /status` | 采集状态（各任务最近成功/失败、是否在线） |
+| `GET /live` | 最新实时样本（发电、电网、用电 kW 及来源） |
+| `GET /meters` | 每个电表的最新样本 |
+| `GET /inverters` | 每个逆变器的最新样本 |
+| `GET /gateway` | 最新网关信息 |
+| `GET /history/power?from=&to=&step=` | 功率曲线（epoch 秒；默认最近 24 小时、5 分钟一点） |
+| `GET /history/energy?period=day\|month\|year&from=&to=` | 电量（`from`/`to` 为 `YYYY-MM-DD`） |
+| `GET /alerts?open=true&limit=` | 告警（代码 + 参数，由前端翻译） |
+
+所有响应都是 `{"data": …}`，时间为 UTC epoch 秒，不含任何语言文字。
+
+## 多语言
+
+源语言为简体中文，另有英文。文案放在 `Localizable.xcstrings`（String Catalog）。API 和数据库只保存告警代码与参数（如 `panel.silent`、`{"panel":"B6","minutes":"47"}`），由各前端翻译。
+
+`AlertEvent.message(locale:)` 按传入的语言选文案（如 `Locale(identifier: "en")`），不支持的语言回落到简体中文；`AlertEvent.supportedLanguages` 列出已有语言。新增语言：在 `Localizable.xcstrings` 里为每条文案加一个语言即可，测试会检查每种语言的每条告警都已翻译。
+
+## 接口参考
+
+- [pypvs LocalAPI.md](https://github.com/SunStrong-Management/pypvs/blob/main/doc/LocalAPI.md)
+- [PVS6 变量表](https://github.com/SunStrong-Management/pypvs/blob/main/doc/varserver-variables-public-pvs6.csv)

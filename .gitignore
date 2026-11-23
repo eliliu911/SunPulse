@@ -1,0 +1,23 @@
+# Build output
+.build/
+.swiftpm/
+build/
+*.xcodeproj/xcuserdata/
+DerivedData/
+.DS_Store
+
+# Device data and local databases (never commit)
+probe*.json
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# Secrets
+api-token
+.env*
+*.p12
+*.pem
+
+# Generated icon set (source PNG and AppIcon.icns are kept)
+Resources/AppIcon/*.iconset/

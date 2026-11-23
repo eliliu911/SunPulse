@@ -1,0 +1,285 @@
+import Foundation
+import GRDB
+import SunPulseKit
+
+/// SQLite storage for SunPulse. All timestamps are local receive time, UTC epoch seconds.
+/// Device clocks (`time`, `msmtEps`) are kept only as `measured_at` for change detection.
+public final class SunPulseDatabase: Sendable {
+    public let writer: any DatabaseWriter
+    /// Time zone used for daily/monthly/yearly energy buckets.
+    public let timeZone: TimeZone
+
+    /// File-backed database (WAL mode). Creates the parent directory.
+    public convenience init(path: String, timeZone: TimeZone = .current) throws {
+        try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try self.init(writer: DatabasePool(path: path), timeZone: timeZone)
+    }
+
+    /// In-memory database, for tests.
+    public static func inMemory(timeZone: TimeZone = .current) throws -> SunPulseDatabase {
+        try SunPulseDatabase(writer: DatabaseQueue(), timeZone: timeZone)
+    }
+
+    init(writer: any DatabaseWriter, timeZone: TimeZone) throws {
+        self.writer = writer
+        self.timeZone = timeZone
+        try Self.migrator.migrate(writer)
+    }
+
+    static var migrator: DatabaseMigrator {
+        var m = DatabaseMigrator()
+        m.registerMigration("v1") { db in
+            try db.execute(sql: """
+                CREATE TABLE device (
+                    serial TEXT PRIMARY KEY,
+                    type TEXT NOT NULL,          -- meter | inverter | gateway
+                    kind TEXT,                   -- production | consumption | unknown (meters)
+                    model TEXT,
+                    first_seen INTEGER NOT NULL,
+                    last_seen INTEGER NOT NULL
+                );
+                CREATE TABLE live_sample (
+                    ts INTEGER PRIMARY KEY,
+                    pv_kw REAL NOT NULL,
+                    grid_kw REAL,
+                    load_kw REAL,
+                    pv_source TEXT NOT NULL,
+                    grid_source TEXT,
+                    ess_kw REAL,
+                    soc REAL,
+                    pv_kwh REAL,                 -- lifetime counters at this moment
+                    imported_kwh REAL,
+                    exported_kwh REAL
+                );
+                CREATE TABLE meter_sample (
+                    ts INTEGER NOT NULL,
+                    serial TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    measured_at INTEGER,
+                    total_kw REAL NOT NULL,
+                    l1_kw REAL, l2_kw REAL,
+                    kvar REAL, kva REAL, pf REAL,
+                    l1n_v REAL, l2n_v REAL, l12_v REAL,
+                    l1_a REAL, l2_a REAL, hz REAL,
+                    imported_kwh REAL, exported_kwh REAL, net_kwh REAL,
+                    PRIMARY KEY (ts, serial)
+                );
+                CREATE TABLE inverter_sample (
+                    ts INTEGER NOT NULL,
+                    serial TEXT NOT NULL,
+                    measured_at INTEGER,
+                    ac_kw REAL NOT NULL,
+                    ac_v REAL, ac_a REAL, hz REAL, heatsink_c REAL,
+                    dc_v REAL, dc_a REAL, dc_kw REAL,
+                    lifetime_kwh REAL,
+                    PRIMARY KEY (ts, serial)
+                );
+                CREATE INDEX inverter_sample_serial ON inverter_sample(serial, ts);
+                CREATE TABLE gateway_sample (
+                    ts INTEGER PRIMARY KEY,
+                    model TEXT, sw_rev TEXT, hw_rev TEXT,
+                    uptime_s REAL, cpu_pct REAL, ram_pct REAL, flash_pct REAL, flash_wear_pct REAL
+                );
+                CREATE TABLE energy_15min (
+                    slot INTEGER PRIMARY KEY,    -- start of the 15-minute slot
+                    pv_kwh REAL NOT NULL DEFAULT 0,
+                    imported_kwh REAL NOT NULL DEFAULT 0,
+                    exported_kwh REAL NOT NULL DEFAULT 0
+                );
+                CREATE TABLE energy_daily (
+                    day TEXT PRIMARY KEY,        -- local date YYYY-MM-DD
+                    pv_kwh REAL NOT NULL DEFAULT 0,
+                    imported_kwh REAL NOT NULL DEFAULT 0,
+                    exported_kwh REAL NOT NULL DEFAULT 0
+                );
+                CREATE TABLE alert (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL,
+                    level TEXT NOT NULL,
+                    device_serial TEXT,
+                    params TEXT NOT NULL,        -- JSON object; text is produced by front ends
+                    raised_at INTEGER NOT NULL,
+                    resolved_at INTEGER
+                );
+                CREATE INDEX alert_open ON alert(code, device_serial, resolved_at);
+                """)
+        }
+        return m
+    }
+}
+
+// MARK: - Writes
+
+extension SunPulseDatabase {
+    public func insertLive(_ p: SitePower, live: LiveData?, counters: EnergyCounters) throws {
+        try writer.write { db in
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO live_sample
+                (ts, pv_kw, grid_kw, load_kw, pv_source, grid_source, ess_kw, soc, pv_kwh, imported_kwh, exported_kwh)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [Self.ts(p.time), p.pvKW, p.gridKW, p.loadKW, p.pvSource.rawValue,
+                                 p.gridSource?.rawValue, live?.essKW, live?.soc,
+                                 counters.pvKWh, counters.importedKWh, counters.exportedKWh])
+        }
+    }
+
+    public func insertMeters(_ meters: [MeterReading], at time: Date) throws {
+        let ts = Self.ts(time)
+        try writer.write { db in
+            for m in meters {
+                try Self.touchDevice(db, serial: m.serial, type: "meter", kind: m.kind.rawValue, model: m.model, ts: ts)
+                try db.execute(sql: """
+                    INSERT OR REPLACE INTO meter_sample
+                    (ts, serial, kind, measured_at, total_kw, l1_kw, l2_kw, kvar, kva, pf, l1n_v, l2n_v, l12_v,
+                     l1_a, l2_a, hz, imported_kwh, exported_kwh, net_kwh)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, arguments: [ts, m.serial, m.kind.rawValue, m.measuredAt.map(Self.ts), m.totalKW,
+                                     m.l1KW, m.l2KW, m.reactiveKVar, m.apparentKVA, m.powerFactor,
+                                     m.l1nVolts, m.l2nVolts, m.l12Volts, m.l1Amps, m.l2Amps, m.frequencyHz,
+                                     m.importedKWh, m.exportedKWh, m.netKWh])
+            }
+        }
+    }
+
+    /// Stores only inverters whose device report (`measuredAt`) changed since the last stored sample.
+    /// Returns the number of rows written.
+    @discardableResult
+    public func insertInverters(_ inverters: [InverterReading], at time: Date) throws -> Int {
+        let ts = Self.ts(time)
+        return try writer.write { db in
+            var written = 0
+            for inv in inverters {
+                try Self.touchDevice(db, serial: inv.serial, type: "inverter", kind: nil, model: inv.model, ts: ts)
+                let measured = inv.measuredAt.map(Self.ts)
+                if let measured {
+                    let last = try Int64.fetchOne(db, sql: """
+                        SELECT measured_at FROM inverter_sample WHERE serial = ? ORDER BY ts DESC LIMIT 1
+                        """, arguments: [inv.serial])
+                    if last == measured { continue }
+                }
+                try db.execute(sql: """
+                    INSERT OR REPLACE INTO inverter_sample
+                    (ts, serial, measured_at, ac_kw, ac_v, ac_a, hz, heatsink_c, dc_v, dc_a, dc_kw, lifetime_kwh)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, arguments: [ts, inv.serial, measured, inv.acKW, inv.acVolts, inv.acAmps, inv.frequencyHz,
+                                     inv.heatsinkC, inv.dcVolts, inv.dcAmps, inv.dcKW, inv.lifetimeKWh])
+                written += 1
+            }
+            return written
+        }
+    }
+
+    public func insertGateway(_ g: GatewayInfo, at time: Date) throws {
+        let ts = Self.ts(time)
+        try writer.write { db in
+            if let sn = g.serial, !sn.isEmpty {
+                try Self.touchDevice(db, serial: sn, type: "gateway", kind: nil, model: g.model, ts: ts)
+            }
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO gateway_sample
+                (ts, model, sw_rev, hw_rev, uptime_s, cpu_pct, ram_pct, flash_pct, flash_wear_pct)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [ts, g.model, g.softwareVersion, g.hardwareVersion, g.uptimeSeconds,
+                                 g.cpuPercent, g.ramPercent, g.flashPercent, g.flashWearPercent])
+        }
+    }
+
+    /// Adds the counter difference between two samples to the 15-minute slot and local day of `current`.
+    public func addEnergy(from previous: EnergyCounters, to current: EnergyCounters) throws {
+        let d = Derivation.delta(from: previous, to: current)
+        guard d.pvKWh > 0 || d.importedKWh > 0 || d.exportedKWh > 0 else { return }
+        let slot = Self.ts(Derivation.quarterHourStart(current.time))
+        let day = dayString(current.time)
+        try writer.write { db in
+            for (table, key, value) in [("energy_15min", "slot", DatabaseValue(value: slot)),
+                                        ("energy_daily", "day", DatabaseValue(value: day))] {
+                try db.execute(sql: """
+                    INSERT INTO \(table) (\(key), pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(\(key)) DO UPDATE SET
+                        pv_kwh = pv_kwh + excluded.pv_kwh,
+                        imported_kwh = imported_kwh + excluded.imported_kwh,
+                        exported_kwh = exported_kwh + excluded.exported_kwh
+                    """, arguments: [value, d.pvKWh, d.importedKWh, d.exportedKWh])
+            }
+        }
+    }
+
+    /// Counters from the newest live sample, so energy accounting continues across restarts.
+    public func lastCounters() throws -> EnergyCounters? {
+        try writer.read { db in
+            guard let r = try Row.fetchOne(db, sql: """
+                SELECT ts, pv_kwh, imported_kwh, exported_kwh FROM live_sample ORDER BY ts DESC LIMIT 1
+                """) else { return nil }
+            return EnergyCounters(time: Date(timeIntervalSince1970: TimeInterval(r["ts"] as Int64)),
+                                  pvKWh: r["pv_kwh"], importedKWh: r["imported_kwh"], exportedKWh: r["exported_kwh"])
+        }
+    }
+
+    // MARK: Alerts
+
+    /// Opens an alert unless the same code is already open for the same device. Returns true if new.
+    @discardableResult
+    public func raiseAlert(_ a: AlertEvent) throws -> Bool {
+        let params = String(decoding: try JSONSerialization.data(withJSONObject: a.params, options: [.sortedKeys]),
+                            as: UTF8.self)
+        return try writer.write { db in
+            let open = try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM alert WHERE code = ? AND device_serial IS ? AND resolved_at IS NULL
+                """, arguments: [a.code.rawValue, a.deviceSerial]) ?? 0
+            guard open == 0 else { return false }
+            try db.execute(sql: """
+                INSERT INTO alert (code, level, device_serial, params, raised_at) VALUES (?, ?, ?, ?, ?)
+                """, arguments: [a.code.rawValue, a.level.rawValue, a.deviceSerial, params, Self.ts(a.raisedAt)])
+            return true
+        }
+    }
+
+    public func resolveAlerts(code: AlertEvent.Code, deviceSerial: String? = nil, at time: Date) throws {
+        try writer.write { db in
+            try db.execute(sql: """
+                UPDATE alert SET resolved_at = ? WHERE code = ? AND device_serial IS ? AND resolved_at IS NULL
+                """, arguments: [Self.ts(time), code.rawValue, deviceSerial])
+        }
+    }
+
+    // MARK: Retention
+
+    public struct Retention: Sendable {
+        public var live: TimeInterval = 30 * 86_400
+        public var raw: TimeInterval = 7 * 86_400
+        public init() {}
+    }
+
+    /// Deletes live samples older than `live` and meter/inverter/gateway samples older than `raw`.
+    /// Energy tables and alerts are kept.
+    public func applyRetention(_ r: Retention = Retention(), now: Date = Date()) throws {
+        let liveCut = Self.ts(now.addingTimeInterval(-r.live))
+        let rawCut = Self.ts(now.addingTimeInterval(-r.raw))
+        try writer.write { db in
+            try db.execute(sql: "DELETE FROM live_sample WHERE ts < ?", arguments: [liveCut])
+            for t in ["meter_sample", "inverter_sample", "gateway_sample"] {
+                try db.execute(sql: "DELETE FROM \(t) WHERE ts < ?", arguments: [rawCut])
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    static func ts(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970.rounded(.down)) }
+
+    func dayString(_ d: Date) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    static func touchDevice(_ db: Database, serial: String, type: String, kind: String?, model: String?, ts: Int64) throws {
+        try db.execute(sql: """
+            INSERT INTO device (serial, type, kind, model, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(serial) DO UPDATE SET last_seen = excluded.last_seen,
+                kind = COALESCE(excluded.kind, kind), model = COALESCE(excluded.model, model)
+            """, arguments: [serial, type, kind, model, ts, ts])
+    }
+}

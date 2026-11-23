@@ -1,0 +1,184 @@
+import Foundation
+import SunPulseKit
+import SunPulseStore
+
+/// What the collector needs from the gateway. `PVSClient` conforms; tests use a fake.
+public protocol PVSSource: Sendable {
+    func liveData() async throws -> LiveData?
+    func meters() async throws -> [MeterReading]
+    func inverters() async throws -> [InverterReading]
+    func gateway() async throws -> GatewayInfo
+}
+
+extension PVSClient: PVSSource {}
+
+/// Health of the collector, served at /api/v1/status.
+public struct CollectorStatus: Codable, Sendable, Equatable {
+    public struct Task: Codable, Sendable, Equatable {
+        public var lastSuccess: Int64?
+        public var lastAttempt: Int64?
+        public var lastError: String?
+        public var consecutiveFailures: Int = 0
+    }
+    public var startedAt: Int64
+    public var live = Task()
+    public var devices = Task()
+    public var gateway = Task()
+    public var online: Bool { live.consecutiveFailures == 0 && live.lastSuccess != nil }
+
+    /// sunpulsed version (from ./VERSION at build time).
+    public var version: String { SunPulseVersion.version }
+
+    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version }
+    public init(startedAt: Int64) { self.startedAt = startedAt }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        startedAt = try c.decode(Int64.self, forKey: .startedAt)
+        live = try c.decode(Task.self, forKey: .live)
+        devices = try c.decode(Task.self, forKey: .devices)
+        gateway = try c.decode(Task.self, forKey: .gateway)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(startedAt, forKey: .startedAt)
+        try c.encode(live, forKey: .live)
+        try c.encode(devices, forKey: .devices)
+        try c.encode(gateway, forKey: .gateway)
+        try c.encode(online, forKey: .online)
+        try c.encode(version, forKey: .version)
+    }
+}
+
+/// Polls the gateway on three cadences and writes to the database. Each poll is one method so it
+/// can be tested without timers; `run()` schedules them with exponential backoff on failure.
+public actor Collector {
+    public enum Kind: Sendable { case live, devices, gateway }
+
+    let source: PVSSource
+    let db: SunPulseDatabase
+    let config: DaemonConfig
+    let clock: @Sendable () -> Date
+    private(set) var status: CollectorStatus
+    private var lastCounters: EnergyCounters?
+    private var lastRetention = Date.distantPast
+
+    /// Raise `gateway.offline` after this long without a successful live poll.
+    public var offlineAfter: TimeInterval = 300
+    /// Raise `gateway.flash_wear` at or above this percent.
+    public var flashWearThreshold: Double = 80
+
+    public init(source: PVSSource, db: SunPulseDatabase, config: DaemonConfig,
+                clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.source = source; self.db = db; self.config = config; self.clock = clock
+        self.status = CollectorStatus(startedAt: Int64(clock().timeIntervalSince1970))
+        self.lastCounters = try? db.lastCounters()
+    }
+
+    public func currentStatus() -> CollectorStatus { status }
+
+    /// livedata + meters (meters supply grid power on PV-only sites), live sample, energy counters.
+    public func pollLive() async throws {
+        let now = clock()
+        let live = try await source.liveData()
+        let meters = try await source.meters()
+        guard let power = Derivation.power(live: live, meters: meters, at: now) else {
+            throw PVSError.unexpectedFormat("no PV power in livedata or production meter")
+        }
+        let counters = Derivation.counters(live: live, meters: meters, at: now)
+        try db.insertLive(power, live: live, counters: counters)
+        if let prev = lastCounters { try db.addEnergy(from: prev, to: counters) }
+        lastCounters = counters
+    }
+
+    /// Meter samples every cycle; inverter samples only when the device report changed.
+    public func pollDevices() async throws {
+        let now = clock()
+        try db.insertMeters(try await source.meters(), at: now)
+        try db.insertInverters(try await source.inverters(), at: now)
+    }
+
+    public func pollGateway() async throws {
+        let now = clock()
+        let g = try await source.gateway()
+        try db.insertGateway(g, at: now)
+        if let wear = g.flashWearPercent, wear >= flashWearThreshold {
+            try db.raiseAlert(AlertEvent(code: .gatewayFlashWear, level: .warning, deviceSerial: g.serial,
+                                         params: ["percent": String(Int(wear))], raisedAt: now))
+        }
+        if now.timeIntervalSince(lastRetention) > 3600 {
+            try db.applyRetention(now: now)
+            lastRetention = now
+        }
+    }
+
+    /// Runs one poll and records the outcome. Returns the delay before the next attempt.
+    @discardableResult
+    public func tick(_ kind: Kind) async -> TimeInterval {
+        let now = clock()
+        let ts = Int64(now.timeIntervalSince1970)
+        var task = self[kind]
+        task.lastAttempt = ts
+        do {
+            switch kind {
+            case .live: try await pollLive()
+            case .devices: try await pollDevices()
+            case .gateway: try await pollGateway()
+            }
+            task.lastSuccess = ts
+            task.lastError = nil
+            task.consecutiveFailures = 0
+            self[kind] = task
+            if kind == .live { try? db.resolveAlerts(code: .gatewayOffline, at: now) }
+        } catch {
+            task.lastError = "\(error)"
+            task.consecutiveFailures += 1
+            self[kind] = task
+            if kind == .live { checkOffline(now: now) }
+        }
+        return Self.delay(interval: interval(kind), failures: task.consecutiveFailures)
+    }
+
+    private func checkOffline(now: Date) {
+        let since = status.live.lastSuccess.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            ?? Date(timeIntervalSince1970: TimeInterval(status.startedAt))
+        let down = now.timeIntervalSince(since)
+        guard down >= offlineAfter else { return }
+        _ = try? db.raiseAlert(AlertEvent(code: .gatewayOffline, level: .critical,
+                                      params: ["minutes": String(Int(down / 60))], raisedAt: now))
+    }
+
+    /// interval × 2^failures, capped at 5 minutes (or the interval, if longer).
+    public static func delay(interval: TimeInterval, failures: Int) -> TimeInterval {
+        guard failures > 0 else { return interval }
+        let backoff = interval * pow(2, Double(min(failures, 10)))
+        return min(backoff, max(300, interval))
+    }
+
+    func interval(_ kind: Kind) -> TimeInterval {
+        switch kind {
+        case .live: config.liveInterval
+        case .devices: config.deviceInterval
+        case .gateway: config.gatewayInterval
+        }
+    }
+
+    private subscript(kind: Kind) -> CollectorStatus.Task {
+        get { switch kind { case .live: status.live; case .devices: status.devices; case .gateway: status.gateway } }
+        set { switch kind { case .live: status.live = newValue; case .devices: status.devices = newValue
+                            case .gateway: status.gateway = newValue } }
+    }
+
+    /// Runs the three loops until cancelled.
+    public func run() async {
+        await withTaskGroup(of: Void.self) { group in
+            for kind in [Kind.live, .devices, .gateway] {
+                group.addTask {
+                    while !Task.isCancelled {
+                        let wait = await self.tick(kind)
+                        try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                    }
+                }
+            }
+        }
+    }
+}

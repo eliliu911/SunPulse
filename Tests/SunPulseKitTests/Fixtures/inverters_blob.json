@@ -1,0 +1,8 @@
+{
+  "/sys/devices/21/inverter/data": {
+    "freqHz": 60.01, "iMppt1A": 0.03, "ltea3phsumKwh": 686.5164, "msmtEps": "2025-06-28T03:35:00Z",
+    "pMppt1Kw": 0.00068, "prodMdlNm": "AC_Module_Type_H", "sn": "E00100000000001", "tHtsnkDegc": 24,
+    "vMppt1V": 17.93, "vldFld2Msk": "1", "vldFldMsk": "8125", "vln3phavgV": 249.54
+  },
+  "/sys/devices/61/inverter/data": "{\"freqHz\":60.01,\"iMppt1A\":0.04,\"ltea3phsumKwh\":731.5522,\"msmtEps\":\"2025-06-28T03:35:00Z\",\"pMppt1Kw\":0.00058,\"prodMdlNm\":\"AC_Module_Type_H\",\"sn\":\"E00100000000002\",\"tHtsnkDegc\":24,\"vMppt1V\":13.09,\"vln3phavgV\":249.84}"
+}
