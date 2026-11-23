@@ -76,3 +76,9 @@ cat ~/Library/Application\ Support/SunPulse/api-token
 
 - [pypvs LocalAPI.md](https://github.com/SunStrong-Management/pypvs/blob/main/doc/LocalAPI.md)
 - [PVS6 变量表](https://github.com/SunStrong-Management/pypvs/blob/main/doc/varserver-variables-public-pvs6.csv)
+
+## 许可 / License
+
+本项目采用 [MIT 许可](LICENSE)。可以自由使用、修改和分发（包括商用），但在使用、修改或分发本软件及其副本或重要部分时，必须保留原版权声明和许可文本。
+
+This project is licensed under the [MIT License](LICENSE). You may use, modify and distribute it freely (including commercially), provided that the copyright notice and the license text are kept in all copies or substantial portions of the software, whether used, modified or redistributed.

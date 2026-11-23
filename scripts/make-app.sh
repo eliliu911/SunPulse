@@ -19,7 +19,6 @@ done
 
 VERSION="$(tr -d ' \n' < VERSION)"
 BUILD="$(date +%Y%m%d%H%M)"
-YEAR="$(date +%Y)"
 scripts/gen-version.sh
 [[ -f Resources/AppIcon/AppIcon.icns ]] || scripts/make-icon.sh
 
@@ -54,7 +53,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><false/>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-    <key>NSHumanReadableCopyright</key><string>© $YEAR SunPulse</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 eliliu911 · MIT License</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
