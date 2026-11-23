@@ -17,24 +17,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct SunPulseApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var model = AppModel()
+    @State private var menuBarImage = MenuBarImage()
 
     var body: some Scene {
         WindowGroup(id: "main") {
             RootView()
                 .environment(model)
-                .task { model.start() }
+                .task { model.start(); menuBarImage.attach(model) }
                 .frame(minWidth: 900, minHeight: 620)
         }
+        .defaultSize(width: 1440, height: 980)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button(L("menu.about")) { AppVersion.showAboutPanel() }
             }
         }
-        MenuBarExtra {
+        // isInserted bound straight to @AppStorage in the App makes SwiftUI rebuild the scene in a loop;
+        // MenuBarImage mirrors the setting instead.
+        MenuBarExtra(isInserted: Binding(get: { menuBarImage.show },
+                                         set: { UserDefaults.standard.set($0, forKey: MenuBarKeys.show) })) {
             MenuBarView().environment(model).task { model.start() }
         } label: {
-            Image(systemName: "sun.max.fill")
-            Text(model.live.map { $0.pvKW.kW } ?? "—")
+            MenuBarLabel(store: menuBarImage)
+                .task { menuBarImage.attach(model); model.start() }
         }
         .menuBarExtraStyle(.window)
     }

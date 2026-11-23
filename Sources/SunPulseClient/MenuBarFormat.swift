@@ -1,0 +1,139 @@
+import Foundation
+
+/// What the menu bar item shows. Pure formatting so every preset can be unit tested.
+public enum MenuBarPreset: String, CaseIterable, Sendable, Identifiable {
+    /// icon only
+    case iconOnly
+    /// ☀ 3.42 kW
+    case solar
+    /// ☀ 3.42 · ⌂ 1.20 kW
+    case solarHome
+    /// ↓ 1.60 kW (import) / ↑ 2.10 kW (export)
+    case grid
+    /// ☀ 18.6 kWh
+    case todaySolar
+    /// ☀ 66%
+    case selfSufficiency
+    /// 3.4↑2.1 — PV, grid direction and grid power; no icon, no units
+    case compact
+    public var id: String { rawValue }
+}
+
+public enum MenuBarIcon: String, CaseIterable, Sendable, Identifiable {
+    case sun, bolt, app, none
+    public var id: String { rawValue }
+}
+
+public struct MenuBarOptions: Equatable, Sendable {
+    public var preset: MenuBarPreset = .solar
+    public var icon: MenuBarIcon = .sun
+    /// 0, 1 or 2
+    public var decimals: Int = 2
+    public var showUnit = true
+    /// With no PV production, show only the icon.
+    public var nightIconOnly = true
+    public init(preset: MenuBarPreset = .solar, icon: MenuBarIcon = .sun, decimals: Int = 2,
+                showUnit: Bool = true, nightIconOnly: Bool = true) {
+        self.preset = preset; self.icon = icon; self.decimals = decimals
+        self.showUnit = showUnit; self.nightIconOnly = nightIconOnly
+    }
+}
+
+public struct MenuBarInput: Equatable, Sendable {
+    public var pvKW: Double?
+    public var loadKW: Double?
+    /// > 0 import, < 0 export
+    public var gridKW: Double?
+    public var todayPVKWh: Double?
+    public var selfSufficiency: Double?
+    /// false when sunpulsed is not reachable.
+    public var serviceRunning: Bool
+    public init(pvKW: Double? = nil, loadKW: Double? = nil, gridKW: Double? = nil, todayPVKWh: Double? = nil,
+                selfSufficiency: Double? = nil, serviceRunning: Bool = true) {
+        self.pvKW = pvKW; self.loadKW = loadKW; self.gridKW = gridKW; self.todayPVKWh = todayPVKWh
+        self.selfSufficiency = selfSufficiency; self.serviceRunning = serviceRunning
+    }
+}
+
+public struct MenuBarContent: Equatable, Sendable {
+    public enum Tone: String, Sendable { case solar, home, importing, exporting, neutral }
+    public enum Piece: Equatable, Sendable {
+        /// The configured icon (sun / bolt / app).
+        case icon
+        /// An inline SF Symbol, e.g. the house in "solar / home".
+        case symbol(String, Tone)
+        case text(String, Tone)
+    }
+    public var pieces: [Piece]
+    /// sunpulsed not running: draw greyed out.
+    public var dimmed: Bool
+
+    /// Plain text for tests and accessibility: icon → ☀ (or ⚡︎ / ◉), house → ⌂.
+    public func plain(icon: MenuBarIcon) -> String {
+        pieces.map { p -> String in
+            switch p {
+            case .icon: icon == .bolt ? "⚡︎" : icon == .app ? "◉" : "☀"
+            case .symbol(let s, _): s.hasPrefix("house") ? "⌂" : "•"
+            case .text(let t, _): t
+            }
+        }.joined()
+    }
+}
+
+public enum MenuBarFormat {
+    public static let nightThresholdKW = 0.005
+
+    public static func number(_ v: Double, _ decimals: Int) -> String {
+        String(format: "%.\(min(max(decimals, 0), 2))f", locale: Locale(identifier: "en_US_POSIX"), v)
+    }
+
+    public static func content(_ input: MenuBarInput, _ o: MenuBarOptions) -> MenuBarContent {
+        let iconOnly = MenuBarContent(pieces: [.icon], dimmed: !input.serviceRunning)
+        guard input.serviceRunning else { return iconOnly }
+        let night = (input.pvKW ?? 0) < nightThresholdKW
+        if o.preset == .iconOnly || (o.nightIconOnly && night && o.preset != .compact) { return iconOnly }
+        if o.preset == .compact && o.nightIconOnly && night { return iconOnly }
+
+        func n(_ v: Double) -> String { number(v, o.decimals) }
+        func unit(_ u: String) -> String { o.showUnit ? " " + u : "" }
+        let lead: [MenuBarContent.Piece] = o.icon == .none ? [] : [.icon, .text(" ", .neutral)]
+        var pieces: [MenuBarContent.Piece]
+
+        switch o.preset {
+        case .iconOnly:
+            return iconOnly
+        case .solar:
+            guard let pv = input.pvKW else { return iconOnly }
+            pieces = lead + [.text(n(pv) + unit("kW"), .solar)]
+        case .solarHome:
+            guard let pv = input.pvKW else { return iconOnly }
+            pieces = lead + [.text(n(pv), .solar), .text(" · ", .neutral), .symbol("house.fill", .home),
+                             .text(" " + (input.loadKW.map(n) ?? "—") + unit("kW"), .home)]
+        case .grid:
+            guard let g = input.gridKW else { return iconOnly }
+            let (arrow, tone): (String, MenuBarContent.Tone) = switch NetDirection(g) {
+            case .importing: ("↓ ", .importing)
+            case .exporting: ("↑ ", .exporting)
+            case .balanced: ("", .neutral)
+            }
+            pieces = lead + [.text(arrow + n(abs(g)) + unit("kW"), tone)]
+        case .todaySolar:
+            guard let e = input.todayPVKWh else { return iconOnly }
+            pieces = lead + [.text(n(e) + unit("kWh"), .solar)]
+        case .selfSufficiency:
+            guard let s = input.selfSufficiency else { return iconOnly }
+            pieces = lead + [.text(String(Int((s * 100).rounded())) + (o.showUnit ? "%" : ""), .solar)]
+        case .compact:
+            guard let pv = input.pvKW else { return iconOnly }
+            pieces = [.text(n(pv), .solar)]
+            if let g = input.gridKW {
+                switch NetDirection(g) {
+                case .importing: pieces.append(.text("↓" + n(g), .importing))
+                case .exporting: pieces.append(.text("↑" + n(-g), .exporting))
+                case .balanced: break
+                }
+            }
+        }
+        return MenuBarContent(pieces: pieces, dimmed: false)
+    }
+}

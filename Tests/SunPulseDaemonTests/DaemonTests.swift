@@ -14,10 +14,18 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     var exported = 11000.0
     var fail = false
     var flashWear: Double? = 30
+    /// Site PV (livedata pv_p), kW.
+    var pvKW = 0.0
+    var panelLifetime = 100.0
+    /// Panel outputs (kW) keyed by serial; `frozen` panels keep their old report time.
+    var panels: [String: Double] = [:]
+    var frozen: Set<String> = []
+    var reportTime: [String: Date] = [:]
+    var now = Date()
 
     func vars() -> ([String: Any], [String: Any]) {
         lock.withLock {
-            let live: [String: Any] = ["/sys/livedata/pv_p": "0.000000", "/sys/livedata/pv_en": "\(pvLifetime)",
+            let live: [String: Any] = ["/sys/livedata/pv_p": "\(pvKW)", "/sys/livedata/pv_en": "\(pvLifetime)",
                                        "/sys/livedata/net_p": "nan", "/sys/livedata/site_load_p": "nan",
                                        "/sys/livedata/soc": "nan", "/sys/livedata/time": "1795390157"]
             let meters: [String: Any] = [
@@ -36,7 +44,17 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     func check() throws { if lock.withLock({ fail }) { throw PVSError.http(status: 503, body: "") } }
     func liveData() async throws -> LiveData? { try check(); return VarserverParser.liveData(from: vars().0) }
     func meters() async throws -> [MeterReading] { try check(); return VarserverParser.meters(from: vars().1) }
-    func inverters() async throws -> [InverterReading] { try check(); return [] }
+    func inverters() async throws -> [InverterReading] {
+        try check()
+        return lock.withLock {
+            panels.keys.sorted().map { sn in
+                if !frozen.contains(sn) || reportTime[sn] == nil { reportTime[sn] = now }
+                return InverterReading(serial: sn, model: "AC_Module_Type_H", measuredAt: reportTime[sn], acKW: panels[sn]!,
+                                       acVolts: 240, acAmps: nil, frequencyHz: 60, heatsinkC: 30, lifetimeKWh: panelLifetime,
+                                       dcVolts: 40, dcAmps: 6, dcKW: nil)
+            }
+        }
+    }
     func gateway() async throws -> GatewayInfo {
         try check()
         return GatewayInfo(serial: "ZT00000000000TEST", model: "PVS6", softwareVersion: "2025.10.20.61846",
@@ -132,6 +150,63 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(try db.alerts(openOnly: true).first?.params, ["percent": "90"])
     }
 
+    /// One collector cycle at the test clock: live (site PV) then devices.
+    func cycle(_ c: Collector, _ src: FakeSource, _ clock: TestClock) async {
+        src.lock.withLock { src.now = clock.date }
+        await c.tick(.live)
+        await c.tick(.devices)
+    }
+
+    func testPanelLowOutputAndOfflineAlerts() async throws {
+        let (c, src, db, clock) = try make()
+        src.lock.withLock {
+            src.pvKW = 3.0 // daytime: > 5 % of the 6 kW rating
+            src.panels = ["E00000000000001": 0.25, "E00000000000002": 0.26, "E00000000000003": 0.24, "E00000000000004": 0.10]
+        }
+        await cycle(c, src, clock)
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // low, but not yet for 30 minutes
+        for _ in 0..<31 { clock.advance(60); await cycle(c, src, clock) }
+        let low = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        XCTAssertEqual(low.params["panel"], "P04")
+        XCTAssertEqual(low.params["percent"], "41") // 0.10 / median 0.245
+        XCTAssertEqual(low.params["threshold"], "60")
+
+        // Recovery resolves it. A panel that stops reporting in daytime is offline only after 30 minutes.
+        src.lock.withLock { src.panels["E00000000000004"] = 0.25; src.frozen = ["E00000000000002"] }
+        clock.advance(60); await cycle(c, src, clock)
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        for _ in 0..<28 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.silent" })
+        XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[1].status, "producing")
+        for _ in 0..<3 { clock.advance(60); await cycle(c, src, clock) }
+        let silent = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.silent" })
+        XCTAssertEqual(silent.params["panel"], "P02")
+        XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[1].status, "offline")
+    }
+
+    func testNightKeepsInventoryAsSleeping() async throws {
+        let (c, src, db, clock) = try make()
+        src.lock.withLock { src.pvKW = 3.0; src.panels = ["E00000000000001": 0.25, "E00000000000002": 0.26] }
+        for _ in 0..<5 { clock.advance(60); await cycle(c, src, clock) }
+        // Sunset: site PV ~0 and the gateway stops listing the microinverters.
+        src.lock.withLock { src.pvKW = 0.002; src.panels = [:] }
+        for _ in 0..<120 { clock.advance(60); await cycle(c, src, clock) }
+        let rows = try PanelInventory.rows(db: db, config: c.config, now: clock.date)
+        XCTAssertEqual(rows.map(\.serial), ["E00000000000001", "E00000000000002"])
+        XCTAssertEqual(rows.map(\.status), ["sleeping", "sleeping"])
+        XCTAssertEqual(rows.map(\.acKW), [0, 0])
+        XCTAssertEqual(rows.first?.dcVolts, 40) // last known reading kept
+        XCTAssertEqual(rows.first?.lifetimeKWh, 100)
+        XCTAssertTrue(try db.alerts(openOnly: true).filter { $0.code.hasPrefix("panel.") }.isEmpty)
+
+        // Sunrise: daytime has not lasted 30 minutes yet, so unreported panels are still sleeping.
+        src.lock.withLock { src.pvKW = 1.0 }
+        for _ in 0..<10 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date).map(\.status), ["sleeping", "sleeping"])
+        for _ in 0..<25 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date).map(\.status), ["offline", "offline"])
+    }
+
     func testConfigDefaultsFromMinimalJSON() throws {
         let c = try JSONDecoder().decode(DaemonConfig.self, from: Data(#"{"host":"https://192.168.1.10"}"#.utf8))
         XCTAssertEqual(c.username, "ssm_owner")
@@ -159,10 +234,13 @@ final class APITests: XCTestCase {
         let src = FakeSource(), clock = TestClock()
         let db = try SunPulseDatabase.inMemory(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
         let c = Collector(source: src, db: db, config: DaemonConfig(host: "https://pvs.test"), clock: { clock.date })
+        src.lock.withLock { src.panels = ["E00000000000001": 0.2]; src.now = clock.date }
+        await c.tick(.devices)
         await c.tick(.live)
         src.lock.withLock { src.imported += 0.5 }
         clock.advance(10)
         await c.tick(.live)
+        src.lock.withLock { src.now = clock.date; src.panelLifetime += 0.2 }
         await c.tick(.devices)
         await c.tick(.gateway)
         try db.raiseAlert(AlertEvent(code: .panelSilent, level: .warning, deviceSerial: "E001",
@@ -202,7 +280,18 @@ final class APITests: XCTestCase {
                 XCTAssertEqual((try self.json(r)["data"] as? [[String: Any]])?.count, 2)
             }
             try await client.execute(uri: "/api/v1/inverters", method: .get, headers: self.auth) { r in
-                XCTAssertEqual((try self.json(r)["data"] as? [Any])?.count, 0)
+                let rows = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(rows.count, 1)
+                XCTAssertEqual(rows.first?["status"] as? String, "producing") // reporting 200 W just now
+                XCTAssertNotNil(rows.first?["lastSeen"])
+                XCTAssertEqual(try XCTUnwrap(rows.first?["todayKWh"] as? Double), 0.2, accuracy: 1e-6)
+            }
+            try await client.execute(uri: "/api/v1/inverters/E00000000000001/history", method: .get, headers: self.auth) { r in
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual((d["power"] as? [Any])?.count, 1)
+                let daily = try XCTUnwrap(d["daily"] as? [[String: Any]])
+                XCTAssertEqual(daily.first?["day"] as? String, "2026-11-22")
+                XCTAssertEqual(try XCTUnwrap(daily.first?["kWh"] as? Double), 0.2, accuracy: 1e-6)
             }
             try await client.execute(uri: "/api/v1/gateway", method: .get, headers: self.auth) { r in
                 let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])

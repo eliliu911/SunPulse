@@ -1,0 +1,414 @@
+import Charts
+import SwiftUI
+import SunPulseClient
+import SunPulseKit
+
+/// Heat colour on a 0…1 scale: #141B2B → gold (0.5) → bright (1).
+/// Daytime: watts / 320 W. Sleeping: today's kWh / the best panel's kWh today.
+enum Heat {
+    static func color(_ f: Double, dark: Bool) -> Color {
+        let stops: [(Double, UInt32)] = dark
+            ? [(0, 0x141B2B), (0.5, 0xF5B841), (1, 0xFFE08A)]
+            : [(0, 0xD6DCE8), (0.5, 0xF2B233), (1, 0xFFE08A)]
+        let x = min(max(f.isFinite ? f : 0, 0), 1)
+        let (a, b) = x <= 0.5 ? (stops[0], stops[1]) : (stops[1], stops[2])
+        let t = (x - a.0) / (b.0 - a.0)
+        func ch(_ v: UInt32, _ s: UInt32) -> Double { Double((v >> s) & 0xFF) / 255 }
+        return Color(.sRGB, red: ch(a.1, 16) + (ch(b.1, 16) - ch(a.1, 16)) * t,
+                     green: ch(a.1, 8) + (ch(b.1, 8) - ch(a.1, 8)) * t,
+                     blue: ch(a.1, 0) + (ch(b.1, 0) - ch(a.1, 0)) * t)
+    }
+    static func color(watts: Double, dark: Bool) -> Color { color(watts / 320, dark: dark) }
+}
+
+extension PanelStatus {
+    var title: String {
+        switch self {
+        case .producing: L("panel.status.producing")
+        case .low: L("panel.status.low")
+        case .offline: L("panel.status.offline")
+        case .sleeping: L("panel.status.sleeping")
+        }
+    }
+    var color: Color {
+        switch self {
+        case .producing: T.export
+        case .low: T.alert
+        case .offline: T.alert
+        case .sleeping: T.sleep
+        }
+    }
+}
+
+func roofTitle(_ group: Int) -> String { group == 0 ? L("panels.roof.south") : L("panels.roof.west") }
+
+extension PanelInfo {
+    /// Power for display: "—" unless the panel is reporting.
+    var wattsText: String { isReporting ? (inverter.acKW * 1000).fixed(0) : "—" }
+}
+
+/// Panels grouped by roof, as tiles shaped like modules.
+struct PanelHeatmap: View {
+    var summary: PanelSummary
+    var selected: String?
+    var tileWidth: CGFloat = 34
+    var onTap: (PanelInfo) -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach([0, 1], id: \.self) { g in
+                let panels = summary.panels.filter { $0.group == g }
+                if !panels.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(roofTitle(g) + " · \(panels.count)").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(T.text3)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth), spacing: 5)], alignment: .leading, spacing: 5) {
+                            ForEach(panels) { tile($0) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func tile(_ p: PanelInfo) -> some View {
+        let byEnergy = summary.isSleeping
+        let kWh = p.inverter.todayKWh ?? 0
+        let w = p.isReporting ? p.inverter.acKW * 1000 : 0
+        let f = byEnergy ? kWh / max(summary.maxTodayKWh, 0.001) : w / 320
+        let fill = Heat.color(f, dark: scheme == .dark)
+        let caption = byEnergy ? kWh.fixed(kWh < 10 ? 2 : 1) : p.isReporting ? "\(Int(w.rounded()))" : "—"
+        let lineColor = Color.black.opacity(0.12)
+        return Button { onTap(p) } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 3).fill(fill)
+                VStack(spacing: 0) { ForEach(0..<5) { _ in Spacer(); Rectangle().fill(lineColor).frame(height: 0.5) }; Spacer() }
+                HStack(spacing: 0) { Spacer(); Rectangle().fill(lineColor).frame(width: 0.5); Spacer(); Rectangle().fill(lineColor).frame(width: 0.5); Spacer() }
+                VStack(spacing: 1) {
+                    Text(p.label).font(T.mono(8, .semibold))
+                    Text(caption).font(T.mono(8))
+                }
+                .foregroundStyle(f > 0.38 ? Color.black.opacity(0.75) : T.text.opacity(0.85))
+                if p.status == .low || p.status == .offline {
+                    Circle().fill(p.status.color).frame(width: 6, height: 6).shadow(color: p.status.color, radius: 3)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(2)
+                }
+            }
+            .frame(width: tileWidth, height: tileWidth * 1.55)
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(selected == p.id ? T.home : T.stroke, lineWidth: selected == p.id ? 2 : 1))
+            .shadow(color: fill.opacity(scheme == .dark && f > 0.2 ? 0.35 : 0), radius: 5)
+        }
+        .buttonStyle(.plain)
+        .help(p.label + " · " + (byEnergy ? kWh.fixed(2) + " kWh" : p.wattsText + " W") + " · " + p.status.title)
+    }
+}
+
+struct HeatLegend: View {
+    var sleeping: Bool
+    var maxKWh: Double
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(sleeping ? "0 kWh" : "0 W").font(T.mono(9)).foregroundStyle(T.text3)
+            LinearGradient(colors: [0, 0.25, 0.5, 0.75, 1].map { Heat.color($0, dark: scheme == .dark) }, startPoint: .leading, endPoint: .trailing)
+                .frame(width: 110, height: 6).clipShape(Capsule())
+            Text(sleeping ? maxKWh.fixed(2) + " kWh" : "320 W").font(T.mono(9)).foregroundStyle(T.text3)
+            Circle().fill(T.alert).frame(width: 6, height: 6).padding(.leading, 8)
+            Text(L("panels.legend.attention")).font(.system(size: 10)).foregroundStyle(T.text2)
+        }
+    }
+}
+
+/// Overview / Panels heatmap card.
+struct PanelHeatmapCard: View {
+    @Environment(AppModel.self) private var model
+    var compact: Bool
+
+    var body: some View {
+        let s = model.panelSummary
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                CardTitle(text: L("panels.heatmap"))
+                Spacer()
+                if !s.panels.isEmpty {
+                    Text(stats(s)).font(T.mono(10)).foregroundStyle(T.text2)
+                    if s.isSleeping { Chip(text: L("panels.sleepingChip"), dot: T.sleep) }
+                }
+            }
+            if s.panels.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "sun.horizon").font(.system(size: 22)).foregroundStyle(T.solar)
+                    Text(L("panels.none")).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.text)
+                }
+                .frame(maxWidth: .infinity, minHeight: compact ? 120 : 220)
+            } else {
+                PanelHeatmap(summary: s, selected: model.selectedPanel, tileWidth: compact ? 30 : 40) { p in
+                    model.selectedPanel = p.id
+                    if compact { model.section = .panels }
+                }
+                HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
+            }
+        }
+        .card()
+    }
+
+    func stats(_ s: PanelSummary) -> String {
+        if s.isSleeping { return String(format: L("panels.stats.sleeping"), s.panels.count, s.todayKWh.fixed(2)) }
+        return String(format: L("panels.stats"), s.online, s.panels.count,
+                      ((s.medianKW ?? 0) * 1000).fixed(0), ((s.sigmaKW ?? 0) * 1000).fixed(0))
+    }
+}
+
+// MARK: - Panels page
+
+struct PanelsPage: View {
+    @Environment(AppModel.self) private var model
+    enum Filter: String, CaseIterable, Identifiable { case all, attention, south, west; var id: String { rawValue } }
+    @State private var filter: Filter = .all
+    @State private var search = ""
+    @State private var sort = [KeyPathComparator(\Row.label)]
+
+    struct Row: Identifiable {
+        var info: PanelInfo
+        var id: String { info.id }
+        var label: String { info.label }
+        var watts: Double { info.isReporting ? info.inverter.acKW * 1000 : -1 }
+        var dcV: Double { info.inverter.dcVolts ?? 0 }
+        var dcA: Double { info.inverter.dcAmps ?? 0 }
+        var temp: Double { info.inverter.heatsinkC ?? -999 }
+        var today: Double { info.inverter.todayKWh ?? 0 }
+        var lifetime: Double { info.inverter.lifetimeKWh ?? 0 }
+        var status: String { info.status.rawValue }
+        var group: Int { info.group }
+    }
+
+    var body: some View {
+        let s = model.panelSummary
+        HStack(spacing: 0) {
+            Page(header: nil) {
+                miniCards(s)
+                PanelHeatmapCard(compact: false)
+                table(s)
+            }
+            if let sel = model.selectedPanel, let p = s.panels.first(where: { $0.id == sel }) {
+                Divider().overlay(T.stroke)
+                PanelInspector(panel: p, summary: s).frame(width: 340)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+    }
+
+    func miniCards(_ s: PanelSummary) -> some View {
+        let total = s.panels.filter(\.isReporting).reduce(0) { $0 + $1.inverter.acKW }
+        let none = s.panels.isEmpty // never seen a panel: no figures that look like real data
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+            StatCard(title: L("panels.card.online"), value: none ? "—" : "\(s.online)", unit: none ? nil : "/ \(s.panels.count)",
+                     sub: !none && s.isSleeping ? L("panel.status.sleeping") : nil, color: s.isSleeping ? T.sleep : T.export)
+            StatCard(title: L("panels.card.total"), value: none || s.isSleeping ? "—" : total.fixed(2), unit: none || s.isSleeping ? nil : "kW", color: T.solar)
+            StatCard(title: L("panels.card.median"), value: s.medianKW.map { ($0 * 1000).fixed(0) } ?? "—", unit: s.medianKW == nil ? nil : "W")
+            StatCard(title: L("panels.card.sigma"), value: s.sigmaKW.map { ($0 * 1000).fixed(0) } ?? "—", unit: s.sigmaKW == nil ? nil : "W")
+            StatCard(title: L("panels.card.lowest"), value: s.lowest?.label ?? "—",
+                     sub: s.lowest.map { $0.wattsText + " W" }, color: s.lowest?.status == .low ? T.alert : T.text)
+            StatCard(title: L("panels.card.today"), value: none ? "—" : s.todayKWh.fixed(1), unit: none ? nil : "kWh",
+                     sub: none ? nil : "\(s.attention.count) " + L("panels.card.attention"), color: T.solar)
+        }
+    }
+
+    func rows(_ s: PanelSummary) -> [Row] {
+        s.panels.filter { p in
+            switch filter {
+            case .all: true
+            case .attention: p.status == .low || p.status == .offline
+            case .south: p.group == 0
+            case .west: p.group == 1
+            }
+        }
+        .filter { search.isEmpty || $0.label.localizedCaseInsensitiveContains(search) || $0.inverter.serial.localizedCaseInsensitiveContains(search) }
+        .map(Row.init).sorted(using: sort)
+    }
+
+    func table(_ s: PanelSummary) -> some View {
+        @Bindable var model = model
+        let maxW = max(1, s.panels.filter(\.isReporting).map { $0.inverter.acKW * 1000 }.max() ?? 1)
+        let data = rows(s)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Picker("", selection: $filter) {
+                    Text(L("panels.filter.all")).tag(Filter.all)
+                    Text(L("panels.filter.attention")).tag(Filter.attention)
+                    Text(L("panels.roof.south")).tag(Filter.south)
+                    Text(L("panels.roof.west")).tag(Filter.west)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
+                Spacer()
+                TextField(L("panels.search"), text: $search).textFieldStyle(.roundedBorder).frame(width: 200)
+            }
+            Table(data, selection: $model.selectedPanel, sortOrder: $sort) {
+                TableColumn(L("panels.col.panel"), value: \.label) { r in Text(r.label).font(T.mono(11, .semibold)) }.width(56)
+                TableColumn(L("panels.col.location"), value: \.group) { r in Text(roofTitle(r.group)).foregroundStyle(T.text2) }.width(80)
+                TableColumn(L("panels.col.watts"), value: \.watts) { r in WattsCell(row: r, maxW: maxW) }.width(min: 110, ideal: 140)
+                TableColumn(L("panels.col.dcV"), value: \.dcV) { r in LastKnown(value: r.info.inverter.dcVolts?.fixed(1), info: r.info) }.width(min: 70, ideal: 110)
+                TableColumn(L("panels.col.dcA"), value: \.dcA) { r in LastKnown(value: r.info.inverter.dcAmps?.fixed(2), info: r.info) }.width(min: 60, ideal: 80)
+                TableColumn(L("panels.temp"), value: \.temp) { r in Text(r.info.inverter.heatsinkC.map { $0.fixed(0) + " °C" } ?? "—").font(T.mono(11)) }.width(60)
+                TableColumn(L("panels.col.today"), value: \.today) { r in Text(r.info.inverter.todayKWh?.fixed(2) ?? "—").font(T.mono(11)) }.width(70)
+                TableColumn(L("panels.lifetime"), value: \.lifetime) { r in Text(r.info.inverter.lifetimeKWh?.fixed(0) ?? "—").font(T.mono(11)) }.width(80)
+                TableColumn(L("panels.col.status"), value: \.status) { r in
+                    HStack(spacing: 5) { Circle().fill(r.info.status.color).frame(width: 6, height: 6); Text(r.info.status.title) }
+                }.width(70)
+            }
+            .frame(minHeight: 320)
+            .scrollContentBackground(.hidden)
+        }
+        .card()
+    }
+}
+
+struct WattsCell: View {
+    var row: PanelsPage.Row
+    var maxW: Double
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(row.info.wattsText).font(T.mono(11)).frame(width: 34, alignment: .trailing)
+                .foregroundStyle(row.info.isReporting ? T.text : T.text3)
+            GeometryReader { g in
+                Capsule().fill(T.solar.opacity(0.8))
+                    .frame(width: row.info.isReporting ? max(2, g.size.width * row.watts / maxW) : 0, height: 5)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+    }
+}
+
+/// A last-known value; when the panel is not reporting it says when that value was reported.
+struct LastKnown: View {
+    var value: String?
+    var info: PanelInfo
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(value ?? "—").font(T.mono(11)).foregroundStyle(info.isReporting ? T.text : T.text2)
+            if !info.isReporting, value != nil {
+                Text(String(format: L("panels.lastReportAt"), Clock.hm(info.lastReport))).font(.system(size: 9)).foregroundStyle(T.text3)
+            }
+        }
+    }
+}
+
+struct PanelInspector: View {
+    @Environment(AppModel.self) private var model
+    var panel: PanelInfo
+    var summary: PanelSummary
+    @State private var detail = AppModel.PanelDetail()
+
+    var body: some View {
+        let inv = panel.inverter
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(panel.label).font(T.number(24))
+                        Text(roofTitle(panel.group) + " · …" + String(inv.serial.suffix(4))).font(T.mono(10)).foregroundStyle(T.text3)
+                    }
+                    Spacer()
+                    Button { model.selectedPanel = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    BigNumber(value: panel.wattsText, unit: "W", size: 30, color: panel.isReporting ? T.solar : T.text3)
+                    Spacer()
+                    if let r = panel.relative {
+                        Text(r.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())) + " " + L("panels.vsMedian"))
+                            .font(T.mono(11, .medium)).foregroundStyle(r < -0.25 ? T.alert : r < -0.10 ? T.warn : T.export)
+                    } else {
+                        HStack(spacing: 5) { Circle().fill(panel.status.color).frame(width: 7, height: 7); Text(panel.status.title) }
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(T.text2)
+                    }
+                }
+                if panel.status == .low {
+                    warning(L("panels.lowWarning.title"), String(format: L("panels.lowWarning.detail"), Int(model.panelLowPercent)), "panel.low_output", T.alert)
+                } else if panel.status == .offline {
+                    warning(L("panels.offlineWarning.title"), L("panels.offlineWarning.detail"), "panel.silent", T.alert)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
+                    kv(L("panels.col.status"), panel.status.title)
+                    kv(L("panels.lastReport"), Clock.hm(panel.lastReport) + (Calendar.current.isDateInToday(panel.lastReport) ? "" : " · " + panel.lastReport.formatted(.dateTime.month().day())))
+                    kv(L("panels.col.dcV"), inv.dcVolts.map { $0.fixed(1) + " V" }, lastKnown: true)
+                    kv(L("panels.col.dcA"), inv.dcAmps.map { $0.fixed(2) + " A" }, lastKnown: true)
+                    kv(L("panels.acV"), inv.acVolts.map { $0.fixed(1) + " V" }, lastKnown: true)
+                    kv(L("meter.frequency"), inv.frequencyHz.map { $0.fixed(2) + " Hz" }, lastKnown: true)
+                    kv(L("panels.temp"), inv.heatsinkC.map { $0.fixed(0) + " °C" })
+                    kv(L("panels.col.today"), inv.todayKWh.map { $0.fixed(2) + " kWh" })
+                    kv(L("panels.lifetime"), inv.lifetimeKWh.map { $0.fixed(1) + " kWh" })
+                    kv(L("panels.median"), summary.medianKW.map { ($0 * 1000).fixed(0) + " W" })
+                    kv(L("panels.model"), inv.model)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    CardTitle(text: L("panels.curve"))
+                    Chart {
+                        ForEach(detail.median) { p in
+                            LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "m"))
+                                .foregroundStyle(T.text3).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                        }
+                        ForEach(detail.today) { p in
+                            AreaMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000))
+                                .foregroundStyle(LinearGradient(colors: [T.solar.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom))
+                            LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "p"))
+                                .foregroundStyle(T.solar)
+                        }
+                    }
+                    .chartXScale(domain: LocalDay.start(Date())...LocalDay.start(Date()).addingTimeInterval(86_400))
+                    .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 6)) { v in
+                        AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
+                    } }
+                    .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
+                    .frame(height: 140)
+                    .overlay { if detail.today.isEmpty { Text(L("panels.curve.none")).font(.caption).foregroundStyle(T.text3) } }
+                    HStack(spacing: 12) {
+                        Label(panel.label, systemImage: "line.diagonal").foregroundStyle(T.solar)
+                        Label(L("panels.median"), systemImage: "line.diagonal").foregroundStyle(T.text3)
+                    }
+                    .font(.system(size: 10))
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    CardTitle(text: L("panels.week"))
+                    Chart(detail.daily) { d in
+                        BarMark(x: .value(L("history.period"), String(d.day.suffix(5))), y: .value("kWh", d.kWh), width: .ratio(0.6))
+                            .foregroundStyle(d.day == LocalDay.string(Date()) ? T.solarBright : T.solar).cornerRadius(3)
+                            .annotation(position: .top) { Text(d.kWh.fixed(1)).font(T.mono(8)).foregroundStyle(T.text3) }
+                    }
+                    .chartYAxis(.hidden)
+                    .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(T.text3) } }
+                    .frame(height: 110)
+                    .overlay { if detail.daily.isEmpty { Text(L("chart.empty")).font(.caption).foregroundStyle(T.text3) } }
+                }
+            }
+            .padding(16)
+        }
+        .background(.ultraThinMaterial)
+        .task(id: panel.id) { detail = await model.panelDetail(serial: panel.id) }
+    }
+
+    func warning(_ title: String, _ detail: String, _ code: String, _ color: Color) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 12, weight: .semibold))
+                Text(detail).font(.system(size: 11)).foregroundStyle(T.text2)
+                Text(verbatim: code).font(T.mono(10)).foregroundStyle(T.text3)
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.35)))
+    }
+
+    @ViewBuilder func kv(_ k: String, _ v: String?, lastKnown: Bool = false) -> some View {
+        GridRow {
+            Text(k).font(.system(size: 11)).foregroundStyle(T.text2)
+            HStack(spacing: 4) {
+                Text(v ?? "—").font(T.mono(11)).foregroundStyle(lastKnown && !panel.isReporting ? T.text2 : T.text).textSelection(.enabled)
+                if lastKnown, !panel.isReporting, v != nil {
+                    Text(String(format: L("panels.lastReportAt"), Clock.hm(panel.lastReport))).font(.system(size: 9)).foregroundStyle(T.text3)
+                }
+            }
+        }
+    }
+}

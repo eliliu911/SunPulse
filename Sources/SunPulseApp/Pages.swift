@@ -1,0 +1,365 @@
+import Charts
+import SwiftUI
+import SunPulseClient
+import SunPulseKit
+
+// MARK: - History
+
+struct HistoryPage: View {
+    @Environment(AppModel.self) private var model
+    @State private var period = "day"
+    @State private var rows: [APIEnergy] = []
+    @State private var grow = 0.0
+
+    struct Bar: Identifiable {
+        var id: String { period + series }
+        var period: String, series: String, kWh: Double
+    }
+
+    var body: some View {
+        let total = rows.reduce(APIEnergy(period: "", pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)) {
+            APIEnergy(period: "", pvKWh: $0.pvKWh + $1.pvKWh, importedKWh: $0.importedKWh + $1.importedKWh,
+                      exportedKWh: $0.exportedKWh + $1.exportedKWh, loadKWh: $0.loadKWh + $1.loadKWh)
+        }
+        Page(header: nil) {
+            Picker("", selection: $period) {
+                Text(L("history.day")).tag("day"); Text(L("history.month")).tag("month"); Text(L("history.year")).tag("year")
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 240)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
+                StatCard(title: L("history.total.solar"), value: total.pvKWh.fixed(1), unit: "kWh", color: T.solar)
+                StatCard(title: L("history.total.home"), value: total.loadKWh.fixed(1), unit: "kWh", color: T.home)
+                StatCard(title: L("history.total.imported"), value: total.importedKWh.fixed(1), unit: "kWh", color: T.importC)
+                StatCard(title: L("history.total.exported"), value: total.exportedKWh.fixed(1), unit: "kWh",
+                         sub: L("gauge.selfSufficiency") + " " + (EnergyRatios.selfSufficiency(total)?.percent ?? "—"), color: T.export)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                CardTitle(text: L("history.chart"))
+                if rows.isEmpty {
+                    Text(L("chart.empty")).foregroundStyle(T.text3).frame(maxWidth: .infinity, minHeight: 240)
+                } else {
+                    Chart {
+                        ForEach(bars) { b in
+                            BarMark(x: .value(L("history.period"), b.period), y: .value("kWh", b.kWh * grow))
+                                .position(by: .value(L("chart.series"), b.series))
+                                .foregroundStyle(by: .value(L("chart.series"), b.series))
+                                .cornerRadius(4)
+                        }
+                        ForEach(rows) { r in
+                            LineMark(x: .value(L("history.period"), label(r.period)), y: .value("kWh", EnergyRatios.netGrid(r) * grow), series: .value("s", "net"))
+                                .foregroundStyle(T.importC).lineStyle(StrokeStyle(lineWidth: 1.6, dash: [4, 3]))
+                            PointMark(x: .value(L("history.period"), label(r.period)), y: .value("kWh", EnergyRatios.netGrid(r) * grow))
+                                .foregroundStyle(T.importC).symbolSize(22)
+                        }
+                    }
+                    .chartForegroundStyleScale([L("series.solar"): T.solar, L("series.home"): T.home, L("history.total.exported"): T.export])
+                    .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
+                    .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(T.text3) } }
+                    .chartLegend(position: .bottom, alignment: .leading)
+                    .frame(height: 260)
+                    Text(L("history.netLine")).font(.system(size: 10)).foregroundStyle(T.text3)
+                }
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 8) {
+                CardTitle(text: L("history.table"))
+                Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
+                    GridRow {
+                        ForEach([L("history.period"), L("series.solar"), L("series.home"), L("history.total.imported"),
+                                 L("history.total.exported"), L("balance.net"), L("gauge.selfSufficiency")], id: \.self) {
+                            Text($0).font(.system(size: 10, weight: .semibold)).foregroundStyle(T.text3)
+                        }
+                    }
+                    Divider().overlay(T.stroke).gridCellUnsizedAxes(.horizontal)
+                    ForEach(rows.reversed()) { r in
+                        GridRow {
+                            Text(r.period).gridColumnAlignment(.leading)
+                            Text(r.pvKWh.fixed(1)); Text(r.loadKWh.fixed(1)); Text(r.importedKWh.fixed(1)); Text(r.exportedKWh.fixed(1))
+                            Text(EnergyRatios.netGrid(r).signedFixed1).foregroundStyle(EnergyRatios.netGrid(r) > 0 ? T.importC : T.export)
+                            Text(EnergyRatios.selfSufficiency(r)?.percent ?? "—")
+                        }
+                        .font(T.mono(11)).foregroundStyle(T.text)
+                    }
+                }
+            }
+            .card()
+        }
+        .task(id: period) {
+            rows = await model.history(period)
+            grow = 0
+            withAnimation(.spring(duration: 0.7)) { grow = 1 }
+        }
+    }
+
+    var bars: [Bar] {
+        rows.flatMap { r in
+            [Bar(period: label(r.period), series: L("series.solar"), kWh: r.pvKWh),
+             Bar(period: label(r.period), series: L("series.home"), kWh: r.loadKWh),
+             Bar(period: label(r.period), series: L("history.total.exported"), kWh: r.exportedKWh)]
+        }
+    }
+
+    /// Short axis label: "11-22" for days, "2026-11" for months, the year for years.
+    func label(_ p: String) -> String { period == "day" && p.count == 10 ? String(p.dropFirst(5)) : p }
+}
+
+// MARK: - Alerts
+
+struct AlertsPage: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let open = model.alerts.filter { $0.resolvedAt == nil }
+        let resolved = model.alerts.filter { $0.resolvedAt != nil }
+        Page(header: nil) {
+            if model.alerts.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill").font(.system(size: 30)).foregroundStyle(T.export)
+                    Text(L("alerts.empty")).foregroundStyle(T.text2)
+                }
+                .frame(maxWidth: .infinity, minHeight: 240).card()
+            }
+            if !open.isEmpty { group(L("alerts.open") + " · \(open.count)", open) }
+            if !resolved.isEmpty { group(L("alerts.resolved") + " · \(resolved.count)", resolved).opacity(0.6) }
+        }
+    }
+
+    func group(_ title: String, _ items: [APIAlert]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardTitle(text: title)
+            ForEach(items) { a in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: icon(a.level)).font(.system(size: 18, weight: .semibold)).foregroundStyle(color(a.level))
+                        .frame(width: 30, height: 30).background(RoundedRectangle(cornerRadius: 8).fill(color(a.level).opacity(0.15)))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.alertMessage(a)).font(.system(size: 13, weight: .medium)).foregroundStyle(T.text)
+                        Text(a.code + (a.params.isEmpty ? "" : "  " + a.params.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")))
+                            .font(T.mono(10)).foregroundStyle(T.text3).textSelection(.enabled)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(Date(timeIntervalSince1970: TimeInterval(a.raisedAt)).formatted(date: .abbreviated, time: .shortened))
+                        if let r = a.resolvedAt {
+                            Text(L("alerts.resolved") + " " + Date(timeIntervalSince1970: TimeInterval(r)).formatted(date: .omitted, time: .shortened))
+                        }
+                    }
+                    .font(T.mono(10)).foregroundStyle(T.text2)
+                }
+                if a.id != items.last?.id { Divider().overlay(T.stroke) }
+            }
+        }
+        .card()
+    }
+
+    func icon(_ level: String) -> String {
+        level == "critical" ? "xmark.octagon.fill" : level == "warning" ? "exclamationmark.triangle.fill" : "info.circle.fill"
+    }
+    func color(_ level: String) -> Color { level == "critical" ? T.alert : level == "warning" ? T.warn : T.home }
+}
+
+// MARK: - Gateway & meters
+
+struct GatewayPage: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let gw = model.gateway
+        Page(header: nil) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 14)], spacing: 14) {
+                ringCard(title: L("gateway.cpu"), fraction: (gw?.cpuPercent ?? 0) / 100, value: gw?.cpuPercent.map { ($0 / 100).percent } ?? "—",
+                         color: T.home, lines: [(L("gateway.firmware"), gw?.softwareVersion), (L("gateway.uptime"), gw?.uptimeSeconds.map(uptime)),
+                                                (L("gateway.ram"), gw?.ramPercent.map { ($0 / 100).percent }), (L("gateway.model"), gw?.model)])
+                ringCard(title: L("gateway.flashWear"), fraction: (gw?.flashWearPercent ?? 0) / 100,
+                         value: gw?.flashWearPercent.map { ($0 / 100).percent } ?? "—",
+                         color: (gw?.flashWearPercent ?? 0) >= 80 ? T.alert : T.export, threshold: 0.8,
+                         lines: [(L("gateway.threshold"), "80%"), (L("gateway.flash"), gw?.flashPercent.map { ($0 / 100).percent }),
+                                 (L("gateway.session"), sessionState), (L("gateway.hardware"), gw?.hardwareVersion)])
+                clockCard
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 14)], spacing: 14) {
+                ForEach(model.meters) { MeterCard(meter: $0) }
+            }
+            if model.meters.isEmpty { Text(L("chart.empty")).foregroundStyle(T.text3).card() }
+        }
+    }
+
+    var sessionState: String {
+        switch model.connection {
+        case .online: L("gateway.session.ok")
+        case .gatewayOffline: L("gateway.session.failing")
+        default: "—"
+        }
+    }
+
+    func ringCard(title: String, fraction: Double, value: String, color: Color, threshold: Double? = nil,
+                  lines: [(String, String?)]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardTitle(text: title)
+            HStack(spacing: 16) {
+                ZStack {
+                    Ring(fraction: fraction, color: color, lineWidth: 10)
+                    if let threshold {
+                        Rectangle().fill(T.warn).frame(width: 2, height: 14).offset(y: -39)
+                            .rotationEffect(.degrees(360 * threshold))
+                    }
+                    Text(value).font(T.number(18))
+                }
+                .frame(width: 92, height: 92)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                    ForEach(lines, id: \.0) { l in
+                        GridRow {
+                            Text(l.0).font(.system(size: 11)).foregroundStyle(T.text2)
+                            Text(l.1 ?? "—").font(T.mono(11)).foregroundStyle(T.text).lineLimit(1)
+                        }
+                    }
+                }
+            }
+        }
+        .card()
+    }
+
+    var clockCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardTitle(text: L("gateway.clock"))
+            Text(model.live?.clockOffset.map(offset) ?? "—")
+                .font(T.mono(30, .semibold)).foregroundStyle(abs(model.live?.clockOffset ?? 0) > 120 ? T.warn : T.text)
+            Text(L("gateway.clock.note")).font(.system(size: 11)).foregroundStyle(T.text2)
+            HStack {
+                Text(L("gateway.latency")).font(.system(size: 10)).foregroundStyle(T.text3)
+                Spacer()
+                Text(model.latencyHistory.last.map { "\(Int($0)) ms" } ?? "—").font(T.mono(10)).foregroundStyle(T.text2)
+            }
+            Sparkline(values: model.latencyHistory, color: T.home).frame(height: 30)
+        }
+        .card()
+    }
+
+    func offset(_ s: Int64) -> String {
+        let a = abs(s)
+        return (s < 0 ? "−" : "+") + String(format: "%d:%02d:%02d", a / 3600, (a % 3600) / 60, a % 60)
+    }
+
+    func uptime(_ s: Double) -> String {
+        let d = Int(s) / 86_400, h = (Int(s) % 86_400) / 3600, m = (Int(s) % 3600) / 60
+        return d > 0 ? "\(d)d \(h)h" : "\(h)h \(m)m"
+    }
+}
+
+struct MeterCard: View {
+    var meter: APIMeter
+    var body: some View {
+        let isProd = meter.kind == "production"
+        let color = isProd ? T.solar : T.importC
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                IconBadge(symbol: isProd ? "sun.max.fill" : "bolt.horizontal.fill", color: color)
+                CardTitle(text: isProd ? L("meter.production") : meter.kind == "consumption" ? L("meter.consumption") : L("meter.unknown"))
+                Spacer()
+                Text("…" + meter.serial.suffix(4)).font(T.mono(10)).foregroundStyle(T.text3)
+            }
+            BigNumber(value: meter.totalKW.fixed(3), unit: "kW", size: 26, color: color)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                row(L("meter.phases"), pair(meter.l1KW, meter.l2KW, 3, "kW"))
+                row(L("meter.voltage"), meter.l12Volts.map { $0.fixed(1) + " V" })
+                row(L("meter.current"), pair(meter.l1Amps, meter.l2Amps, 2, "A"))
+                row(L("meter.frequency"), meter.frequencyHz.map { $0.fixed(2) + " Hz" })
+                row(L("meter.pf"), meter.powerFactor.map { $0.fixed(3) })
+                row(L("meter.imported"), meter.importedKWh.map { $0.fixed(1) + " kWh" })
+                row(L("meter.exported"), meter.exportedKWh.map { $0.fixed(1) + " kWh" })
+                row(L("meter.net"), meter.netKWh.map { $0.fixed(1) + " kWh" })
+            }
+        }
+        .card()
+    }
+    func pair(_ a: Double?, _ b: Double?, _ d: Int, _ u: String) -> String? {
+        guard a != nil || b != nil else { return nil }
+        return (a?.fixed(d) ?? "—") + " / " + (b?.fixed(d) ?? "—") + " " + u
+    }
+    func row(_ k: String, _ v: String?) -> some View {
+        GridRow {
+            Text(k).font(.system(size: 11)).foregroundStyle(T.text2)
+            Text(v ?? "—").font(T.mono(11)).foregroundStyle(T.text)
+        }
+    }
+}
+
+// MARK: - Settings
+
+struct SettingsPage: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
+    @State private var host = ""
+    @State private var hostSaved = false
+    @State private var language = AppLanguage.current
+    private let launchLanguage = AppLanguage.current
+    @State private var loginItem = false
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section { } header: { PageHeader(subtitle: nil) }
+            Section(L("settings.connection")) {
+                HStack {
+                    TextField(L("settings.pvsHost"), text: $host).font(T.mono(12))
+                    Button(L("action.save")) {
+                        try? model.writeConfig("host", host.trimmingCharacters(in: .whitespaces)); hostSaved = true
+                    }
+                    .disabled(host.isEmpty || host == model.pvsHost)
+                }
+                if hostSaved { Text(L("settings.pvsHost.restart")).font(.caption).foregroundStyle(T.warn) }
+                TextField(L("settings.apiAddress"), text: $model.apiAddress).font(T.mono(12))
+            }
+            MenuBarSettingsSection()
+            Section(L("settings.display")) {
+                TextField(L("settings.ratedKW"), value: $model.ratedKW, format: .number.precision(.fractionLength(1)))
+                Picker(L("settings.refresh"), selection: $model.refreshSeconds) {
+                    ForEach([5.0, 10, 30, 60], id: \.self) { Text("\(Int($0)) s").tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker(L("appearance.title"), selection: $appearance) {
+                    ForEach(Appearance.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker(L("settings.language"), selection: $language) {
+                    ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
+                }
+                .onChange(of: language) { _, v in v.apply() }
+                if language != launchLanguage {
+                    Text(L("settings.language.restart")).font(.caption).foregroundStyle(T.text3)
+                }
+                Toggle(L("settings.launchAtLogin"), isOn: $loginItem)
+                    .onChange(of: loginItem) { _, v in model.launchAtLogin = v }
+            }
+            Section(L("settings.panels")) {
+                HStack {
+                    Text(L("settings.panelLow"))
+                    Slider(value: $model.panelLowPercent, in: 10...80, step: 5)
+                    Text("\(Int(model.panelLowPercent))%").font(T.mono(12)).frame(width: 40)
+                }
+                .onChange(of: model.panelLowPercent) { _, v in try? model.writeConfig("panelLowPercent", v) }
+                Text(L("settings.panelLow.note")).font(.caption).foregroundStyle(T.text3)
+                LabeledContent(L("settings.panelLayout")) {
+                    Text(L("settings.panelLayout.placeholder")).foregroundStyle(T.text3)
+                }
+            }
+            Section(L("settings.about")) {
+                LabeledContent(L("settings.appVersion"), value: AppVersion.display)
+                LabeledContent(L("settings.daemonVersion"), value: model.status?.version ?? L("settings.daemonVersion.unknown"))
+                if model.status != nil, model.status?.version == nil {
+                    Text(L("settings.daemonVersion.old")).font(.caption).foregroundStyle(T.warn)
+                } else if let v = model.status?.version, v != AppVersion.version {
+                    Text(L("settings.versionMismatch")).font(.caption).foregroundStyle(T.warn)
+                }
+                LabeledContent(L("settings.license"), value: "MIT · © 2026 eliliu911")
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .onAppear { host = model.pvsHost; loginItem = model.launchAtLogin }
+    }
+}

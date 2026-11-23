@@ -16,6 +16,10 @@ public struct LiveRow: Codable, Sendable, Equatable {
     public var pvLifetimeKWh: Double?
     public var importedLifetimeKWh: Double?
     public var exportedLifetimeKWh: Double?
+    /// Gateway clock at this sample (may be hours off); `ts` is the Mac's receive time.
+    public var deviceTs: Int64?
+    /// Round trip of the live poll in milliseconds.
+    public var latencyMs: Int?
 }
 
 public struct MeterRow: Codable, Sendable, Equatable {
@@ -54,6 +58,31 @@ public struct InverterRow: Codable, Sendable, Equatable {
     public var dcAmps: Double?
     public var dcKW: Double?
     public var lifetimeKWh: Double?
+    /// Lifetime counter increase since the start of the local day.
+    public var todayKWh: Double?
+    public var firstSeen: Int64?
+    /// Last time the gateway listed this panel (ts = its last new report).
+    public var lastSeen: Int64?
+    public var roof: String?
+    /// producing | sleeping | low | offline (set by the API).
+    public var status: String?
+}
+
+public struct PanelDayRow: Codable, Sendable, Equatable {
+    public var day: String
+    public var kWh: Double
+}
+
+/// `/inverters/{serial}/history`: power curve plus daily energy.
+public struct PanelHistory: Codable, Sendable, Equatable {
+    public var power: [InverterPoint]
+    public var daily: [PanelDayRow]
+    public init(power: [InverterPoint], daily: [PanelDayRow]) { self.power = power; self.daily = daily }
+}
+
+public struct InverterPoint: Codable, Sendable, Equatable {
+    public var ts: Int64
+    public var kW: Double
 }
 
 public struct GatewayRow: Codable, Sendable, Equatable {
@@ -131,21 +160,84 @@ extension SunPulseDatabase {
         }
     }
 
-    /// Newest sample of every inverter.
-    public func latestInverters() throws -> [InverterRow] {
+    /// The panel inventory: every inverter ever seen, with its last known reading (kept when the
+    /// gateway stops listing panels at night) and today's energy from lifetime-counter differences.
+    public func latestInverters(now: Date = Date()) throws -> [InverterRow] {
+        let today = dayString(now)
+        return try writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT d.*, COALESCE(e.kwh, 0) AS today_kwh FROM device d
+                LEFT JOIN inverter_daily e ON e.serial = d.serial AND e.day = ?
+                WHERE d.type = 'inverter' ORDER BY d.serial
+                """, arguments: [today]).map { r in
+                InverterRow(ts: r["last_report"] ?? r["last_seen"], serial: r["serial"], model: r["model"],
+                            measuredAt: r["last_measured_at"], acKW: r["last_ac_kw"] ?? 0, acVolts: r["last_ac_v"],
+                            acAmps: nil, frequencyHz: r["last_hz"], heatsinkC: r["last_heatsink_c"],
+                            dcVolts: r["last_dc_v"], dcAmps: r["last_dc_a"], dcKW: nil,
+                            lifetimeKWh: r["last_lifetime_kwh"], todayKWh: r["today_kwh"],
+                            firstSeen: r["first_seen"], lastSeen: r["last_seen"], roof: r["roof"], status: nil)
+            }
+        }
+    }
+
+    /// Daily energy of one panel for local days `from`…`to` (YYYY-MM-DD, inclusive).
+    public func panelDaily(serial: String, from: String, to: String) throws -> [PanelDayRow] {
         try writer.read { db in
             try Row.fetchAll(db, sql: """
-                SELECT i.*, d.model FROM inverter_sample i
-                JOIN (SELECT serial, MAX(ts) AS ts FROM inverter_sample GROUP BY serial) l
-                  ON l.serial = i.serial AND l.ts = i.ts
-                LEFT JOIN device d ON d.serial = i.serial
-                ORDER BY i.serial
-                """).map { r in
-                InverterRow(ts: r["ts"], serial: r["serial"], model: r["model"], measuredAt: r["measured_at"],
-                            acKW: r["ac_kw"], acVolts: r["ac_v"], acAmps: r["ac_a"], frequencyHz: r["hz"],
-                            heatsinkC: r["heatsink_c"], dcVolts: r["dc_v"], dcAmps: r["dc_a"], dcKW: r["dc_kw"],
-                            lifetimeKWh: r["lifetime_kwh"])
+                SELECT day, kwh FROM inverter_daily WHERE serial = ? AND day >= ? AND day <= ? ORDER BY day
+                """, arguments: [serial, from, to]).map { PanelDayRow(day: $0["day"], kWh: $0["kwh"]) }
+        }
+    }
+
+    /// Start of the current daytime run: the first live sample above `thresholdKW` after the last one
+    /// at or below it. nil when the latest sample is not above the threshold.
+    public func daytimeSince(thresholdKW: Double) throws -> Date? {
+        try writer.read { db in
+            let lastDark = try Int64.fetchOne(db, sql: "SELECT MAX(ts) FROM live_sample WHERE pv_kw <= ?",
+                                              arguments: [thresholdKW])
+            let first = try Int64.fetchOne(db, sql: "SELECT MIN(ts) FROM live_sample WHERE pv_kw > ? AND ts > ?",
+                                           arguments: [thresholdKW, lastDark ?? 0])
+            return first.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        }
+    }
+
+    /// One inverter's AC power averaged into `step`-second buckets.
+    public func inverterHistory(serial: String, from: Date, to: Date, step: Int) throws -> [InverterPoint] {
+        let step = max(60, step)
+        return try writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT (ts / ?) * ? AS bucket, AVG(ac_kw) AS kw FROM inverter_sample
+                WHERE serial = ? AND ts >= ? AND ts < ? GROUP BY bucket ORDER BY bucket
+                """, arguments: [step, step, serial, Self.ts(from), Self.ts(to)]).map {
+                InverterPoint(ts: $0["bucket"], kW: $0["kw"])
             }
+        }
+    }
+
+    /// Median AC power across all inverters per `step`-second bucket (each inverter averaged first).
+    public func inverterMedianHistory(from: Date, to: Date, step: Int) throws -> [InverterPoint] {
+        let step = max(60, step)
+        let rows = try writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT (ts / ?) * ? AS bucket, serial, AVG(ac_kw) AS kw FROM inverter_sample
+                WHERE ts >= ? AND ts < ? GROUP BY bucket, serial
+                """, arguments: [step, step, Self.ts(from), Self.ts(to)])
+        }
+        var byBucket: [Int64: [Double]] = [:]
+        for r in rows { byBucket[r["bucket"], default: []].append(r["kw"]) }
+        return byBucket.keys.sorted().compactMap { b in
+            PanelAnalysis.median(byBucket[b]!).map { InverterPoint(ts: b, kW: $0) }
+        }
+    }
+
+    /// Receive time of each inverter's newest report (samples are stored only when the report changes).
+    public func lastInverterReports() throws -> [String: Date] {
+        try writer.read { db in
+            var out: [String: Date] = [:]
+            for r in try Row.fetchAll(db, sql: "SELECT serial, last_report FROM device WHERE type = 'inverter' AND last_report IS NOT NULL") {
+                out[r["serial"]] = Date(timeIntervalSince1970: TimeInterval(r["last_report"] as Int64))
+            }
+            return out
         }
     }
 
@@ -234,6 +326,6 @@ extension SunPulseDatabase {
         LiveRow(ts: r["ts"], pvKW: r["pv_kw"], gridKW: r["grid_kw"], loadKW: r["load_kw"],
                 pvSource: r["pv_source"], gridSource: r["grid_source"], essKW: r["ess_kw"], soc: r["soc"],
                 pvLifetimeKWh: r["pv_kwh"], importedLifetimeKWh: r["imported_kwh"],
-                exportedLifetimeKWh: r["exported_kwh"])
+                exportedLifetimeKWh: r["exported_kwh"], deviceTs: r["device_ts"], latencyMs: r["latency_ms"])
     }
 }

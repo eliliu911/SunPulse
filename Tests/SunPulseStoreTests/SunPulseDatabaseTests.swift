@@ -85,6 +85,40 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertEqual(try db.latestInverters().first?.model, "AC_Module_Type_H")
     }
 
+    func testPanelDailyEnergyFromLifetimeDifferences() throws {
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        let db = try SunPulseDatabase.inMemory(timeZone: la)
+        let day1 = Date(timeIntervalSince1970: 1_795_370_400) // 2026-11-22 08:00 PST
+        func report(_ t: Date, _ kwh: Double) throws {
+            let inv = InverterReading(serial: "E00122000001", model: "AC_Module_Type_H", measuredAt: t, acKW: 0.2,
+                                      acVolts: 240, acAmps: nil, frequencyHz: 60, heatsinkC: 30, lifetimeKWh: kwh,
+                                      dcVolts: 38, dcAmps: 5, dcKW: nil)
+            try db.insertInverters([inv], at: t)
+        }
+        try report(day1, 500.0)
+        try report(day1.addingTimeInterval(3600), 500.3)
+        try report(day1.addingTimeInterval(7200), 500.75)
+        let day2 = day1.addingTimeInterval(86_400)
+        try report(day2, 500.8)                                 // overnight change counts for day 2
+        try report(day2.addingTimeInterval(3600), 501.0)
+        let rows = try db.panelDaily(serial: "E00122000001", from: "2026-11-01", to: "2026-11-30")
+        XCTAssertEqual(rows.map(\.day), ["2026-11-22", "2026-11-23"])
+        XCTAssertEqual(rows[0].kWh, 0.75, accuracy: 1e-9)
+        XCTAssertEqual(rows[1].kWh, 0.25, accuracy: 1e-9)
+
+        // Inventory keeps the last reading; today's energy comes from the daily table.
+        let inv = try XCTUnwrap(db.latestInverters(now: day2.addingTimeInterval(5 * 3600)).first)
+        XCTAssertEqual(inv.lifetimeKWh, 501.0)
+        XCTAssertEqual(inv.dcVolts, 38)
+        XCTAssertEqual(try XCTUnwrap(inv.todayKWh), 0.25, accuracy: 1e-9)
+        XCTAssertEqual(inv.ts, Int64(day2.addingTimeInterval(3600).timeIntervalSince1970))
+        // Still listed a day later with no reports (0 kWh today), even after raw samples expire.
+        try db.applyRetention(now: day2.addingTimeInterval(10 * 86_400))
+        let later = try XCTUnwrap(db.latestInverters(now: day2.addingTimeInterval(10 * 86_400)).first)
+        XCTAssertEqual(later.todayKWh, 0)
+        XCTAssertEqual(later.lifetimeKWh, 501.0)
+    }
+
     func testAlertsDedupeAndResolve() throws {
         let db = try SunPulseDatabase.inMemory()
         let a = AlertEvent(code: .gatewayOffline, level: .critical, params: ["minutes": "6"], raisedAt: t0)

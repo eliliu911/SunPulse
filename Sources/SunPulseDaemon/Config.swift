@@ -19,12 +19,18 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     public var databasePath: String?
     /// IANA zone for daily/monthly energy; defaults to the Mac's zone.
     public var timeZone: String?
+    /// panel.low_output when a panel is this many percent below the array median …
+    public var panelLowPercent: Double = 40
+    /// … for at least this long. Also the panel.silent threshold.
+    public var panelAlertMinutes: Double = 30
+    /// Array rating (kW DC); site PV above 5 % of it counts as daytime for panel status.
+    public var ratedKW: Double = 6.0
 
     public init(host: String) { self.host = host }
 
     enum CodingKeys: String, CodingKey {
         case host, username, liveInterval, deviceInterval, gatewayInterval, requestTimeout,
-             apiHost, apiPort, certificateSHA256, databasePath, timeZone
+             apiHost, apiPort, certificateSHA256, databasePath, timeZone, panelLowPercent, panelAlertMinutes, ratedKW
     }
 
     /// Missing keys fall back to defaults, so a config can be as small as `{"host": "https://…"}`.
@@ -42,6 +48,9 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         certificateSHA256 = try c.decodeIfPresent(String.self, forKey: .certificateSHA256)
         databasePath = try c.decodeIfPresent(String.self, forKey: .databasePath)
         timeZone = try c.decodeIfPresent(String.self, forKey: .timeZone)
+        panelLowPercent = try c.decodeIfPresent(Double.self, forKey: .panelLowPercent) ?? d.panelLowPercent
+        panelAlertMinutes = try c.decodeIfPresent(Double.self, forKey: .panelAlertMinutes) ?? d.panelAlertMinutes
+        ratedKW = try c.decodeIfPresent(Double.self, forKey: .ratedKW) ?? d.ratedKW
     }
 
     public static var directory: URL {

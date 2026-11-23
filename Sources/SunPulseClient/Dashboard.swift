@@ -1,0 +1,140 @@
+import Foundation
+import SunPulseKit
+
+// MARK: - Gauges
+
+public enum GaugeMath {
+    /// 0…1 fill for a ratio gauge.
+    public static func fraction(_ value: Double?, of maximum: Double) -> Double {
+        guard let value, maximum > 0, value.isFinite else { return 0 }
+        return min(1, max(0, value / maximum))
+    }
+
+    /// Bidirectional gauge centred at 0.5: returns the filled span (start, end) in 0…1 for a value in
+    /// −range…+range. Positive (import) grows to the right, negative (export) to the left.
+    public static func centeredSpan(_ value: Double, range: Double) -> (start: Double, end: Double) {
+        guard range > 0, value.isFinite else { return (0.5, 0.5) }
+        let f = min(1, max(-1, value / range)) / 2
+        return f >= 0 ? (0.5, 0.5 + f) : (0.5 + f, 0.5)
+    }
+}
+
+public enum NetDirection: Equatable, Sendable {
+    case importing, exporting, balanced
+    /// Sign convention: positive = net import from the grid.
+    public init(_ net: Double, tolerance: Double = 0.005) {
+        self = net > tolerance ? .importing : net < -tolerance ? .exporting : .balanced
+    }
+}
+
+// MARK: - Replay (timeline)
+
+/// Values for one moment of today, rebuilt from history (live mode uses `at: now`).
+public struct DaySnapshot: Equatable, Sendable {
+    public var time: Date
+    public var live: APILive?
+    public var totals: APIEnergy
+    /// Hours of today up to `time` (later hours omitted).
+    public var hours: [HourEnergy]
+    public var peakPV: (kW: Double, at: Date)?
+
+    public static func == (a: DaySnapshot, b: DaySnapshot) -> Bool {
+        a.time == b.time && a.live == b.live && a.totals == b.totals && a.hours == b.hours
+            && a.peakPV?.kW == b.peakPV?.kW && a.peakPV?.at == b.peakPV?.at
+    }
+}
+
+public enum Replay {
+    /// - points: today's power curve; - hours: today's hourly energy; - live: latest live sample
+    ///   (used when `time` is at/after it, so live mode shows exact current values).
+    public static func snapshot(at time: Date, points: [APIPowerPoint], hours: [HourEnergy],
+                                live: APILive?, day: String) -> DaySnapshot {
+        let past = points.filter { $0.date <= time }
+        var current: APILive?
+        if let live, live.date <= time.addingTimeInterval(1), time.timeIntervalSince(live.date) < 900 {
+            current = live
+        } else if let p = past.last {
+            current = APILive(ts: p.ts, pvKW: p.pvKW, gridKW: p.gridKW, loadKW: p.loadKW)
+        }
+        let hrs = hours.filter { $0.hour <= time }
+        var t = APIEnergy(period: day, pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)
+        for h in hrs { t.pvKWh += h.pvKWh; t.importedKWh += h.importedKWh; t.exportedKWh += h.exportedKWh }
+        t.loadKWh = max(0, t.pvKWh + t.importedKWh - t.exportedKWh)
+        let peak = past.max { $0.pvKW < $1.pvKW }.flatMap { $0.pvKW > 0.02 ? ($0.pvKW, $0.date) : nil }
+        return DaySnapshot(time: time, live: current, totals: t, hours: hrs, peakPV: peak)
+    }
+
+    /// Solar-derived sunrise/sunset from the PV curve (first/last point above 20 W), if any.
+    public static func solarWindow(_ points: [APIPowerPoint], threshold: Double = 0.02) -> (rise: Date, set: Date)? {
+        let on = points.filter { $0.pvKW > threshold }
+        guard let first = on.first, let last = on.last, last.date > first.date else { return nil }
+        return (first.date, last.date)
+    }
+}
+
+// MARK: - Panels
+
+/// Mirrors sunpulsed's panel status. `sleeping` is the normal night state (not an error).
+public enum PanelStatus: String, Sendable, CaseIterable { case producing, sleeping, low, offline }
+
+public struct PanelInfo: Identifiable, Sendable, Equatable {
+    public var id: String { inverter.serial }
+    public var inverter: APIInverter
+    public var label: String
+    /// 0 = first roof group, 1 = second.
+    public var group: Int
+    public var status: PanelStatus
+    /// Output relative to the array median (−0.3 = 30 % below); nil unless producing.
+    public var relative: Double?
+    /// Receive time of the last report.
+    public var lastReport: Date { Date(timeIntervalSince1970: TimeInterval(inverter.ts)) }
+    public var isReporting: Bool { status == .producing || status == .low }
+}
+
+public struct PanelSummary: Sendable, Equatable {
+    public var panels: [PanelInfo]
+    public var medianKW: Double?
+    public var sigmaKW: Double?
+    public var online: Int
+    /// No panel is producing: heatmap colours by today's energy instead of power.
+    public var isSleeping: Bool
+    public var lowest: PanelInfo?
+    public var attention: [PanelInfo] { panels.filter { $0.status == .low || $0.status == .offline } }
+    public var todayKWh: Double { panels.reduce(0) { $0 + ($1.inverter.todayKWh ?? 0) } }
+    public var maxTodayKWh: Double { panels.map { $0.inverter.todayKWh ?? 0 }.max() ?? 0 }
+
+    /// Uses the status from sunpulsed when present; older daemons get a local estimate.
+    /// - firstGroupCount: panels (in label order) assigned to the first roof; nil = half.
+    /// - silentAfter: seconds without a new report before a panel counts as offline (daytime only).
+    public init(inverters: [APIInverter], now: Date, lowPercent: Double = 40,
+                firstGroupCount: Int? = nil, silentAfter: TimeInterval = 1800) {
+        let sorted = inverters.sorted { $0.serial < $1.serial }
+        let fresh = sorted.filter { now.timeIntervalSince1970 - Double($0.ts) < silentAfter }
+        let legacyMedian = PanelAnalysis.median(fresh.map(\.acKW))
+        let legacyNight = (legacyMedian ?? 0) < PanelAnalysis.minMedianKW
+        let split = min(sorted.count, max(0, firstGroupCount ?? (sorted.count + 1) / 2))
+        var list: [PanelInfo] = sorted.enumerated().map { i, inv in
+            let status: PanelStatus
+            if let s = inv.status.flatMap(PanelStatus.init(rawValue:)) {
+                status = s
+            } else {
+                let stale = now.timeIntervalSince1970 - Double(inv.ts) >= silentAfter
+                status = legacyNight ? .sleeping : stale ? .offline
+                    : PanelAnalysis.isLow(inv.acKW, median: legacyMedian, belowPercent: lowPercent) ? .low : .producing
+            }
+            return PanelInfo(inverter: inv, label: PanelAnalysis.label(index: i), group: i < split ? 0 : 1,
+                             status: status, relative: nil)
+        }
+        let reporting = list.filter(\.isReporting).map(\.inverter.acKW)
+        let median = PanelAnalysis.median(reporting)
+        for i in list.indices where list[i].isReporting {
+            list[i].relative = PanelAnalysis.relativeToMedian(list[i].inverter.acKW, median: median)
+        }
+        panels = list
+        medianKW = median
+        sigmaKW = PanelAnalysis.standardDeviation(reporting)
+        online = reporting.count
+        isSleeping = reporting.isEmpty
+        lowest = list.filter(\.isReporting).min { $0.inverter.acKW < $1.inverter.acKW }
+    }
+}

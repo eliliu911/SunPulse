@@ -1,0 +1,59 @@
+import XCTest
+@testable import SunPulseClient
+
+final class MenuBarFormatTests: XCTestCase {
+    let day = MenuBarInput(pvKW: 3.4249, loadKW: 1.2, gridKW: -2.1, todayPVKWh: 18.63, selfSufficiency: 0.664)
+
+    func text(_ input: MenuBarInput, _ o: MenuBarOptions) -> String {
+        MenuBarFormat.content(input, o).plain(icon: o.icon)
+    }
+
+    func testPresets() {
+        XCTAssertEqual(text(day, .init(preset: .iconOnly)), "☀")
+        XCTAssertEqual(text(day, .init(preset: .solar)), "☀ 3.42 kW")
+        XCTAssertEqual(text(day, .init(preset: .solarHome)), "☀ 3.42 · ⌂ 1.20 kW")
+        XCTAssertEqual(text(day, .init(preset: .grid)), "☀ ↑ 2.10 kW")
+        XCTAssertEqual(text(day, .init(preset: .todaySolar, decimals: 1)), "☀ 18.6 kWh")
+        XCTAssertEqual(text(day, .init(preset: .selfSufficiency)), "☀ 66%")
+        XCTAssertEqual(text(day, .init(preset: .compact, decimals: 1)), "3.4↑2.1")
+    }
+
+    func testGridArrows() {
+        var importing = day; importing.gridKW = 1.6
+        XCTAssertEqual(text(importing, .init(preset: .grid, icon: .none)), "↓ 1.60 kW")
+        XCTAssertEqual(text(day, .init(preset: .grid, icon: .none)), "↑ 2.10 kW")
+        var balanced = day; balanced.gridKW = 0.001
+        XCTAssertEqual(text(balanced, .init(preset: .grid, icon: .none)), "0.00 kW")
+        XCTAssertEqual(text(importing, .init(preset: .compact, decimals: 1)), "3.4↓1.6")
+        XCTAssertEqual(MenuBarFormat.content(importing, .init(preset: .grid)).pieces.last, .text("↓ 1.60 kW", .importing))
+        XCTAssertEqual(MenuBarFormat.content(day, .init(preset: .grid)).pieces.last, .text("↑ 2.10 kW", .exporting))
+    }
+
+    func testPrecisionAndUnits() {
+        XCTAssertEqual(text(day, .init(preset: .solar, decimals: 0)), "☀ 3 kW")
+        XCTAssertEqual(text(day, .init(preset: .solar, decimals: 1)), "☀ 3.4 kW")
+        XCTAssertEqual(text(day, .init(preset: .solar, decimals: 2, showUnit: false)), "☀ 3.42")
+        XCTAssertEqual(text(day, .init(preset: .selfSufficiency, showUnit: false)), "☀ 66")
+        XCTAssertEqual(text(day, .init(preset: .solar, icon: .bolt)), "⚡︎ 3.42 kW")
+        XCTAssertEqual(text(day, .init(preset: .solar, icon: .none)), "3.42 kW")
+        XCTAssertEqual(MenuBarFormat.number(2.005, 9), "2.00") // clamped to 2 decimals, '.' separator
+    }
+
+    func testNightShowsIconOnlyWhenEnabled() {
+        let night = MenuBarInput(pvKW: 0.001, loadKW: 0.9, gridKW: 0.9, todayPVKWh: 18.6, selfSufficiency: 0.6)
+        for preset in MenuBarPreset.allCases {
+            XCTAssertEqual(text(night, .init(preset: preset)), "☀", "\(preset)")
+        }
+        XCTAssertEqual(text(night, .init(preset: .grid, nightIconOnly: false)), "☀ ↓ 0.90 kW")
+        XCTAssertEqual(text(night, .init(preset: .todaySolar, decimals: 1, nightIconOnly: false)), "☀ 18.6 kWh")
+    }
+
+    func testServiceStoppedIsDimmedIconOnly() {
+        var stopped = day; stopped.serviceRunning = false
+        let c = MenuBarFormat.content(stopped, .init(preset: .solarHome))
+        XCTAssertTrue(c.dimmed)
+        XCTAssertEqual(c.pieces, [.icon])
+        XCTAssertFalse(MenuBarFormat.content(day, .init()).dimmed)
+        XCTAssertEqual(text(MenuBarInput(), .init(preset: .solar, nightIconOnly: false)), "☀") // no data yet
+    }
+}

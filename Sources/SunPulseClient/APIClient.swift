@@ -53,6 +53,26 @@ public struct SunPulseAPIClient: Sendable {
                                                URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970)))])
     }
 
+    public func inverterHistory(serial: String, from: Date, to: Date, step: Int = 300) async throws -> [APIInverterPoint] {
+        try await get("history/inverter", [URLQueryItem(name: "serial", value: serial)] + range(from, to, step))
+    }
+
+    public func inverterMedian(from: Date, to: Date, step: Int = 300) async throws -> [APIInverterPoint] {
+        try await get("history/inverters/median", range(from, to, step))
+    }
+
+    /// Power curve and daily energy for one panel (`/inverters/{serial}/history`).
+    public func panelHistory(serial: String, from: Date, to: Date, step: Int = 300) async throws -> APIPanelHistory {
+        let safe = serial.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? serial
+        return try await get("inverters/\(safe)/history", range(from, to, step))
+    }
+
+    func range(_ from: Date, _ to: Date, _ step: Int) -> [URLQueryItem] {
+        [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
+         URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970))),
+         URLQueryItem(name: "step", value: String(step))]
+    }
+
     func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> T {
         guard let token, !token.isEmpty else { throw APIClientError.missingToken }
         var c = URLComponents(url: baseURL.appendingPathComponent("api/v1/\(path)"), resolvingAgainstBaseURL: false)!

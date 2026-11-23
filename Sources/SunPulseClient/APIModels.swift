@@ -32,6 +32,10 @@ public struct APILive: Codable, Sendable, Equatable {
     public var pvLifetimeKWh: Double?
     public var importedLifetimeKWh: Double?
     public var exportedLifetimeKWh: Double?
+    /// Gateway clock at this sample (sunpulsed ≥ 0.3.0).
+    public var deviceTs: Int64?
+    /// Live poll round trip in ms (sunpulsed ≥ 0.3.0).
+    public var latencyMs: Int?
 
     public init(ts: Int64, pvKW: Double, gridKW: Double?, loadKW: Double?, pvSource: String = "livedata",
                 gridSource: String? = nil) {
@@ -44,6 +48,8 @@ public struct APILive: Codable, Sendable, Equatable {
     public var exportKW: Double { max(0, -(gridKW ?? 0)) }
     /// Power drawn from the grid now (kW, ≥ 0).
     public var importKW: Double { max(0, gridKW ?? 0) }
+    /// Gateway clock minus Mac clock, seconds (negative = gateway behind).
+    public var clockOffset: Int64? { deviceTs.map { $0 - ts } }
     /// Solar used by the home now.
     public var solarToHomeKW: Double { max(0, pvKW - exportKW) }
 }
@@ -86,6 +92,32 @@ public struct APIInverter: Codable, Sendable, Equatable, Identifiable {
     public var dcAmps: Double?
     public var dcKW: Double?
     public var lifetimeKWh: Double?
+    public var todayKWh: Double?
+    /// Inventory fields (sunpulsed ≥ 0.3.0 with the panel inventory).
+    public var firstSeen: Int64?
+    public var lastSeen: Int64?
+    public var roof: String?
+    /// producing | sleeping | low | offline
+    public var status: String?
+}
+
+public struct APIPanelDay: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { day }
+    public var day: String
+    public var kWh: Double
+}
+
+public struct APIPanelHistory: Codable, Sendable, Equatable {
+    public var power: [APIInverterPoint]
+    public var daily: [APIPanelDay]
+    public init(power: [APIInverterPoint], daily: [APIPanelDay]) { self.power = power; self.daily = daily }
+}
+
+public struct APIInverterPoint: Codable, Sendable, Equatable, Identifiable {
+    public var id: Int64 { ts }
+    public var ts: Int64
+    public var kW: Double
+    public var date: Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
 }
 
 public struct APIGateway: Codable, Sendable, Equatable {

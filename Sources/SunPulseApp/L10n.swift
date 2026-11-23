@@ -34,9 +34,3 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 /// Locale matching the language the UI is actually shown in (used for alert text from SunPulseKit).
 var uiLocale: Locale { Locale(identifier: Bundle.module.preferredLocalizations.first ?? "zh-Hans") }
-
-extension Double {
-    var kW: String { formatted(.number.precision(.fractionLength(2))) + " kW" }
-    var kWh: String { formatted(.number.precision(.fractionLength(1))) + " kWh" }
-    var percent: String { formatted(.percent.precision(.fractionLength(0))) }
-}

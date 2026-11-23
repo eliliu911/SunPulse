@@ -24,10 +24,10 @@ public final class SunPulseDatabase: Sendable {
     init(writer: any DatabaseWriter, timeZone: TimeZone) throws {
         self.writer = writer
         self.timeZone = timeZone
-        try Self.migrator.migrate(writer)
+        try Self.migrator(timeZone: timeZone).migrate(writer)
     }
 
-    static var migrator: DatabaseMigrator {
+    static func migrator(timeZone tz: TimeZone) -> DatabaseMigrator {
         var m = DatabaseMigrator()
         m.registerMigration("v1") { db in
             try db.execute(sql: """
@@ -105,22 +105,86 @@ public final class SunPulseDatabase: Sendable {
                 CREATE INDEX alert_open ON alert(code, device_serial, resolved_at);
                 """)
         }
+        m.registerMigration("v2") { db in
+            // Gateway clock (for the offset display) and poll round-trip time.
+            try db.execute(sql: "ALTER TABLE live_sample ADD COLUMN device_ts INTEGER")
+            try db.execute(sql: "ALTER TABLE live_sample ADD COLUMN latency_ms INTEGER")
+        }
+        m.registerMigration("v3") { db in
+            // Panel inventory: the device row keeps the last known reading so panels stay listed
+            // (with history) when the gateway stops reporting them at night.
+            for col in ["roof TEXT", "last_report INTEGER", "last_measured_at INTEGER", "last_ac_kw REAL",
+                        "last_ac_v REAL", "last_hz REAL", "last_heatsink_c REAL", "last_dc_v REAL",
+                        "last_dc_a REAL", "last_lifetime_kwh REAL"] {
+                try db.execute(sql: "ALTER TABLE device ADD COLUMN \(col)")
+            }
+            try db.execute(sql: """
+                CREATE TABLE inverter_daily (
+                    serial TEXT NOT NULL,
+                    day TEXT NOT NULL,           -- local date YYYY-MM-DD
+                    kwh REAL NOT NULL DEFAULT 0, -- sum of lifetime_kwh differences that day
+                    PRIMARY KEY (serial, day)
+                )
+                """)
+            // Backfill from the raw samples still on disk.
+            let rows = try Row.fetchAll(db, sql: "SELECT * FROM inverter_sample ORDER BY serial, ts")
+            var prev: (serial: String, kwh: Double?)?
+            for r in rows {
+                let serial: String = r["serial"]
+                let lifetime: Double? = r["lifetime_kwh"]
+                let ts: Int64 = r["ts"]
+                let day = Self.dayString(Date(timeIntervalSince1970: TimeInterval(ts)), tz)
+                let d = prev?.serial == serial ? Derivation.delta(from: prev?.kwh, to: lifetime) : 0
+                try addPanelEnergy(db, serial: serial, day: day, kWh: d)
+                prev = (serial, lifetime ?? prev?.kwh)
+                try setLastReading(db, serial: serial, row: r)
+            }
+        }
         return m
+    }
+
+    static func addPanelEnergy(_ db: Database, serial: String, day: String, kWh: Double) throws {
+        try db.execute(sql: """
+            INSERT INTO inverter_daily (serial, day, kwh) VALUES (?, ?, ?)
+            ON CONFLICT(serial, day) DO UPDATE SET kwh = kwh + excluded.kwh
+            """, arguments: [serial, day, kWh])
+    }
+
+    static func setLastReading(_ db: Database, serial: String, row r: Row) throws {
+        try db.execute(sql: """
+            UPDATE device SET last_report = ?, last_measured_at = ?, last_ac_kw = ?, last_ac_v = ?, last_hz = ?,
+                last_heatsink_c = ?, last_dc_v = ?, last_dc_a = ?,
+                last_lifetime_kwh = COALESCE(?, last_lifetime_kwh)
+            WHERE serial = ?
+            """, arguments: [r["ts"] as Int64, r["measured_at"] as Int64?, r["ac_kw"] as Double, r["ac_v"] as Double?,
+                             r["hz"] as Double?, r["heatsink_c"] as Double?, r["dc_v"] as Double?, r["dc_a"] as Double?,
+                             r["lifetime_kwh"] as Double?, serial])
+    }
+
+    static func dayString(_ d: Date, _ tz: TimeZone) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = tz
+        let c = cal.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 }
 
 // MARK: - Writes
 
 extension SunPulseDatabase {
-    public func insertLive(_ p: SitePower, live: LiveData?, counters: EnergyCounters) throws {
+    /// `deviceTime` is the gateway's own clock (livedata `time`), kept only to show its offset.
+    public func insertLive(_ p: SitePower, live: LiveData?, counters: EnergyCounters,
+                           deviceTime: Date? = nil, latencyMs: Int? = nil) throws {
         try writer.write { db in
             try db.execute(sql: """
                 INSERT OR REPLACE INTO live_sample
-                (ts, pv_kw, grid_kw, load_kw, pv_source, grid_source, ess_kw, soc, pv_kwh, imported_kwh, exported_kwh)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (ts, pv_kw, grid_kw, load_kw, pv_source, grid_source, ess_kw, soc, pv_kwh, imported_kwh, exported_kwh,
+                 device_ts, latency_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, arguments: [Self.ts(p.time), p.pvKW, p.gridKW, p.loadKW, p.pvSource.rawValue,
                                  p.gridSource?.rawValue, live?.essKW, live?.soc,
-                                 counters.pvKWh, counters.importedKWh, counters.exportedKWh])
+                                 counters.pvKWh, counters.importedKWh, counters.exportedKWh,
+                                 deviceTime.map(Self.ts), latencyMs])
         }
     }
 
@@ -164,6 +228,15 @@ extension SunPulseDatabase {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, arguments: [ts, inv.serial, measured, inv.acKW, inv.acVolts, inv.acAmps, inv.frequencyHz,
                                      inv.heatsinkC, inv.dcVolts, inv.dcAmps, inv.dcKW, inv.lifetimeKWh])
+                // Daily panel energy from lifetime-counter differences (the day of the receive time).
+                let previous = try Double.fetchOne(db, sql: "SELECT last_lifetime_kwh FROM device WHERE serial = ?",
+                                                   arguments: [inv.serial])
+                try Self.addPanelEnergy(db, serial: inv.serial, day: dayString(time),
+                                        kWh: Derivation.delta(from: previous, to: inv.lifetimeKWh))
+                if let row = try Row.fetchOne(db, sql: "SELECT * FROM inverter_sample WHERE ts = ? AND serial = ?",
+                                              arguments: [ts, inv.serial]) {
+                    try Self.setLastReading(db, serial: inv.serial, row: row)
+                }
                 written += 1
             }
             return written
@@ -268,7 +341,7 @@ extension SunPulseDatabase {
 
     static func ts(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970.rounded(.down)) }
 
-    func dayString(_ d: Date) -> String {
+    public func dayString(_ d: Date) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
         let c = cal.dateComponents([.year, .month, .day], from: d)

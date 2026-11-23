@@ -1,10 +1,7 @@
 import SwiftUI
 import SunPulseClient
 
-enum NavSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, panels, history, alerts, gateway, settings
-    var id: String { rawValue }
-
+extension NavSection {
     var title: String {
         switch self {
         case .overview: L("nav.overview")
@@ -19,50 +16,217 @@ enum NavSection: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .overview: "bolt.circle"
-        case .panels: "square.grid.3x3"
-        case .history: "chart.bar"
+        case .panels: "square.grid.3x3.fill"
+        case .history: "chart.bar.xaxis"
         case .alerts: "exclamationmark.triangle"
         case .gateway: "server.rack"
         case .settings: "gearshape"
         }
     }
+
+    static let monitoring: [NavSection] = [.overview, .panels, .history, .alerts]
+    static let system: [NavSection] = [.gateway, .settings]
+}
+
+extension Appearance {
+    var title: String {
+        switch self {
+        case .system: L("appearance.auto")
+        case .dark: L("appearance.dark")
+        case .light: L("appearance.light")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+    var scheme: ColorScheme? { self == .dark ? .dark : self == .light ? .light : nil }
+
+    /// AppKit side, so title bars, menu bar popovers, tables and sheets follow too (nil = system).
+    @MainActor func applyToApp() {
+        NSApp.appearance = switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+/// Toolbar button: icon shows the current mode; the menu checks the selected one.
+struct AppearanceMenu: View {
+    @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
+    var body: some View {
+        Menu {
+            Picker(L("appearance.title"), selection: $appearance) {
+                ForEach(Appearance.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Label(L("appearance.title"), systemImage: appearance.symbol)
+        }
+        .menuIndicator(.hidden)
+        .help(L("appearance.title"))
+    }
 }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @State private var section: NavSection? = .overview
+    @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
 
     var body: some View {
-        NavigationSplitView {
-            List(NavSection.allCases, selection: $section) { s in
-                Label(s.title, systemImage: s.icon)
-                    .badge(s == .alerts ? model.unresolvedAlerts : 0)
-                    .tag(s)
+        // One continuous window: themed sidebar | 1 pt hairline | content, all under a transparent
+        // title bar. The background runs to the top edge and toolbar controls float on it.
+        HStack(spacing: 0) {
+            Sidebar().frame(width: 212)
+            Rectangle().fill(T.stroke).frame(width: 1).ignoresSafeArea()
+            ZStack {
+                AppBackground()
+                VStack(spacing: 0) {
+                    ConnectionBanner()
+                    Group {
+                        switch model.section {
+                        case .overview: OverviewPage()
+                        case .panels: PanelsPage()
+                        case .history: HistoryPage()
+                        case .alerts: AlertsPage()
+                        case .gateway: GatewayPage()
+                        case .settings: SettingsPage()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
-            .safeAreaInset(edge: .bottom) {
-                Text(verbatim: "SunPulse \(AppVersion.display)")
-                    .font(.caption2).foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
+        }
+        .background(WindowChrome())
+        .navigationTitle("SunPulse")
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                // App icon; the window title next to it reads "SunPulse" (page titles live in the content).
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 20, height: 20)
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-        } detail: {
-            VStack(spacing: 0) {
-                ConnectionBanner()
-                Group {
-                    switch section ?? .overview {
-                    case .overview: OverviewView()
-                    case .panels: PanelsView()
-                    case .history: HistoryView()
-                    case .alerts: AlertsView()
-                    case .gateway: GatewayView()
-                    case .settings: SettingsView()
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 8) {
+                    StatusChip()
+                    if !model.pvsHost.isEmpty {
+                        Chip(text: "PVS6 · " + model.pvsHostShort, dot: nil, mono: true)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .fixedSize()
             }
-            .navigationTitle((section ?? .overview).title)
+            ToolbarItem(placement: .primaryAction) { AppearanceMenu() }
         }
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .preferredColorScheme(appearance.scheme)
+        .onAppear { appearance.applyToApp() }
+        .onChange(of: appearance) { _, a in a.applyToApp() }
+        .tint(T.home)
+    }
+}
+
+/// Transparent, separator-less title bar with full-size content (set on the hosting NSWindow).
+struct WindowChrome: NSViewRepresentable {
+    final class Probe: NSView {
+        private var done = false
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let w = window, !done else { return }
+            done = true // configure once; re-setting window properties on every update loops SwiftUI
+            w.styleMask.insert(.fullSizeContentView)
+            w.titlebarAppearsTransparent = true
+            w.titlebarSeparatorStyle = .none
+        }
+    }
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ v: NSView, context: Context) {}
+}
+
+/// Live / replay / offline status chip shown in the toolbar.
+struct StatusChip: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        switch model.connection {
+        case .online where model.isLive:
+            Chip(text: String(format: L("status.liveEvery"), Int(model.refreshSeconds)), dot: T.export, breathing: true)
+        case .online:
+            Chip(text: L("status.replay") + " · " + Clock.hm(model.replayTime ?? Date()),
+                 dot: T.warn)
+        case .connecting:
+            Chip(text: L("status.connecting"), dot: T.idle)
+        case .gatewayOffline:
+            Chip(text: L("conn.short.offline"), dot: T.warn)
+        default:
+            Chip(text: L("status.daemonDown"), dot: T.alert)
+        }
+    }
+}
+
+struct Sidebar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            group(L("nav.group.monitoring"), NavSection.monitoring)
+            group(L("nav.group.system"), NavSection.system).padding(.top, 10)
+            Spacer()
+            footer
+        }
+        .padding(.horizontal, 10)
+        .background {
+            // Same family as the content background, a touch deeper, over a translucent material.
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(T.sidebarTint)
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    func group(_ title: String, _ items: [NavSection]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(T.text3)
+                .padding(.horizontal, 8).padding(.bottom, 4)
+            ForEach(items) { row($0) }
+        }
+    }
+
+    func row(_ s: NavSection) -> some View {
+        let selected = model.section == s
+        return HStack(spacing: 9) {
+            Image(systemName: s.icon).frame(width: 18)
+                .foregroundStyle(selected ? T.home : T.text2)
+            Text(s.title).foregroundStyle(T.text)
+            Spacer()
+            if s == .alerts, model.unresolvedAlerts > 0 {
+                Text("\(model.unresolvedAlerts)").font(T.number(10, .bold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(T.warn)).foregroundStyle(.black.opacity(0.8))
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.vertical, 6).padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? T.home.opacity(0.16) : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture { model.section = s }
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    var footer: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: "SunPulse \(AppVersion.display)")
+            Text(verbatim: "sunpulsed " + (model.status?.version ?? "—"))
+            Text(verbatim: "API :" + (URL(string: model.apiAddress)?.port.map(String.init) ?? "8787"))
+            if let size = model.databaseSize {
+                Text(verbatim: "DB " + ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+            }
+        }
+        .font(T.mono(10)).foregroundStyle(T.text3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8).padding(.bottom, 12)
     }
 }
 
@@ -75,47 +239,73 @@ struct ConnectionBanner: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(color)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(title).font(.headline).foregroundStyle(T.text)
+                    Text(detail).font(.callout).foregroundStyle(T.text2).textSelection(.enabled)
                 }
                 Spacer()
-                Button(L("action.retry")) { Task { await model.refreshFast(); await model.refreshSlow() } }
+                Button(L("action.retry")) { Task { await model.refreshAll() } }
             }
             .padding(12)
             .background(color.opacity(0.12))
+            .overlay(alignment: .bottom) { Rectangle().fill(color.opacity(0.35)).frame(height: 1) }
         }
     }
 
     var content: (String, String, Color)? {
         switch model.connection {
         case .online, .connecting: nil
-        case .daemonStopped: (L("conn.daemonStopped.title"), L("conn.daemonStopped.detail"), .red)
-        case .noToken: (L("conn.noToken.title"), L("conn.noToken.detail"), .orange)
-        case .unauthorized: (L("conn.unauthorized.title"), L("conn.unauthorized.detail"), .orange)
-        case .gatewayOffline: (L("conn.gatewayOffline.title"), model.status?.live.lastError ?? "", .orange)
+        case .daemonStopped: (L("conn.daemonStopped.title"), L("conn.daemonStopped.detail"), T.alert)
+        case .noToken: (L("conn.noToken.title"), L("conn.noToken.detail"), T.warn)
+        case .unauthorized: (L("conn.unauthorized.title"), L("conn.unauthorized.detail"), T.warn)
+        case .gatewayOffline: (L("conn.gatewayOffline.title"), model.status?.live.lastError ?? "", T.warn)
         }
     }
 }
 
-/// A rounded card used across the dashboard.
-struct Card<Content: View>: View {
-    var title: String?
+/// Scrollable page body with standard padding and an optional header line.
+struct Page<Content: View>: View {
+    var header: String?
     @ViewBuilder var content: Content
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let title { Text(title).font(.headline).foregroundStyle(.secondary) }
-            content
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                PageHeader(subtitle: header)
+                content
+            }
+            .padding(20)
+            .frame(maxWidth: 1500, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .scrollContentBackground(.hidden)
     }
 }
 
-enum Palette {
-    static let solar = Color(red: 0.98, green: 0.74, blue: 0.18)
-    static let home = Color(red: 0.36, green: 0.62, blue: 0.98)
-    static let grid = Color(red: 0.62, green: 0.64, blue: 0.70)
-    static let export = Color(red: 0.30, green: 0.80, blue: 0.55)
+/// Page title (22 pt semibold) with an optional mono subtitle — the first line of the content.
+struct PageHeader: View {
+    @Environment(AppModel.self) private var model
+    var subtitle: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(model.section.title).font(.system(size: 22, weight: .semibold)).foregroundStyle(T.text)
+            if let subtitle { Text(subtitle).font(T.mono(11)).foregroundStyle(T.text2) }
+        }
+        .padding(.bottom, 4)
+    }
+}
+
+/// Mini stat card (Panels / History pages).
+struct StatCard: View {
+    var title: String
+    var value: String
+    var unit: String?
+    var sub: String?
+    var color: Color = T.text
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CardTitle(text: title)
+            BigNumber(value: value, unit: unit, size: 22, color: color)
+            Text(sub ?? " ").font(T.mono(10)).foregroundStyle(T.text3).lineLimit(1)
+        }
+        .card(padding: 14)
+    }
 }

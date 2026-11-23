@@ -56,11 +56,13 @@ public actor Collector {
 
     let source: PVSSource
     let db: SunPulseDatabase
-    let config: DaemonConfig
+    public nonisolated let config: DaemonConfig
     let clock: @Sendable () -> Date
     private(set) var status: CollectorStatus
     private var lastCounters: EnergyCounters?
     private var lastRetention = Date.distantPast
+    /// When each panel first dropped below the low-output threshold (cleared when it recovers).
+    private var lowSince: [String: Date] = [:]
 
     /// Raise `gateway.offline` after this long without a successful live poll.
     public var offlineAfter: TimeInterval = 300
@@ -79,13 +81,15 @@ public actor Collector {
     /// livedata + meters (meters supply grid power on PV-only sites), live sample, energy counters.
     public func pollLive() async throws {
         let now = clock()
+        let started = Date()
         let live = try await source.liveData()
         let meters = try await source.meters()
+        let latency = Int(Date().timeIntervalSince(started) * 1000)
         guard let power = Derivation.power(live: live, meters: meters, at: now) else {
             throw PVSError.unexpectedFormat("no PV power in livedata or production meter")
         }
         let counters = Derivation.counters(live: live, meters: meters, at: now)
-        try db.insertLive(power, live: live, counters: counters)
+        try db.insertLive(power, live: live, counters: counters, deviceTime: live?.time, latencyMs: latency)
         if let prev = lastCounters { try db.addEnergy(from: prev, to: counters) }
         lastCounters = counters
     }
@@ -94,7 +98,50 @@ public actor Collector {
     public func pollDevices() async throws {
         let now = clock()
         try db.insertMeters(try await source.meters(), at: now)
-        try db.insertInverters(try await source.inverters(), at: now)
+        let inverters = try await source.inverters()
+        try db.insertInverters(inverters, at: now)
+        try evaluatePanels(inverters, now: now)
+    }
+
+    /// panel.low_output: below the median by `panelLowPercent` for `panelAlertMinutes`.
+    /// panel.silent: the panel is `offline` (daytime for 30 min and no report for 30 min).
+    /// Panels the gateway stops listing at night stay in the inventory as `sleeping`.
+    func evaluatePanels(_ inverters: [InverterReading], now: Date) throws {
+        let panels = try PanelInventory.rows(db: db, config: config, now: now)
+        guard !panels.isEmpty else { return }
+        let labels = PanelAnalysis.labels(serials: panels.map(\.serial))
+        let window = config.panelAlertMinutes * 60
+        let median = PanelInventory.median(panels)
+        for p in panels {
+            let label = labels[p.serial] ?? p.serial
+            switch PanelState(rawValue: p.status ?? "") ?? .sleeping {
+            case .offline:
+                let minutes = Int(now.timeIntervalSince1970 - Double(p.ts)) / 60
+                try db.raiseAlert(AlertEvent(code: .panelSilent, level: .warning, deviceSerial: p.serial,
+                                             params: ["panel": label, "minutes": String(minutes)], raisedAt: now))
+                lowSince[p.serial] = nil
+            case .low:
+                try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
+                let since = lowSince[p.serial] ?? now
+                lowSince[p.serial] = since
+                if now.timeIntervalSince(since) >= window, let median {
+                    try db.raiseAlert(AlertEvent(
+                        code: .panelLowOutput, level: .warning, deviceSerial: p.serial,
+                        params: ["panel": label, "percent": String(Int((p.acKW / median * 100).rounded())),
+                                 "threshold": String(Int(100 - config.panelLowPercent))], raisedAt: now))
+                }
+            case .producing:
+                lowSince[p.serial] = nil
+                try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
+                try db.resolveAlerts(code: .panelLowOutput, deviceSerial: p.serial, at: now)
+            case .sleeping:
+                // Normal at night; a reporting panel resolves "silent", low judgement waits for daylight.
+                lowSince[p.serial] = nil
+                if now.timeIntervalSince1970 - Double(p.ts) < window {
+                    try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
+                }
+            }
+        }
     }
 
     public func pollGateway() async throws {
