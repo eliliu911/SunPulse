@@ -20,6 +20,14 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
+final class Counter: @unchecked Sendable { var logins = 0 }
+final class Box: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _items: [String] = []
+    func append(_ s: String) { lock.withLock { _items.append(s) } }
+    var items: [String] { lock.withLock { _items } }
+}
+
 final class PVSClientTests: XCTestCase {
     private func makeClient() -> PVSClient {
         StubProtocol.requests = []
@@ -42,10 +50,83 @@ final class PVSClientTests: XCTestCase {
         let live = try await client.vars(match: PVSClient.matchLivedata)
         XCTAssertEqual(live["/sys/livedata/pv_p"] as? Double, 1.5)
 
+        // A match that stays 400 right after a fresh login is "nothing there" and is not retried
+        // (no further logins) during the quiet period.
+        let again = try await client.vars(match: PVSClient.matchInverters)
+        XCTAssertTrue(again.isEmpty)
+
         let reqs = StubProtocol.requests
-        XCTAssertEqual(reqs.filter { $0.url?.query == "login" }.count, 1, "400 without a session hint must not re-login")
+        XCTAssertEqual(reqs.filter { $0.url?.query == "login" }.count, 2, "one re-login for the first 400 only")
         XCTAssertTrue(reqs[0].value(forHTTPHeaderField: "Authorization")?.hasPrefix("Basic ") == true)
-        for r in reqs.dropFirst() { XCTAssertEqual(r.value(forHTTPHeaderField: "Cookie"), "session=abc123") }
+        for r in reqs where r.url?.query != "login" { XCTAssertEqual(r.value(forHTTPHeaderField: "Cookie"), "session=abc123") }
+    }
+
+    static let bad0040 = Data(#"{"status": 400, "description" : "Bad request", "errorcode" : "0x0040"}"#.utf8)
+
+    /// The gateway dropped the cache / session: 400 0x0040, then fine after one re-login under a new cache name.
+    func testBadRequest0040ReloginsOnceWithNewCacheName() async throws {
+        let state = Counter()
+        StubProtocol.handler = { req in
+            let q = req.url?.query ?? ""
+            if q == "login" { state.logins += 1; return (200, [:], Data(#"{"session":"s\#(state.logins)"}"#.utf8)) }
+            // Session 1 works for the first (cache-creating) call only; later the cache is gone.
+            if req.value(forHTTPHeaderField: "Cookie") == "session=s1" && !q.contains("match=") {
+                return (400, [:], Self.bad0040)
+            }
+            return (200, [:], Data(#"{"/sys/livedata/pv_p":"1.0"}"#.utf8))
+        }
+        let client = makeClient()
+        var seen: [String] = []
+        let log = Box()
+        await client.setReloginHandler { log.append($0) }
+        _ = try await client.vars(match: PVSClient.matchLivedata, cache: "sp_live") // creates the cache
+        let live = try await client.vars(match: PVSClient.matchLivedata, cache: "sp_live") // 400 → re-login → ok
+        XCTAssertEqual(live["/sys/livedata/pv_p"] as? String, "1.0")
+        XCTAssertEqual(state.logins, 2, "exactly one re-login")
+        let relogins = await client.relogins
+        XCTAssertEqual(relogins, 1)
+        XCTAssertTrue(log.items.first?.contains("0x0040") == true, "\(log.items)")
+        seen = StubProtocol.requests.compactMap { $0.url?.query }
+        let retry = try XCTUnwrap(seen.last)
+        XCTAssertTrue(retry.contains("match="), "the cache is rebuilt with match: \(retry)")
+        XCTAssertTrue(retry.contains("cache=sp_live_"), "under a new name: \(retry)")
+    }
+
+    /// Always 400: one re-login and one retry, then an error (the collector backs off).
+    func testPersistent400RetriesOnceThenThrows() async {
+        let state = Counter()
+        StubProtocol.handler = { req in
+            if req.url?.query == "login" { state.logins += 1; return (200, [:], Data(#"{"session":"s"}"#.utf8)) }
+            return (400, [:], Self.bad0040)
+        }
+        let client = makeClient()
+        do {
+            _ = try await client.vars(names: ["/sys/pvs/flashwear_type_b"])
+            XCTFail("expected error")
+        } catch {
+            XCTAssertEqual((error as? PVSError).map { if case .http(400, _) = $0 { true } else { false } }, true)
+        }
+        XCTAssertEqual(state.logins, 2)
+        XCTAssertEqual(StubProtocol.requests.filter { $0.url?.query != "login" }.count, 2, "original + one retry")
+        // Within the quiet period the same failing query neither logs in nor retries again.
+        _ = try? await client.vars(names: ["/sys/pvs/flashwear_type_b"])
+        XCTAssertEqual(state.logins, 2)
+        XCTAssertEqual(StubProtocol.requests.filter { $0.url?.query != "login" }.count, 3)
+    }
+
+    /// A cached match that still fails after the rebuild falls back to a plain match next time.
+    func testCachedMatchFallsBackToPlainMatch() async throws {
+        StubProtocol.handler = { req in
+            let q = req.url?.query ?? ""
+            if q == "login" { return (200, [:], Data(#"{"session":"s"}"#.utf8)) }
+            return q.contains("cache=") ? (400, [:], Self.bad0040) : (200, [:], Data(#"{"/sys/info/model":"PVS6"}"#.utf8))
+        }
+        let client = makeClient()
+        let first = try await client.vars(match: PVSClient.matchInfo, cache: "sp_info")
+        XCTAssertTrue(first.isEmpty)
+        let second = try await client.vars(match: PVSClient.matchInfo, cache: "sp_info")
+        XCTAssertEqual(second["/sys/info/model"] as? String, "PVS6")
+        XCTAssertFalse(StubProtocol.requests.last?.url?.query?.contains("cache=") ?? true)
     }
 
     func testUnauthorizedReloginsOnceThenThrowsWithBody() async {

@@ -31,6 +31,9 @@ public enum Daemon {
         let client = PVSClient(configuration: PVSConfiguration(
             baseURL: base, username: config.username, password: password,
             pinnedCertificateSHA256: config.certificateSHA256, timeout: config.requestTimeout))
+        await client.setReloginHandler { [logger] reason in
+            logger.notice("gateway rejected a request (\(reason)); logged in again and rebuilt the cache")
+        }
         let collector = Collector(source: client, db: db, config: config)
 
         let app = Application(

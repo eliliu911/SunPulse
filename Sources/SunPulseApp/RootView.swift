@@ -153,6 +153,7 @@ struct WindowChrome: NSViewRepresentable {
             onVisibility(w.occlusionState.contains(.visible))
         }
         deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+
     }
     func makeNSView(context: Context) -> NSView { let p = Probe(); p.onVisibility = onVisibility; return p }
     func updateNSView(_ v: NSView, context: Context) {}
@@ -247,14 +248,22 @@ struct Sidebar: View {
 /// Shown whenever data is not live: daemon stopped, no token, or gateway unreachable.
 struct ConnectionBanner: View {
     @Environment(AppModel.self) private var model
+    @State private var showDetails = false
 
     var body: some View {
-        if let (title, detail, color) = content {
+        if let (title, detail, raw, color) = content {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(color)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.headline).foregroundStyle(T.text)
-                    Text(detail).font(.callout).foregroundStyle(T.text2).textSelection(.enabled)
+                    Text(detail).font(.callout).foregroundStyle(T.text2)
+                    if let raw, !raw.isEmpty {
+                        DisclosureGroup(L("conn.details"), isExpanded: $showDetails) {
+                            Text(raw).font(T.mono(10)).foregroundStyle(T.text3).textSelection(.enabled)
+                                .lineLimit(8).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.caption).foregroundStyle(T.text2)
+                    }
                 }
                 Spacer()
                 Button(L("action.retry")) { Task { await model.refreshAll() } }
@@ -265,14 +274,27 @@ struct ConnectionBanner: View {
         }
     }
 
-    var content: (String, String, Color)? {
+    var content: (String, String, String?, Color)? {
         switch model.connection {
         case .online, .connecting: nil
-        case .daemonStopped: (L("conn.daemonStopped.title"), L("conn.daemonStopped.detail"), T.alert)
-        case .noToken: (L("conn.noToken.title"), L("conn.noToken.detail"), T.warn)
-        case .unauthorized: (L("conn.unauthorized.title"), L("conn.unauthorized.detail"), T.warn)
-        case .gatewayOffline: (L("conn.gatewayOffline.title"), model.status?.live.lastError ?? "", T.warn)
+        case .daemonStopped: (L("conn.daemonStopped.title"), L("conn.daemonStopped.detail"), nil, T.alert)
+        case .noToken: (L("conn.noToken.title"), L("conn.noToken.detail"), nil, T.warn)
+        case .unauthorized: (L("conn.unauthorized.title"), L("conn.unauthorized.detail"), nil, T.warn)
+        case .gatewayOffline:
+            (L("conn.gatewayOffline.title"), Self.friendly(model.status?.live.lastError), model.status?.live.lastError, T.warn)
         }
+    }
+
+    /// Plain-language reading of the collector's last error; the raw text goes under "Details".
+    static func friendly(_ raw: String?) -> String {
+        guard let raw, !raw.isEmpty else { return L("conn.err.generic") }
+        if raw.contains("0x0040") || raw.contains("status: 400") || raw.contains("status: 401") || raw.contains("status: 403") {
+            return L("conn.err.rejected")
+        }
+        if raw.contains("Code=-1001") { return L("conn.err.timeout") }
+        if ["Code=-1004", "Code=-1003", "Code=-1009", "Code=-1005"].contains(where: raw.contains) { return L("conn.err.unreachable") }
+        if raw.contains("certificate") { return L("conn.err.certificate") }
+        return L("conn.err.generic")
     }
 }
 

@@ -48,7 +48,26 @@ public actor PVSClient {
     private let session: URLSession
     private let trust: CertificateTrust
     private var loggedIn = false
+    /// Gateway-side cache names (actual names) that a 200 answer has confirmed exist.
     private var cachesCreated: Set<String> = []
+    /// Logical cache id → name used on the gateway. A rebuilt cache gets a new suffixed name, so a
+    /// cache the gateway silently dropped is never asked for by its old name again.
+    private var cacheNames: [String: String] = [:]
+    /// Logical caches that kept failing right after a rebuild: plain match until then.
+    private var cacheOffUntil: [String: Date] = [:]
+    /// Queries that stay 400 right after a fresh login (e.g. the inverter match at night): treated
+    /// as "nothing there" without logging in again until then.
+    private var quietUntil: [String: Date] = [:]
+    private var lastLogin: Date?
+    private var onRelogin: (@Sendable (String) -> Void)?
+    /// Re-logins after a rejected request (not counting the first login or the periodic one).
+    public private(set) var relogins = 0
+
+    /// Log in again before a request once the session is this old (the PVS6 drops sessions and
+    /// caches without saying so; it then answers 400 "Bad request" 0x0040).
+    public static let sessionMaxAge: TimeInterval = 20 * 60
+    public static let quietPeriod: TimeInterval = 15 * 60
+    public static let cacheOffPeriod: TimeInterval = 3600
     /// `Cookie` header captured from the login response. Sent by hand on every request,
     /// so it does not depend on URLSession cookie storage accepting the gateway's cookie.
     private var cookieHeader: String?
@@ -111,8 +130,12 @@ public actor PVSClient {
             }
         }
         loggedIn = true
+        lastLogin = Date()
         cachesCreated.removeAll()
     }
+
+    /// Called with a short reason whenever a rejected request forces a new login.
+    public func setReloginHandler(_ handler: (@Sendable (String) -> Void)?) { onRelogin = handler }
 
     public func logout() async {
         guard loggedIn else { return }
@@ -126,22 +149,89 @@ public actor PVSClient {
     /// `GET /vars?match=<m>&fmt=obj[&cache=<id>]`. The first call creates the cache,
     /// later calls read it by id only, as SunStrong recommends for frequent polling.
     public func vars(match: String, cache: String? = nil) async throws -> [String: Any] {
-        var items = [URLQueryItem(name: "fmt", value: "obj")]
-        if let cache {
-            if !cachesCreated.contains(cache) { items.insert(URLQueryItem(name: "match", value: match), at: 0) }
-            items.append(URLQueryItem(name: "cache", value: cache))
-        } else {
-            items.insert(URLQueryItem(name: "match", value: match), at: 0)
+        let now = Date()
+        let useCache = cache.flatMap { (cacheOffUntil[$0] ?? .distantPast) > now ? nil : $0 }
+        let result = try await query(key: match, isMatch: true) { [unowned self] in
+            await self.matchItems(match: match, cache: useCache)
+        } renew: { [unowned self] in
+            if let useCache { await self.renewCache(useCache) }
+        } stillFailing: { [unowned self] in
+            if let useCache { await self.disableCache(useCache) }
+        } succeeded: { [unowned self] in
+            if let useCache { await self.markCreated(useCache) }
         }
-        let result = try await get("/vars", items)
-        if let cache { cachesCreated.insert(cache) }
         return result.filter { !Self.redactedVariables.contains($0.key) }
     }
 
     public func vars(names: [String]) async throws -> [String: Any] {
-        let safe = names.filter { !Self.redactedVariables.contains($0) }
-        return try await get("/vars", [URLQueryItem(name: "name", value: safe.joined(separator: ",")),
-                                       URLQueryItem(name: "fmt", value: "obj")])
+        let safe = names.filter { !Self.redactedVariables.contains($0) }.joined(separator: ",")
+        return try await query(key: safe, isMatch: false) {
+            [URLQueryItem(name: "name", value: safe), URLQueryItem(name: "fmt", value: "obj")]
+        } renew: {} stillFailing: {} succeeded: {}
+    }
+
+    private func matchItems(match: String, cache: String?) -> [URLQueryItem] {
+        var items = [URLQueryItem(name: "fmt", value: "obj")]
+        guard let cache else { items.insert(URLQueryItem(name: "match", value: match), at: 0); return items }
+        let name = cacheNames[cache] ?? cache
+        if !cachesCreated.contains(name) { items.insert(URLQueryItem(name: "match", value: match), at: 0) }
+        items.append(URLQueryItem(name: "cache", value: name))
+        return items
+    }
+
+    private func renewCache(_ cache: String) {
+        cacheNames[cache] = cache + "_" + String(Int(Date().timeIntervalSince1970), radix: 36)
+    }
+    private func disableCache(_ cache: String) { cacheOffUntil[cache] = Date().addingTimeInterval(Self.cacheOffPeriod) }
+    private func markCreated(_ cache: String) {
+        cachesCreated.insert(cacheNames[cache] ?? cache)
+        cacheOffUntil[cache] = nil
+    }
+
+    /// One `/vars` request with recovery: a 400 / 401 / 403 means the gateway dropped our session or
+    /// cache (the PVS6 says 400 "Bad request" 0x0040, not 401). Log in again, rebuild the cache under
+    /// a new name and retry once. If it still fails, a match answers "nothing there" (400/404) and a
+    /// cached query falls back to a plain match for a while; anything else is an error, and the
+    /// collector's exponential backoff (capped at 5 minutes) spaces out the next attempts.
+    private func query(key: String, isMatch: Bool, items: () async -> [URLQueryItem],
+                       renew: () async -> Void, stillFailing: () async -> Void,
+                       succeeded: () async -> Void) async throws -> [String: Any] {
+        try await ensureSession()
+        var (data, status) = try await send(url("/vars", query: await items()))
+        let now = Date()
+        let quiet = status == 400 && (quietUntil[key] ?? .distantPast) > now
+        if [400, 401, 403].contains(status) && !quiet {
+            relogins += 1
+            onRelogin?("HTTP \(status) \(Self.errorCode(data) ?? "") on \(isMatch ? "match " : "name ")\(key)")
+            try await login()
+            await renew()
+            (data, status) = try await send(url("/vars", query: await items()))
+            if status == 400 {
+                await stillFailing()
+                quietUntil[key] = now.addingTimeInterval(Self.quietPeriod)
+            }
+        }
+        if status == 200 {
+            quietUntil[key] = nil
+            let obj = try VarserverParser.decodeObject(data)
+            await succeeded()
+            return obj
+        }
+        // varserver answers 400/404 when a match finds no variables (e.g. a path layout this
+        // firmware does not use, or the inverters at night). Treat that as "nothing there".
+        if [400, 404].contains(status), isMatch { return [:] }
+        throw PVSError.http(status: status, body: Self.snippet(data))
+    }
+
+    private func ensureSession() async throws {
+        if !loggedIn || Date().timeIntervalSince(lastLogin ?? .distantPast) > Self.sessionMaxAge { try await login() }
+    }
+
+    /// `"errorcode" : "0x0040"` from a varserver error body.
+    static func errorCode(_ data: Data) -> String? {
+        let text = snippet(data)
+        guard let r = text.range(of: #"0x[0-9A-Fa-f]{4}"#, options: .regularExpression) else { return nil }
+        return String(text[r])
     }
 
     // MARK: Snapshots
@@ -178,49 +268,8 @@ public actor PVSClient {
 
     // MARK: Plumbing
 
-    private func get(_ path: String, _ query: [URLQueryItem]) async throws -> [String: Any] {
-        if !loggedIn { try await login() }
-        var (data, status) = try await send(url(path, query: query))
-        if Self.needsRelogin(status: status, body: data) {
-            // Session expired or cache unknown: log in again once and rebuild caches.
-            try await login()
-            var retryQuery = query
-            if let cache = query.first(where: { $0.name == "cache" })?.value,
-               !query.contains(where: { $0.name == "match" }),
-               let match = matchForCache(cache) {
-                retryQuery.insert(URLQueryItem(name: "match", value: match), at: 0)
-            }
-            (data, status) = try await send(url(path, query: retryQuery))
-        }
-        if status == 200 { return try VarserverParser.decodeObject(data) }
-        // varserver answers 400/404 when a match finds no variables (e.g. a path layout this
-        // firmware does not use). Treat that as "nothing there" so callers can try the other layout.
-        if [400, 404].contains(status), query.contains(where: { $0.name == "match" }) { return [:] }
-        throw PVSError.http(status: status, body: Self.snippet(data))
-    }
-
-    static func needsRelogin(status: Int, body: Data) -> Bool {
-        if [401, 403].contains(status) { return true }
-        guard [400, 500].contains(status) else { return false }
-        let text = snippet(body).lowercased()
-        return text.contains("session") || text.contains("auth") || text.contains("login")
-    }
-
     static func snippet(_ data: Data) -> String {
         String(decoding: data.prefix(200), as: UTF8.self)
-    }
-
-    private func matchForCache(_ cache: String) -> String? {
-        switch cache {
-        case "sp_live": return Self.matchLivedata
-        case "ldata": return "livedata"
-        case "sp_inv": return Self.matchInverters
-        case "sp_invb": return Self.matchInverterBlobs
-        case "sp_mtr": return Self.matchMeters
-        case "sp_mtrb": return Self.matchMeterBlobs
-        case "sp_info": return Self.matchInfo
-        default: return nil
-        }
     }
 
     private func send(_ url: URL) async throws -> (Data, Int) {

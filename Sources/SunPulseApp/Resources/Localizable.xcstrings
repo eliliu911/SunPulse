@@ -3563,6 +3563,108 @@
           }
         }
       }
+    },
+    "conn.details": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详情"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
+    "conn.err.rejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备拒绝了请求（会话可能已过期），正在自动重新登录…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The gateway rejected the request (the session may have expired). Logging in again automatically…"
+          }
+        }
+      }
+    },
+    "conn.err.timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PVS6 没有响应（请求超时），会自动重试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PVS6 did not respond (request timed out). Retrying automatically."
+          }
+        }
+      }
+    },
+    "conn.err.unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不上 PVS6，请检查网络或网关地址，会自动重试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot reach the PVS6. Check the network or the gateway address; retrying automatically."
+          }
+        }
+      }
+    },
+    "conn.err.certificate": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PVS6 的证书与保存的指纹不一致，已停止读取。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PVS6 certificate does not match the pinned fingerprint; reading has stopped."
+          }
+        }
+      }
+    },
+    "conn.err.generic": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取 PVS6 失败，会自动重试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the PVS6 failed. Retrying automatically."
+          }
+        }
+      }
     }
   }
 }
