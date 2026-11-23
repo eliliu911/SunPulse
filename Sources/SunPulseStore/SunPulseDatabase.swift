@@ -13,7 +13,11 @@ public final class SunPulseDatabase: Sendable {
     public convenience init(path: String, timeZone: TimeZone = .current) throws {
         try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
-        try self.init(writer: DatabasePool(path: path), timeZone: timeZone)
+        var config = Configuration()
+        config.maximumReaderCount = 2 // one API reader plus one spare; keeps memory and file handles small
+        // Bound the page cache per connection (default ~2 MB): it fills as the file grows, so cap it.
+        config.prepareDatabase { db in try db.execute(sql: "PRAGMA cache_size = -1024") }
+        try self.init(writer: DatabasePool(path: path, configuration: config), timeZone: timeZone)
     }
 
     /// In-memory database, for tests.
@@ -335,6 +339,12 @@ extension SunPulseDatabase {
                 try db.execute(sql: "DELETE FROM \(t) WHERE ts < ?", arguments: [rawCut])
             }
         }
+    }
+
+    /// Folds the WAL back into the database and truncates it, so the -wal file cannot keep growing.
+    public func checkpoint() throws {
+        guard writer is DatabasePool else { return } // in-memory queues have no WAL
+        try writer.writeWithoutTransaction { db in try db.checkpoint(.truncate) }
     }
 
     // MARK: Helpers

@@ -86,7 +86,7 @@ struct TimelineCard: View {
     var body: some View {
         HStack(spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                TimelineView(.animation(minimumInterval: 1, paused: !model.windowVisible)) { ctx in
                     Text(Clock.hms(model.replayTime ?? ctx.date))
                         .font(T.mono(26, .medium)).foregroundStyle(model.isLive ? T.text : T.warn)
                         .contentTransition(.numericText())
@@ -252,7 +252,7 @@ struct EnergyFlowCard: View {
             HStack { CardTitle(text: L("overview.flow")); Spacer()
                 if let t = live?.date { Text(L("overview.updated") + " " + Clock.hms(t)).font(T.mono(10)).foregroundStyle(T.text3) }
             }
-            EnergyFlowView(live: live, ratedKW: model.ratedKW).frame(height: 330)
+            EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.windowVisible).frame(height: 330)
             Divider().overlay(T.stroke)
             HStack(spacing: 16) {
                 legend(T.solar, L("legend.solarHome"), live?.solarToHomeKW)

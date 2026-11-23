@@ -44,6 +44,17 @@ swift run sunpulsed my.json    # 或指定配置文件
 - 电量：只用累计计数器相减（发电 `pv_en` 或发电表累计值；购电/送电取用电表 `posLtea`/`negLtea`），计数器回退超过 1 kWh 视为清零。按 15 分钟和本地日汇总。
 - 保留：实时样本 30 天，电表/逆变器/网关原始样本 7 天；电量表和告警长期保存。
 - 告警：网关连续 5 分钟无法读取 → `gateway.offline`（恢复后自动关闭）；闪存磨损 ≥ 80% → `gateway.flash_wear`。
+- 单实例：启动时对 `~/Library/Application Support/SunPulse/sunpulsed.lock` 加 `flock` 并写入 pid；已有实例时打印「另一个 sunpulsed 正在运行（pid N）」并以 1 退出。API 端口被占用时也会直接报错退出。App 同样只允许一个实例（`app.lock` + `LSMultipleInstancesProhibited`），再次打开会激活已运行的窗口。
+- 资源：发往网关的请求全局串行（同一时刻最多 1 个），不缓存、不存 Cookie；每小时执行保留策略，每天 `wal_checkpoint(TRUNCATE)`。API 限速 20 次/秒（突发 40，超出返回 429），历史区间最长 1 年，单条曲线最多 2000 个点（超出时自动加大步长）。
+
+### 压力测试
+
+```sh
+swift build -c release --product sunpulse-stress
+leaks --atExit -- .build/release/sunpulse-stress 5000 100
+```
+
+用 `URLProtocol` 模拟 PVS6（不联网），在 5000 轮×100 毫秒里混入超时、401（会话过期，重新登录）和 500，报告内存起止值和同时在途的最大请求数（必须 ≤ 1）。
 
 ### 本地 API
 

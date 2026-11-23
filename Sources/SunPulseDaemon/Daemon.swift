@@ -22,6 +22,10 @@ public enum Daemon {
                               "(security add-generic-password -s app.sunpulse -a pvs -w)")
         }
         let token = try Secrets.apiToken()
+        if PortCheck.inUse(host: config.apiHost, port: config.apiPort) {
+            throw DaemonError("端口 \(config.apiPort) 已被占用 / port \(config.apiPort) on \(config.apiHost) is already in use. " +
+                              "Stop the other process (lsof -nP -iTCP:\(config.apiPort) -sTCP:LISTEN) or set apiPort in config.json.")
+        }
 
         let db = try SunPulseDatabase(path: config.resolvedDatabasePath, timeZone: config.resolvedTimeZone)
         let client = PVSClient(configuration: PVSConfiguration(

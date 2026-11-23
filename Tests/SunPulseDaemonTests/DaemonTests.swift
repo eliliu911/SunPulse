@@ -91,6 +91,17 @@ final class CollectorTests: XCTestCase {
         XCTAssertTrue(status.online)
     }
 
+    func testMaintenanceAppliesRetentionHourly() async throws {
+        let (c, _, db, clock) = try make()
+        let t0 = clock.date
+        await c.tick(.live)
+        await c.maintain()
+        XCTAssertFalse(try db.powerHistory(from: t0.addingTimeInterval(-60), to: t0.addingTimeInterval(60), step: 60).isEmpty)
+        clock.advance(31 * 86_400) // past the 30-day live retention
+        await c.maintain()
+        XCTAssertTrue(try db.powerHistory(from: t0.addingTimeInterval(-60), to: t0.addingTimeInterval(60), step: 60).isEmpty)
+    }
+
     func testEnergyFromCounterDifferences() async throws {
         let (c, src, db, clock) = try make()
         await c.tick(.live)
@@ -321,6 +332,31 @@ final class APITests: XCTestCase {
                 XCTAssertEqual(rows.first?["code"] as? String, "panel.silent")
                 XCTAssertEqual(rows.first?["params"] as? [String: String], ["panel": "B6", "minutes": "47"])
                 XCTAssertNil(rows.first?["message"]) // language-neutral
+            }
+        }
+    }
+
+    func testRateLimiterTokenBucket() async {
+        let l = RateLimiter(perSecond: 10, burst: 3)
+        let t = Date()
+        for _ in 0..<3 { let ok = await l.allow(now: t); XCTAssertTrue(ok) }
+        let over = await l.allow(now: t)
+        XCTAssertFalse(over)
+        let refilled = await l.allow(now: t.addingTimeInterval(0.1))
+        XCTAssertTrue(refilled)
+    }
+
+    func testHistoryRangeCappedAndDownsampled() async throws {
+        let (app, _) = try await makeApp()
+        try await app.test(.router) { client in
+            let to = 1_750_000_000
+            try await client.execute(uri: "/api/v1/history/power?from=\(to - 400 * 86_400)&to=\(to)",
+                                     method: .get, headers: self.auth) { XCTAssertEqual($0.status, .badRequest) }
+            try await client.execute(uri: "/api/v1/history/power?from=\(to - 300 * 86_400)&to=\(to)&step=60",
+                                     method: .get, headers: self.auth) { r in
+                XCTAssertEqual(r.status, .ok)
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertLessThanOrEqual(d.count, SunPulseAPI.maxPoints)
             }
         }
     }

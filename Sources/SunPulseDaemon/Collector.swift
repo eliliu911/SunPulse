@@ -61,6 +61,8 @@ public actor Collector {
     private(set) var status: CollectorStatus
     private var lastCounters: EnergyCounters?
     private var lastRetention = Date.distantPast
+    private var lastCheckpoint = Date.distantPast
+    private(set) var maintenanceError: String?
     /// When each panel first dropped below the low-output threshold (cleared when it recovers).
     private var lowSince: [String: Date] = [:]
 
@@ -152,9 +154,17 @@ public actor Collector {
             try db.raiseAlert(AlertEvent(code: .gatewayFlashWear, level: .warning, deviceSerial: g.serial,
                                          params: ["percent": String(Int(wear))], raisedAt: now))
         }
-        if now.timeIntervalSince(lastRetention) > 3600 {
-            try db.applyRetention(now: now)
-            lastRetention = now
+    }
+
+    /// Housekeeping, independent of whether the gateway answers: retention hourly (live 30 days,
+    /// raw device samples 7 days) and a WAL checkpoint(TRUNCATE) daily.
+    public func maintain() {
+        let now = clock()
+        if now.timeIntervalSince(lastRetention) >= 3600 {
+            do { try db.applyRetention(now: now); lastRetention = now } catch { maintenanceError = "\(error)" }
+        }
+        if now.timeIntervalSince(lastCheckpoint) >= 86_400 {
+            do { try db.checkpoint(); lastCheckpoint = now } catch { maintenanceError = "\(error)" }
         }
     }
 
@@ -215,7 +225,9 @@ public actor Collector {
                             case .gateway: status.gateway = newValue } }
     }
 
-    /// Runs the three loops until cancelled.
+    /// Runs the three poll loops plus housekeeping until cancelled. Each loop awaits its poll before
+    /// sleeping, so a slow gateway never stacks polls; `PVSClient` also serialises the HTTP requests
+    /// of all loops (at most one in flight).
     public func run() async {
         await withTaskGroup(of: Void.self) { group in
             for kind in [Kind.live, .devices, .gateway] {
@@ -224,6 +236,12 @@ public actor Collector {
                         let wait = await self.tick(kind)
                         try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                     }
+                }
+            }
+            group.addTask {
+                while !Task.isCancelled {
+                    await self.maintain()
+                    try? await Task.sleep(nanoseconds: 600 * 1_000_000_000)
                 }
             }
         }

@@ -42,6 +42,10 @@ final class AppModel {
     /// nil = live; otherwise the moment of today being replayed.
     var replayTime: Date?
     var isPlaying = false
+    /// Main window visible (not minimised / hidden / fully covered): animations run only then.
+    var windowVisible = true
+    /// Menu bar popover open.
+    var popoverVisible = false
 
     // Settings (UserDefaults)
     var apiAddress: String { didSet { defaults.set(apiAddress, forKey: "apiAddress"); token = nil } }

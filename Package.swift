@@ -46,10 +46,15 @@ let package = Package(
         ),
         .executableTarget(
             name: "sunpulsed",
-            dependencies: ["SunPulseDaemon"]
+            dependencies: ["SunPulseDaemon", "SunPulseKit"]
         ),
         // Read-only probe: logs in once, reads livedata / inverters / meters / gateway info,
         // prints a redacted JSON snapshot. Never writes a variable.
+        // Stress harness against a mocked PVS6 (URLProtocol); never touches the network.
+        .executableTarget(
+            name: "sunpulse-stress",
+            dependencies: ["SunPulseDaemon", "SunPulseKit", "SunPulseStore"]
+        ),
         .executableTarget(
             name: "sunpulse-probe",
             dependencies: ["SunPulseKit"]

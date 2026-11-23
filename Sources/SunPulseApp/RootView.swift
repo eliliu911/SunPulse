@@ -101,7 +101,9 @@ struct RootView: View {
                 }
             }
         }
-        .background(WindowChrome())
+        .background(WindowChrome { visible in
+            if model.windowVisible != visible { model.windowVisible = visible }
+        })
         .navigationTitle("SunPulse")
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -129,8 +131,13 @@ struct RootView: View {
 
 /// Transparent, separator-less title bar with full-size content (set on the hosting NSWindow).
 struct WindowChrome: NSViewRepresentable {
+    /// Called with true when any part of the window is visible, false when minimised / hidden / covered.
+    var onVisibility: (Bool) -> Void = { _ in }
+
     final class Probe: NSView {
+        var onVisibility: (Bool) -> Void = { _ in }
         private var done = false
+        private var token: NSObjectProtocol?
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let w = window, !done else { return }
@@ -138,9 +145,16 @@ struct WindowChrome: NSViewRepresentable {
             w.styleMask.insert(.fullSizeContentView)
             w.titlebarAppearsTransparent = true
             w.titlebarSeparatorStyle = .none
+            token = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                           object: w, queue: .main) { [weak self, weak w] _ in
+                guard let w else { return }
+                self?.onVisibility(w.occlusionState.contains(.visible))
+            }
+            onVisibility(w.occlusionState.contains(.visible))
         }
+        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
     }
-    func makeNSView(context: Context) -> NSView { Probe() }
+    func makeNSView(context: Context) -> NSView { let p = Probe(); p.onVisibility = onVisibility; return p }
     func updateNSView(_ v: NSView, context: Context) {}
 }
 
@@ -150,7 +164,7 @@ struct StatusChip: View {
     var body: some View {
         switch model.connection {
         case .online where model.isLive:
-            Chip(text: String(format: L("status.liveEvery"), Int(model.refreshSeconds)), dot: T.export, breathing: true)
+            Chip(text: String(format: L("status.liveEvery"), Int(model.refreshSeconds)), dot: T.export, breathing: model.windowVisible)
         case .online:
             Chip(text: L("status.replay") + " · " + Clock.hm(model.replayTime ?? Date()),
                  dot: T.warn)

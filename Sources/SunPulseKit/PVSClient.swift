@@ -53,16 +53,30 @@ public actor PVSClient {
     /// so it does not depend on URLSession cookie storage accepting the gateway's cookie.
     private var cookieHeader: String?
 
+    /// One HTTP request at a time: callers (live / devices / gateway loops) queue here instead of
+    /// piling concurrent requests onto the gateway when it is slow.
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// Requests currently on the wire (0 or 1) and the most ever seen, for tests and diagnostics.
+    public private(set) var inFlight = 0
+    public private(set) var maxInFlight = 0
+
     public init(configuration: PVSConfiguration) {
         self.init(configuration: configuration, protocolClasses: nil)
     }
 
-    /// `protocolClasses` lets tests stub the network with a URLProtocol.
-    init(configuration: PVSConfiguration, protocolClasses: [AnyClass]?) {
+    /// `protocolClasses` lets tests and the stress tool stub the network with a URLProtocol.
+    public init(configuration: PVSConfiguration, protocolClasses: [AnyClass]?) {
         self.config = configuration
         self.trust = CertificateTrust(pinnedSHA256: configuration.pinnedCertificateSHA256)
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = configuration.timeout
+        // A hung connection must end even if bytes trickle in.
+        cfg.timeoutIntervalForResource = configuration.timeout * 2
+        cfg.httpMaximumConnectionsPerHost = 1
+        // No response cache and no cookie jar: nothing can grow with the number of polls.
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.httpShouldSetCookies = false
         cfg.httpCookieStorage = nil
         if let protocolClasses { cfg.protocolClasses = protocolClasses + (cfg.protocolClasses ?? []) }
@@ -79,7 +93,7 @@ public actor PVSClient {
         let token = Data("\(config.username):\(config.password)".utf8).base64EncodedString()
         req.setValue("Basic \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (body, resp) = try await session.data(for: req)
+        let (body, resp) = try await perform(req)
         if let mismatch = trust.mismatch { throw mismatch }
         let http = resp as? HTTPURLResponse
         let status = http?.statusCode ?? 0
@@ -213,9 +227,27 @@ public actor PVSClient {
         var req = URLRequest(url: url)
         if let cookieHeader { req.setValue(cookieHeader, forHTTPHeaderField: "Cookie") }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await perform(req)
         if let mismatch = trust.mismatch { throw mismatch }
         return (data, (resp as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    /// The only place a request goes out; serialised by `acquire` / `release`.
+    private func perform(_ req: URLRequest) async throws -> (Data, URLResponse) {
+        await acquire()
+        inFlight += 1
+        maxInFlight = max(maxInFlight, inFlight)
+        defer { inFlight -= 1; release() }
+        return try await session.data(for: req)
+    }
+
+    private func acquire() async {
+        if !busy { busy = true; return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    private func release() {
+        if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
     }
 
     private func url(_ path: String, query: [URLQueryItem]) -> URL {

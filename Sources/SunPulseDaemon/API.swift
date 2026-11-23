@@ -44,12 +44,40 @@ public struct BearerAuthMiddleware<Context: RequestContext>: RouterMiddleware {
     }
 }
 
+/// Simple global token bucket (the API only listens on localhost; this just stops a runaway client
+/// from turning sunpulsed into a busy loop). Over the limit → 429.
+public actor RateLimiter {
+    let capacity: Double
+    let perSecond: Double
+    var tokens: Double
+    var last = Date()
+    public init(perSecond: Double = 20, burst: Double = 40) { self.perSecond = perSecond; capacity = burst; tokens = burst }
+    public func allow(now: Date = Date()) -> Bool {
+        tokens = min(capacity, tokens + now.timeIntervalSince(last) * perSecond)
+        last = now
+        guard tokens >= 1 else { return false }
+        tokens -= 1
+        return true
+    }
+}
+
+public struct RateLimitMiddleware<Context: RequestContext>: RouterMiddleware {
+    let limiter: RateLimiter
+    public func handle(_ request: Request, context: Context,
+                       next: (Request, Context) async throws -> Response) async throws -> Response {
+        guard await limiter.allow() else { throw HTTPError(.tooManyRequests) }
+        return try await next(request, context)
+    }
+}
+
 /// Read-only JSON API. Times are UTC epoch seconds; alerts are code + params (no text).
 public enum SunPulseAPI {
     public static func router(db: SunPulseDatabase, collector: Collector?, token: String,
                               now: @escaping @Sendable () -> Date = { Date() }) -> Router<BasicRequestContext> {
         let router = Router(context: BasicRequestContext.self)
-        let api = router.group("api/v1").add(middleware: BearerAuthMiddleware(token: token))
+        let api = router.group("api/v1")
+            .add(middleware: RateLimitMiddleware(limiter: RateLimiter()))
+            .add(middleware: BearerAuthMiddleware(token: token))
 
         api.get("status") { _, _ -> Envelope<CollectorStatus?> in
             Envelope(data: await collector?.currentStatus())
@@ -71,15 +99,7 @@ public enum SunPulseAPI {
 
         // /history/power?from=<epoch>&to=<epoch>&step=<seconds>; default: last 24 h, 5-minute steps.
         api.get("history/power") { req, _ -> Envelope<[PowerPoint]> in
-            let q = req.uri.queryParameters
-            let to = q.get("to", as: Double.self).map(Date.init(timeIntervalSince1970:)) ?? now()
-            let from = q.get("from", as: Double.self).map(Date.init(timeIntervalSince1970:))
-                ?? to.addingTimeInterval(-86_400)
-            let step = q.get("step", as: Int.self) ?? 300
-            guard from < to else { throw HTTPError(.badRequest, message: "from must be before to") }
-            guard to.timeIntervalSince(from) / Double(max(step, 10)) <= 10_000 else {
-                throw HTTPError(.badRequest, message: "too many points; increase step")
-            }
+            let (from, to, step) = try SunPulseAPI.range(req.uri.queryParameters, now: now())
             return Envelope(data: try db.powerHistory(from: from, to: to, step: step))
         }
 
@@ -100,8 +120,8 @@ public enum SunPulseAPI {
             let to = q.get("to", as: Double.self).map(Date.init(timeIntervalSince1970:)) ?? now()
             let from = q.get("from", as: Double.self).map(Date.init(timeIntervalSince1970:))
                 ?? to.addingTimeInterval(-86_400)
-            guard from < to, to.timeIntervalSince(from) <= 400 * 86_400 else {
-                throw HTTPError(.badRequest, message: "invalid range")
+            guard from < to, to.timeIntervalSince(from) <= SunPulseAPI.maxSlotSpan else {
+                throw HTTPError(.badRequest, message: "invalid range (at most 92 days of 15-minute slots)")
             }
             return Envelope(data: try db.energySlotRows(from: from, to: to))
         }
@@ -129,13 +149,21 @@ public enum SunPulseAPI {
         return router
     }
 
+    /// Longest history range (1 year), most points per series, longest 15-minute slot range.
+    public static let maxSpan: TimeInterval = 366 * 86_400
+    public static let maxPoints = 2000
+    public static let maxSlotSpan: TimeInterval = 92 * 86_400
+
+    /// from/to (epoch s, default last 24 h) and step (s, default 300). Ranges over a year are
+    /// rejected; a step that would return more than `maxPoints` buckets is raised (downsampled).
     static func range(_ q: Parameters, now: Date) throws -> (Date, Date, Int) {
         let to = q.get("to", as: Double.self).map(Date.init(timeIntervalSince1970:)) ?? now
         let from = q.get("from", as: Double.self).map(Date.init(timeIntervalSince1970:)) ?? to.addingTimeInterval(-86_400)
-        let step = q.get("step", as: Int.self) ?? 300
-        guard from < to, to.timeIntervalSince(from) / Double(max(step, 60)) <= 10_000 else {
-            throw HTTPError(.badRequest, message: "invalid range or step")
-        }
+        guard from < to else { throw HTTPError(.badRequest, message: "from must be before to") }
+        let span = to.timeIntervalSince(from)
+        guard span <= maxSpan else { throw HTTPError(.badRequest, message: "range is limited to one year") }
+        let requested = max(q.get("step", as: Int.self) ?? 300, 60)
+        let step = max(requested, Int((span / Double(maxPoints)).rounded(.up)))
         return (from, to, step)
     }
 }

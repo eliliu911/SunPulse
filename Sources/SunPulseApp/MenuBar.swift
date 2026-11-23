@@ -18,7 +18,7 @@ struct MenuBarView: View {
                 Spacer()
                 StatusChip()
             }
-            EnergyFlowView(live: live, ratedKW: model.ratedKW, mini: true)
+            EnergyFlowView(live: live, ratedKW: model.ratedKW, mini: true, animate: model.popoverVisible)
                 .frame(height: 120)
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
@@ -43,6 +43,8 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 300)
+        .onAppear { model.popoverVisible = true }
+        .onDisappear { model.popoverVisible = false }
         .background(AppBackground())
     }
 

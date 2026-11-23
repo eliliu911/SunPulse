@@ -1,7 +1,27 @@
 import AppKit
 import SwiftUI
+import SunPulseKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Held for the life of the process (the kernel releases it on exit).
+    private let lock = InstanceLock(url: InstanceLock.supportFile("app.lock"))
+
+    /// Single instance: hand over to an already running SunPulse and quit. The bundle-id check
+    /// covers the packaged app; the file lock also covers `swift run` builds without a bundle id.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: "app.sunpulse")
+            .filter { $0.processIdentifier != me }
+        var otherPID = others.first?.processIdentifier
+        if otherPID == nil {
+            do { try lock.acquire() } catch InstanceLock.Failure.held(let pid) { otherPID = pid ?? -1 } catch {}
+        }
+        guard let pid = otherPID else { return }
+        if pid > 0, let other = NSRunningApplication(processIdentifier: pid) { other.activate() }
+        NSLog("SunPulse is already running (pid \(pid)); activating it and quitting.")
+        exit(0) // before any window or menu bar item is created
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Running from `swift run` has no Info.plist; make sure we get a Dock icon and menus.
         NSApp.setActivationPolicy(.regular)

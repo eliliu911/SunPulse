@@ -6,15 +6,17 @@ struct EnergyFlowView: View {
     var live: APILive?
     var ratedKW: Double
     var mini = false
+    /// False while the window / popover is not visible: draw a still frame, no animation clock.
+    var animate = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         // Nothing flowing (e.g. no data yet): draw once instead of animating.
         let active = (live?.pvKW ?? 0) > 0.005 || (live?.importKW ?? 0) > 0.005
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active)) { ctx in
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion || !active || !animate)) { ctx in
             Canvas { g, size in
-                draw(g, size, time: reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate)
+                draw(g, size, time: reduceMotion || !animate ? 0 : ctx.date.timeIntervalSinceReferenceDate)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -91,12 +93,10 @@ struct EnergyFlowView: View {
                         let fade = (1 - Double(k) / 9) * brightness
                         let rad = (mini ? 1.6 : 2.4) * (1 - Double(k) * 0.07)
                         let color = ph < 0.5 ? f.c0 : f.c1
-                        if k == 0 && p.dark {
-                            g.drawLayer { l in
-                                l.addFilter(.blur(radius: 3))
-                                l.fill(Path(ellipseIn: CGRect(x: pt.x - rad * 2, y: pt.y - rad * 2, width: rad * 4, height: rad * 4)),
-                                       with: .color(color.opacity(0.7 * fade)))
-                            }
+                        if k == 0 && p.dark { // glow without an offscreen blur layer per particle
+                            g.fill(Path(ellipseIn: CGRect(x: pt.x - rad * 3, y: pt.y - rad * 3, width: rad * 6, height: rad * 6)),
+                                   with: .radialGradient(Gradient(colors: [color.opacity(0.55 * fade), .clear]),
+                                                         center: pt, startRadius: 0, endRadius: rad * 3))
                         }
                         g.fill(Path(ellipseIn: CGRect(x: pt.x - rad, y: pt.y - rad, width: rad * 2, height: rad * 2)),
                                with: .color(color.opacity(fade)))

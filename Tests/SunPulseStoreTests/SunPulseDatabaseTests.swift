@@ -164,4 +164,16 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertEqual(pts[0].samples, 2)
         XCTAssertEqual(pts[1].gridKW, -5.0)
     }
+
+    func testCheckpointTruncatesWAL() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sp-ckpt-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("t.sqlite").path
+        let db = try SunPulseDatabase(path: path)
+        try db.applyRetention()
+        try db.checkpoint()
+        let wal = try FileManager.default.attributesOfItem(atPath: path + "-wal")[.size] as? NSNumber
+        XCTAssertEqual(wal?.intValue ?? 0, 0)
+    }
 }

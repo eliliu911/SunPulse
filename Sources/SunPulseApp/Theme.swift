@@ -149,10 +149,9 @@ struct Chip: View {
         .padding(.horizontal, 9).padding(.vertical, 4)
         .background(Capsule().fill(T.track))
         .overlay(Capsule().strokeBorder(T.stroke))
-        .onAppear {
-            guard breathing, !reduceMotion else { return }
-            on = true
-        }
+        .onAppear { on = breathing && !reduceMotion }
+        // Callers pass breathing: false while hidden, which stops the repeating animation.
+        .onChange(of: breathing) { _, b in on = b && !reduceMotion }
     }
 }
 
