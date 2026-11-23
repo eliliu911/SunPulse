@@ -62,6 +62,9 @@ public enum Daemon {
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             if config.certificateSHA256 == nil, let fp = await client.observedCertificateSHA256 {
                 logger.notice("gateway certificate SHA-256 \(fp) (pin it in SunPulse Settings › Device)")
+                // Recorded so Settings › Device can offer to pin it (a certificate hash, not a secret).
+                let key = SiteSettings.Key.observedCertificateSHA256
+                if (try? db.settings()[key]) != fp { try? db.setSettings([key: fp]) }
             }
         }
         // Settings changes from the app: reload in place; a new address / account / port restarts the

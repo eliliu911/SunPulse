@@ -7,6 +7,8 @@ public struct SiteSettings: Equatable, Sendable {
         public static let host = "device.host"
         public static let username = "device.username"
         public static let certificateSHA256 = "device.certificateSHA256"
+        /// Fingerprint the gateway presented last (recorded by sunpulsed / Test Connection), offered for pinning.
+        public static let observedCertificateSHA256 = "device.observedCertificateSHA256"
         public static let legacyHost = "device.legacyHost"
         public static let ratedKW = "site.ratedKW"
         public static let latitude = "site.latitude"

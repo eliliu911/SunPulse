@@ -98,21 +98,12 @@ struct DeviceSettingsSection: View {
         @Bindable var model = model
         Section(L("settings.device")) {
             TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10")).font(T.mono(12))
+            certificateRow
             TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username)).font(T.mono(12))
             PasswordRow()
-            TestConnectionRow(host: host, username: effectiveUser, password: "", pinned: pin) { r in observedPin = r.certificateSHA256 }
-            if let fp = observedPin, fp != pin {
-                HStack {
-                    Text(String(format: L("device.pin.offer"), String(fp.prefix(16)) + "…")).font(.caption).foregroundStyle(T.text2)
-                    Spacer()
-                    Button(L("device.pin")) { pin = fp; model.site.set(SiteSettings.Key.certificateSHA256, fp) }
-                }
-            } else if let pin {
-                HStack {
-                    Text(String(format: L("device.pinned"), String(pin.prefix(16)) + "…")).font(.caption).foregroundStyle(T.text3)
-                    Spacer()
-                    Button(L("device.unpin")) { self.pin = nil; model.site.set(SiteSettings.Key.certificateSHA256, nil) }
-                }
+            TestConnectionRow(host: host, username: effectiveUser, password: "", pinned: pin) { r in
+                observedPin = r.certificateSHA256
+                if let fp = r.certificateSHA256 { model.site.set(SiteSettings.Key.observedCertificateSHA256, fp) }
             }
             RatedPowerRow()
             Stepper(value: $live, in: 2...300, step: 1) { LabeledContent(L("device.poll.live"), value: "\(Int(live)) s") }
@@ -126,6 +117,29 @@ struct DeviceSettingsSection: View {
             }
         }
         .onAppear(perform: load)
+    }
+
+    /// Always visible under the address: pinned fingerprint (with 取消固定), or the observed one
+    /// (with 固定证书), or a hint to run Test Connection when none has been seen yet.
+    private var certificateRow: some View {
+        let observed = observedPin ?? model.site.settings[SiteSettings.Key.observedCertificateSHA256]
+        func short(_ fp: String) -> String { String(fp.prefix(16)) + "…" }
+        return HStack(alignment: .firstTextBaseline) {
+            Text(L("device.cert"))
+            Spacer()
+            if let pin {
+                Text(String(format: L("device.pinned"), short(pin))).font(T.mono(11)).foregroundStyle(T.export)
+                    .textSelection(.enabled).help(pin)
+                Button(L("device.unpin")) { self.pin = nil; model.site.set(SiteSettings.Key.certificateSHA256, nil) }
+            } else if let fp = observed {
+                Text(String(format: L("device.cert.unpinned"), short(fp))).font(T.mono(11)).foregroundStyle(T.warn)
+                    .textSelection(.enabled).help(fp)
+                Button(L("device.pin")) { pin = fp; model.site.set(SiteSettings.Key.certificateSHA256, fp) }
+            } else {
+                Text(L("device.cert.unknown")).font(.caption).foregroundStyle(T.text3)
+                Button(L("device.pin")) {}.disabled(true)
+            }
+        }
     }
 
     private var effectiveUser: String { username.isEmpty ? SiteSettings.Defaults.username : username }

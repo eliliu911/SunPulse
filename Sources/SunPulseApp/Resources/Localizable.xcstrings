@@ -4941,23 +4941,6 @@
         }
       }
     },
-    "device.pin.offer": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设备证书指纹 %@，可固定以防被冒充。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Device certificate fingerprint %@ — pin it to guard against impersonation."
-          }
-        }
-      }
-    },
     "device.pin": {
       "extractionState": "manual",
       "localizations": {
@@ -4981,13 +4964,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已固定证书 %@"
+            "value": "已固定 %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Certificate pinned: %@"
+            "value": "Pinned %@"
           }
         }
       }
@@ -5753,6 +5736,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "When the app is in the background and unused for 2 minutes, a new build is installed and reopened by itself."
+          }
+        }
+      }
+    },
+    "device.cert": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备证书"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device certificate"
+          }
+        }
+      }
+    },
+    "device.cert.unpinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未固定 · 指纹 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not pinned · fingerprint %@"
+          }
+        }
+      }
+    },
+    "device.cert.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未固定 · 尚未读取指纹（点「测试连接」）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not pinned · no fingerprint yet (use Test Connection)"
           }
         }
       }
