@@ -4753,6 +4753,57 @@
           }
         }
       }
+    },
+    "service.mode.sm": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SMAppService（App 内登记）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SMAppService (registered by the app)"
+          }
+        }
+      }
+    },
+    "service.mode.agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/Library/LaunchAgents（独立登录项）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/Library/LaunchAgents (plain launch agent)"
+          }
+        }
+      }
+    },
+    "service.fallback": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 %@ 启动后 15 秒内后台没有响应，已自动改用 %@。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service did not answer within 15 s via %@; switched to %@ automatically."
+          }
+        }
+      }
     }
   }
 }

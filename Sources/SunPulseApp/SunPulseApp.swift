@@ -83,7 +83,13 @@ struct SunPulseApp: App {
                 .environment(service)
                 .environment(updater)
                 .task { model.start(); menuBarImage.attach(model); updater.start() }
-                .task { await service.bootstrapIfNeeded() }
+                .task {
+                    // The API answering is enough (the gateway may be unreachable for other reasons).
+                    service.onlineCheck = { [model] in
+                        do { _ = try await model.client().status(); return true } catch { return false }
+                    }
+                    await service.bootstrapIfNeeded()
+                }
                 // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
                 .frame(minWidth: 900, minHeight: 548)
         }

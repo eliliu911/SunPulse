@@ -60,6 +60,7 @@ final class ServiceController {
         guard code == 0 else { state = .notLoaded; registeredBuild = nil; return }
         state = Self.parse(out)
         registeredBuild = Self.field("parent bundle version", in: out)
+        mode = Self.field("managed_by", in: out) == "com.apple.xpc.ServiceManagement" ? .smAppService : .userAgent
     }
 
     /// EX_CONFIG: launchd could not use the registration (after the app was replaced, the agent
@@ -71,6 +72,11 @@ final class ServiceController {
         var lastExit: Int32?
         if case .stopped(let code) = state { lastExit = code }
         if LaunchAgent.needsReregistration(lastExit: lastExit, registeredBuild: registeredBuild, appBuild: AppVersion.build) {
+            return true
+        }
+        // Registered with the other mechanism than this build should use (e.g. SMAppService on an ad-hoc build).
+        if let mode, state != .notLoaded, mode != preferredMode {
+            if case .running = state, mode == .userAgent { return false }
             return true
         }
         if mode == .smAppService || FileManager.default.fileExists(atPath: bundledPlist.path) {
@@ -98,7 +104,7 @@ final class ServiceController {
         guard autoStart, helperURL != nil else { return }
         // Not loaded (e.g. update.sh booted the old job out) or stale: register from scratch, since
         // SMAppService.register() on an "enabled" item may not rebind it to this bundle.
-        if state == .notLoaded || needsRepair { await perform { await self.reregister() } }
+        if state == .notLoaded || needsRepair { await perform { await self.repairAndVerify() } }
         else { await refresh() }
     }
 
@@ -106,16 +112,40 @@ final class ServiceController {
     func start() async {
         await perform {
             await self.refresh()
-            if self.state == .notLoaded || self.needsRepair { await self.reregister() }
-            _ = await Self.launchctl(["kickstart", self.target])
+            if self.state == .notLoaded || self.needsRepair { await self.repairAndVerify() }
+            else { _ = await Self.launchctl(["kickstart", self.target]) }
         }
     }
 
-    private func reregister() async {
-        NSLog("SunPulse: registering sunpulsed again (state \(state), registered build \(registeredBuild ?? "-"), app build \(AppVersion.build))")
+    /// Reads `/api/v1/status` (set by the app); used for the self-check after registering.
+    @ObservationIgnored var onlineCheck: (@MainActor () async -> Bool)?
+    /// Shown in Settings: the self-check switched mechanisms.
+    var fallbackNote: String?
+
+    private func reregister(_ requested: Mode? = nil) async {
+        NSLog("SunPulse: registering sunpulsed again via \((requested ?? preferredMode).rawValue) (state \(state), registered build \(registeredBuild ?? "-"), app build \(AppVersion.build))")
         await unregister()
         try? await Task.sleep(nanoseconds: 500_000_000)
-        await register()
+        await register(requested)
+    }
+
+    /// Re-register, then check the API after 15 s; if it is still not up, try the other mechanism once.
+    private func repairAndVerify() async {
+        let first = preferredMode
+        await reregister(first)
+        _ = await Self.launchctl(["kickstart", target])
+        guard let onlineCheck else { return }
+        try? await Task.sleep(nanoseconds: 15_000_000_000)
+        if await onlineCheck() { fallbackNote = nil; return }
+        await refresh()
+        if case .stopped(let code) = state, code == 0, !hasPasswordFile { return } // waiting for the password, not broken
+        let other: Mode = first == .smAppService ? .userAgent : .smAppService
+        guard other == .userAgent || FileManager.default.fileExists(atPath: bundledPlist.path) else { return }
+        NSLog("SunPulse: sunpulsed not online 15 s after registering via \(first.rawValue); trying \(other.rawValue)")
+        await reregister(other)
+        _ = await Self.launchctl(["kickstart", target])
+        UserDefaults.standard.set(other.rawValue, forKey: "service.mode")
+        fallbackNote = String(format: L("service.fallback"), first.rawValue, other.rawValue)
     }
 
     /// A copy dragged from a download can carry com.apple.quarantine, which stops launchd from
@@ -164,23 +194,53 @@ final class ServiceController {
         busy = false
     }
 
-    private func register() async {
-        guard let helper = helperURL else { return }
-        if FileManager.default.fileExists(atPath: bundledPlist.path) {
-            let svc = SMAppService.agent(plistName: LaunchAgent.plistName)
-            do {
-                try svc.register()
-                needsApproval = svc.status == .requiresApproval
-                mode = .smAppService
-                await removeUserAgent() // never two definitions of the same label
-                return
-            } catch {
-                needsApproval = svc.status == .requiresApproval
-                if needsApproval { mode = .smAppService; return }
-                lastError = "SMAppService: \(error.localizedDescription)"
-            }
+    /// Which mechanism to use. SMAppService adds a launch constraint on the helper's code signature;
+    /// with an ad-hoc signature (no Team ID) launchd refuses it ("Launch Constraint Violation",
+    /// exit 78), so ad-hoc builds default to a plain ~/Library/LaunchAgents plist.
+    var preferredMode: Mode {
+        if let raw = UserDefaults.standard.string(forKey: "service.mode"), let m = Mode(rawValue: raw) { return m }
+        return Self.hasTeamID && FileManager.default.fileExists(atPath: bundledPlist.path) ? .smAppService : .userAgent
+    }
+
+    nonisolated static var hasTeamID: Bool {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return false }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return false }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any] else { return false }
+        return (dict[kSecCodeInfoTeamIdentifier as String] as? String).map { !$0.isEmpty } ?? false
+    }
+
+    private func register(_ requested: Mode? = nil) async {
+        let m = requested ?? preferredMode
+        if m == .smAppService, await registerSMAppService() { return }
+        await registerUserAgent()
+    }
+
+    /// true = registered (or waiting for approval).
+    private func registerSMAppService() async -> Bool {
+        guard FileManager.default.fileExists(atPath: bundledPlist.path) else { return false }
+        await removeUserAgent() // never two definitions of the same label
+        let svc = SMAppService.agent(plistName: LaunchAgent.plistName)
+        do {
+            try svc.register()
+            needsApproval = svc.status == .requiresApproval
+            mode = .smAppService
+            return true
+        } catch {
+            needsApproval = svc.status == .requiresApproval
+            if needsApproval { mode = .smAppService; return true }
+            lastError = "SMAppService: \(error.localizedDescription)"
+            return false
         }
-        // Fallback: plain user LaunchAgent pointing at this app's helper.
+    }
+
+    /// Plain user LaunchAgent with the helper's absolute path (no launch constraint).
+    private func registerUserAgent() async {
+        guard let helper = helperURL else { return }
+        await unregisterSMAppService()
         do {
             let url = LaunchAgent.userAgentURL
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -189,15 +249,29 @@ final class ServiceController {
             let (code, out) = await Self.launchctl(["bootstrap", domain, url.path])
             if code != 0 { lastError = "launchctl bootstrap: \(out.trimmingCharacters(in: .whitespacesAndNewlines))" } else { lastError = nil }
             mode = .userAgent
+            needsApproval = false
         } catch {
             lastError = error.localizedDescription
         }
     }
 
-    private func unregister() async {
-        if FileManager.default.fileExists(atPath: bundledPlist.path) {
-            try? await SMAppService.agent(plistName: LaunchAgent.plistName).unregister()
+    /// Unregister and wait until launchd has really dropped the job (status .notRegistered and no
+    /// `launchctl print`), so a following registration does not inherit the old one.
+    private func unregisterSMAppService() async {
+        guard FileManager.default.fileExists(atPath: bundledPlist.path) else { return }
+        let svc = SMAppService.agent(plistName: LaunchAgent.plistName)
+        if svc.status != .notRegistered && svc.status != .notFound { try? await svc.unregister() }
+        for _ in 0..<25 {
+            let (code, out) = await Self.launchctl(["print", target])
+            let stillSM = code == 0 && Self.field("managed_by", in: out) == "com.apple.xpc.ServiceManagement"
+            if !stillSM && svc.status != .enabled { return }
+            if stillSM { _ = await Self.launchctl(["bootout", target]) }
+            try? await Task.sleep(nanoseconds: 200_000_000)
         }
+    }
+
+    private func unregister() async {
+        await unregisterSMAppService()
         await removeUserAgent()
         _ = await Self.launchctl(["bootout", target])
     }

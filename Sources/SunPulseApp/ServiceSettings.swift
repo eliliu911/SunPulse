@@ -68,6 +68,7 @@ struct ServiceSettingsSection: View {
                     Button(L("service.openLoginItems")) { service.openLoginItemsSettings() }
                 }
             }
+            if let note = service.fallbackNote { Text(note).font(.caption).foregroundStyle(T.warn) }
             if let err = service.lastError { Text(err).font(.caption).foregroundStyle(T.alert).textSelection(.enabled) }
             HStack {
                 Button(service.needsRepair ? L("service.repair") : L("service.start")) {
@@ -115,7 +116,9 @@ struct ServiceSettingsSection: View {
     }
 
     private var detailText: String? {
-        guard case .running(let pid) = service.state else { return service.mode.map { String(format: L("service.mode"), $0.rawValue) } }
+        guard case .running(let pid) = service.state else {
+            return service.mode.map { String(format: L("service.mode"), $0 == .smAppService ? L("service.mode.sm") : L("service.mode.agent")) }
+        }
         var parts = ["pid \(pid)"]
         if let v = model.status?.version { parts.append("v" + v) }
         if let started = model.status?.startedAt {
@@ -124,7 +127,7 @@ struct ServiceSettingsSection: View {
             f.unitsStyle = .abbreviated
             if let s = f.string(from: max(0, up)) { parts.append(String(format: L("service.uptime"), s)) }
         }
-        if let m = service.mode { parts.append(m.rawValue) }
+        if let m = service.mode { parts.append(String(format: L("service.mode"), m == .smAppService ? L("service.mode.sm") : L("service.mode.agent"))) }
         return parts.joined(separator: " · ")
     }
 
