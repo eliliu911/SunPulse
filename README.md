@@ -31,6 +31,10 @@ swift run sunpulse-probe https://<PVS 地址> > probe.json
 
 ## 采集后台 sunpulsed
 
+安装版 App（`scripts/make-app.sh --install`）自带 sunpulsed（`SunPulse.app/Contents/Helpers/sunpulsed`），并把它注册成登录项后台服务 `app.sunpulse.sunpulsed`（优先 SMAppService，否则写 `~/Library/LaunchAgents`）。在「设置 › 连接」填写设备密码后后台自动启动；「设置 › 后台服务」可以查看状态、启动/停止/重启、打开日志（`~/Library/Logs/SunPulse/`）。密码保存在 `~/Library/Application Support/SunPulse/pvs-password`（0600）。缺少密码或地址时 sunpulsed 以 0 退出，不会被反复拉起；崩溃时 10 秒后自动重启。
+
+开发时也可以在终端直接运行：
+
 ```sh
 swift run sunpulsed            # 读取 ~/Library/Application Support/SunPulse/config.json
 swift run sunpulsed my.json    # 或指定配置文件
@@ -38,7 +42,7 @@ swift run sunpulsed my.json    # 或指定配置文件
 
 最小配置：`{"host": "https://192.168.1.10"}`。可选项及默认值：`username` (`ssm_owner`)、`liveInterval` (10 秒)、`deviceInterval` (60 秒)、`gatewayInterval` (300 秒)、`requestTimeout` (30 秒)、`apiHost` (`127.0.0.1`)、`apiPort` (8787)、`certificateSHA256`（不填则首次信任，日志里会打印指纹）、`databasePath`（默认配置目录下 `sunpulse.sqlite`）、`timeZone`（默认本机时区）。
 
-- 密码：环境变量 `SUNPULSE_PVS_PASSWORD` 或钥匙串（service `app.sunpulse`，account `pvs`），不会写入任何文件。
+- 密码：依次读取环境变量 `SUNPULSE_PVS_PASSWORD`、App 设置里保存的 `pvs-password` 文件、钥匙串（service `app.sunpulse`，account `pvs`）。
 - 采集：实时数据 + 电表每 10 秒（纯光伏站点的电网功率来自用电表），电表/逆变器样本每 60 秒（逆变器只在设备报文时间变化时入库），网关每 5 分钟；失败时按间隔 × 2ⁿ 退避，上限 5 分钟。
 - 时间：一律用本机收到数据的时间（UTC 秒）。网关时钟可能偏差数小时，设备时间只用于判断逆变器是否有新报文。
 - 电量：只用累计计数器相减（发电 `pv_en` 或发电表累计值；购电/送电取用电表 `posLtea`/`negLtea`），计数器回退超过 1 kWh 视为清零。按 15 分钟和本地日汇总。

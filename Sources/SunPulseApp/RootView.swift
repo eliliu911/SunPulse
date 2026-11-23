@@ -284,7 +284,14 @@ struct DemoBanner: View {
 /// Shown whenever data is not live: daemon stopped, no token, or gateway unreachable.
 struct ConnectionBanner: View {
     @Environment(AppModel.self) private var model
+    @Environment(ServiceController.self) private var service
     @State private var showDetails = false
+
+    /// Daemon not reachable and the bundled service can be managed from here.
+    private var serviceDown: Bool {
+        (model.connection == .daemonStopped || model.connection == .noToken) && service.helperURL != nil
+    }
+    private var needsPassword: Bool { serviceDown && !service.hasPasswordFile }
 
     var body: some View {
         if let (title, detail, raw, color) = content {
@@ -302,6 +309,15 @@ struct ConnectionBanner: View {
                     }
                 }
                 Spacer()
+                if needsPassword {
+                    Button(L("service.enterPassword")) { model.focusPassword = true; model.section = .settings }
+                        .buttonStyle(.borderedProminent)
+                } else if serviceDown {
+                    Button(L("service.start")) {
+                        Task { await service.start(); try? await Task.sleep(nanoseconds: 2_000_000_000); await model.refreshAll() }
+                    }
+                    .buttonStyle(.borderedProminent).disabled(service.busy)
+                }
                 Button(L("action.retry")) { Task { await model.refreshAll() } }
             }
             .padding(12)
@@ -311,13 +327,15 @@ struct ConnectionBanner: View {
     }
 
     var content: (String, String, String?, Color)? {
+        if needsPassword { return (L("service.needPassword.title"), L("service.needPassword.detail"), nil, T.warn) }
+        if serviceDown { return (L("conn.daemonStopped.title"), L("service.stopped.detail"), service.errorTail(), T.alert) }
         switch model.connection {
-        case .online, .connecting: nil
-        case .daemonStopped: (L("conn.daemonStopped.title"), L("conn.daemonStopped.detail"), nil, T.alert)
-        case .noToken: (L("conn.noToken.title"), L("conn.noToken.detail"), nil, T.warn)
-        case .unauthorized: (L("conn.unauthorized.title"), L("conn.unauthorized.detail"), nil, T.warn)
+        case .online, .connecting: return nil
+        case .daemonStopped: return (L("conn.daemonStopped.title"), L("conn.daemonStopped.detail"), nil, T.alert)
+        case .noToken: return (L("conn.noToken.title"), L("conn.noToken.detail"), nil, T.warn)
+        case .unauthorized: return (L("conn.unauthorized.title"), L("conn.unauthorized.detail"), nil, T.warn)
         case .gatewayOffline:
-            (L("conn.gatewayOffline.title"), Self.friendly(model.status?.live.lastError), model.status?.live.lastError, T.warn)
+            return (L("conn.gatewayOffline.title"), Self.friendly(model.status?.live.lastError), model.status?.live.lastError, T.warn)
         }
     }
 

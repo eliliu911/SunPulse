@@ -46,6 +46,8 @@ final class AppModel {
     var windowVisible = true
     /// Menu bar popover open.
     var popoverVisible = false
+    /// Set by the "enter the password" banner: Settings focuses the password field.
+    var focusPassword = false
 
     // Settings (UserDefaults)
     var apiAddress: String { didSet { defaults.set(apiAddress, forKey: "apiAddress"); token = nil } }

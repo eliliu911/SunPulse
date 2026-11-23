@@ -310,8 +310,10 @@ struct SettingsPage: View {
                     .disabled(host.isEmpty || host == model.pvsHost)
                 }
                 if hostSaved { Text(L("settings.pvsHost.restart")).font(.caption).foregroundStyle(T.warn) }
+                PasswordRow()
                 TextField(L("settings.apiAddress"), text: $model.apiAddress).font(T.mono(12))
             }
+            ServiceSettingsSection()
             MenuBarSettingsSection()
             Section(L("settings.display")) {
                 TextField(L("settings.ratedKW"), value: $model.ratedKW, format: .number.precision(.fractionLength(1)))

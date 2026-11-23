@@ -77,10 +77,13 @@ public enum Secrets {
     public static let pvsAccount = "pvs"
     public static let apiAccount = "api"
 
-    /// env `SUNPULSE_PVS_PASSWORD`, else Keychain. Never written to disk by SunPulse.
+    /// env `SUNPULSE_PVS_PASSWORD`, else the `pvs-password` file written by the app's Settings,
+    /// else the Keychain (older setups).
     public static func pvsPassword(keychain: KeychainStore = KeychainStore(),
+                                   file: TokenFile = PasswordFile.store(),
                                    env: [String: String] = ProcessInfo.processInfo.environment) -> String? {
         if let p = env["SUNPULSE_PVS_PASSWORD"], !p.isEmpty { return p }
+        if let p = try? file.read(), !p.isEmpty { return p }
         return try? keychain.get(account: pvsAccount)
     }
 

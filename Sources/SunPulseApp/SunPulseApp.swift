@@ -73,12 +73,15 @@ struct SunPulseApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var model = AppModel()
     @State private var menuBarImage = MenuBarImage()
+    @State private var service = ServiceController()
 
     var body: some Scene {
         WindowGroup(id: "main") {
             RootView()
                 .environment(model)
+                .environment(service)
                 .task { model.start(); menuBarImage.attach(model) }
+                .task { await service.bootstrapIfNeeded() }
                 // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
                 .frame(minWidth: 900, minHeight: 548)
         }

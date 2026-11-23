@@ -36,6 +36,7 @@ else
     BUNDLE_ID=app.sunpulse; NAME=SunPulse; APP="build/SunPulse.app"
 fi
 swift build "${BUILD_ARGS[@]}" --product SunPulseApp
+(( DEV )) || swift build "${BUILD_ARGS[@]}" --product sunpulsed
 BIN="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
@@ -46,6 +47,29 @@ cp Resources/AppIcon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 for b in "$BIN"/SunPulse_*.bundle; do cp -R "$b" "$APP/Contents/Resources/"; done
 # Top-level lproj folders let macOS list the app's languages (per-app language in System Settings).
 for l in zh-Hans en; do mkdir -p "$APP/Contents/Resources/$l.lproj"; done
+# sunpulsed runs from the app as the LaunchAgent app.sunpulse.sunpulsed (release app only; a dev
+# build must never register the user's agent).
+if (( ! DEV )); then
+    mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Library/LaunchAgents"
+    cp "$BIN/sunpulsed" "$APP/Contents/Helpers/sunpulsed"
+    cat > "$APP/Contents/Library/LaunchAgents/app.sunpulse.sunpulsed.plist" <<AGENT
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>app.sunpulse.sunpulsed</string>
+    <key>BundleProgram</key><string>Contents/Helpers/sunpulsed</string>
+    <key>ProgramArguments</key><array><string>sunpulsed</string><string>--launchd</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+    <key>ThrottleInterval</key><integer>10</integer>
+    <key>LimitLoadToSessionType</key><string>Aqua</string>
+    <key>ProcessType</key><string>Standard</string>
+    <key>AssociatedBundleIdentifiers</key><array><string>app.sunpulse</string></array>
+</dict>
+</plist>
+AGENT
+fi
 # Localized Info.plist strings (location permission prompt).
 printf '"NSLocationUsageDescription" = "仅在你点击「使用当前位置」时读取一次位置，用来计算日出日落，只保存在本机。";\n' \
     > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
@@ -80,7 +104,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP" >/dev/null
+[[ -f "$APP/Contents/Helpers/sunpulsed" ]] && codesign --force --sign - --identifier app.sunpulse.sunpulsed "$APP/Contents/Helpers/sunpulsed" >/dev/null
+codesign --force --sign - "$APP" >/dev/null
 echo "Built $APP ($VERSION, build $BUILD)"
 
 if (( INSTALL )); then

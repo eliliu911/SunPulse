@@ -231,9 +231,52 @@ final class CollectorTests: XCTestCase {
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(c), as: UTF8.self).lowercased().contains("password"))
     }
 
-    func testPasswordFromEnvironment() {
-        XCTAssertEqual(Secrets.pvsPassword(keychain: KeychainStore(service: "app.sunpulse.tests.none"),
-                                           env: ["SUNPULSE_PVS_PASSWORD": "x"]), "x")
+    func testPasswordPriorityEnvThenFileThenKeychain() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sp-pw-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = PasswordFile.store(dir.appendingPathComponent("SunPulse/pvs-password"))
+        let none = KeychainStore(service: "app.sunpulse.tests.none")
+        // Nothing anywhere.
+        XCTAssertNil(Secrets.pvsPassword(keychain: none, file: file, env: [:]))
+        // File only.
+        try file.write("from-file")
+        XCTAssertEqual(Secrets.pvsPassword(keychain: none, file: file, env: [:]), "from-file")
+        // Environment wins over the file; an empty variable is ignored.
+        XCTAssertEqual(Secrets.pvsPassword(keychain: none, file: file, env: ["SUNPULSE_PVS_PASSWORD": "x"]), "x")
+        XCTAssertEqual(Secrets.pvsPassword(keychain: none, file: file, env: ["SUNPULSE_PVS_PASSWORD": ""]), "from-file")
+    }
+
+    func testPasswordFileIsPrivate() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sp-pw-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("SunPulse/pvs-password")
+        try PasswordFile.store(url).write("abc")
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: url.deletingLastPathComponent().path)
+        XCTAssertEqual((dirAttrs[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        XCTAssertEqual(try PasswordFile.store(url).read(), "abc")
+        // No temp files left behind by the atomic write.
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path), ["pvs-password"])
+    }
+
+    func testLaunchAgentPlist() throws {
+        let p = LaunchAgent.plist(program: "/Applications/SunPulse.app/Contents/Helpers/sunpulsed")
+        XCTAssertEqual(p["Label"] as? String, "app.sunpulse.sunpulsed")
+        XCTAssertEqual(p["RunAtLoad"] as? Bool, true)
+        XCTAssertEqual((p["KeepAlive"] as? [String: Bool])?["SuccessfulExit"], false)
+        XCTAssertEqual(p["ThrottleInterval"] as? Int, 10)
+        XCTAssertEqual(p["ProgramArguments"] as? [String],
+                       ["/Applications/SunPulse.app/Contents/Helpers/sunpulsed", "--launchd"])
+        XCTAssertNil(p["EnvironmentVariables"], "the password never goes into the plist")
+        let b = LaunchAgent.plist(bundleProgram: "Contents/Helpers/sunpulsed")
+        XCTAssertEqual(b["BundleProgram"] as? String, "Contents/Helpers/sunpulsed")
+        XCTAssertEqual(b["ProgramArguments"] as? [String], ["sunpulsed", "--launchd"])
+        // Valid XML plist that round-trips.
+        let data = try LaunchAgent.plistData(program: "/x/sunpulsed")
+        let back = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        XCTAssertEqual(back?["Label"] as? String, LaunchAgent.label)
+        XCTAssertEqual(LaunchAgent.Exit.notConfigured.rawValue, 0, "missing password must not trigger KeepAlive restarts")
     }
 }
 

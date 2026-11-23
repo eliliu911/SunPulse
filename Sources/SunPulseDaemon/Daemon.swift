@@ -12,14 +12,15 @@ public enum Daemon {
 
         let config: DaemonConfig
         do { config = try DaemonConfig.load(from: configURL) } catch {
-            throw DaemonError("cannot read \(configURL.path): \(error). Create it with at least {\"host\": \"https://<pvs-address>\"}.")
+            throw DaemonError("缺少网关地址：请在 SunPulse 设置里填写 PVS 地址 / missing gateway address: set it in SunPulse Settings " +
+                              "(cannot read \(configURL.path): \(error))", notConfigured: true)
         }
         guard let base = URL(string: config.host), base.scheme == "https" else {
             throw DaemonError("config host must be an https URL, got \(config.host)")
         }
         guard let password = Secrets.pvsPassword() else {
-            throw DaemonError("no PVS password: set SUNPULSE_PVS_PASSWORD or store it in the Keychain " +
-                              "(security add-generic-password -s app.sunpulse -a pvs -w)")
+            throw DaemonError("缺少设备密码：请在 SunPulse 设置里填写 / missing device password: enter it in SunPulse Settings",
+                              notConfigured: true)
         }
         let token = try Secrets.apiToken()
         if PortCheck.inUse(host: config.apiHost, port: config.apiPort) {
@@ -57,5 +58,7 @@ public enum Daemon {
 
 public struct DaemonError: Error, CustomStringConvertible {
     public let description: String
-    public init(_ d: String) { description = d }
+    /// Waiting for the user (password / address): exit 0 so launchd does not restart in a loop.
+    public let notConfigured: Bool
+    public init(_ d: String, notConfigured: Bool = false) { description = d; self.notConfigured = notConfigured }
 }
