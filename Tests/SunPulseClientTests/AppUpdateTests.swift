@@ -1,0 +1,47 @@
+import XCTest
+@testable import SunPulseClient
+
+final class AppUpdateTests: XCTestCase {
+    func info(_ id: String = "app.sunpulse", _ v: String = "0.3.0", _ b: String = "202611222300") -> [String: Any] {
+        ["CFBundleIdentifier": id, "CFBundleShortVersionString": v, "CFBundleVersion": b]
+    }
+
+    func testBuildComparison() {
+        XCTAssertTrue(AppUpdate.isNewer(build: "202611222300", than: "202611222226"))
+        XCTAssertFalse(AppUpdate.isNewer(build: "202611222226", than: "202611222226"))
+        XCTAssertFalse(AppUpdate.isNewer(build: "202611212359", than: "202611222226"))
+        XCTAssertFalse(AppUpdate.isNewer(build: "202611222300", than: "dev"))
+        XCTAssertFalse(AppUpdate.isNewer(build: "abc", than: "202611222226"))
+    }
+
+    func testVersionComparison() {
+        XCTAssertEqual(AppUpdate.compareVersions("0.3", "0.3.0"), .orderedSame)
+        XCTAssertEqual(AppUpdate.compareVersions("0.3.1", "0.3.0"), .orderedDescending)
+        XCTAssertEqual(AppUpdate.compareVersions("0.10.0", "0.9.9"), .orderedDescending)
+        XCTAssertEqual(AppUpdate.compareVersions("0.2.9", "0.3.0"), .orderedAscending)
+    }
+
+    func testValidation() {
+        let cur = ("0.3.0", "202611222226")
+        XCTAssertEqual(try? AppUpdate.validate(info: info(), currentVersion: cur.0, currentBuild: cur.1).get(),
+                       AppUpdate.Candidate(version: "0.3.0", build: "202611222300"))
+        XCTAssertEqual(AppUpdate.validate(info: info("app.sunpulse.dev"), currentVersion: cur.0, currentBuild: cur.1),
+                       .failure(.wrongBundle("app.sunpulse.dev")))
+        XCTAssertEqual(AppUpdate.validate(info: info("app.sunpulse", "0.2.9"), currentVersion: cur.0, currentBuild: cur.1),
+                       .failure(.olderVersion("0.2.9")))
+        XCTAssertEqual(AppUpdate.validate(info: info("app.sunpulse", "0.3.0", "202611222226"), currentVersion: cur.0, currentBuild: cur.1),
+                       .failure(.notNewer("202611222226")))
+        XCTAssertEqual(AppUpdate.validate(info: nil, currentVersion: cur.0, currentBuild: cur.1), .failure(.unreadable))
+        XCTAssertEqual(AppUpdate.validate(info: ["CFBundleIdentifier": "app.sunpulse"], currentVersion: cur.0, currentBuild: cur.1),
+                       .failure(.unreadable))
+    }
+
+    func testScriptArguments() {
+        let args = AppUpdate.scriptArguments(script: "/Applications/SunPulse.app/Contents/Resources/update.sh", pid: 4242,
+                                             staged: "/tmp/x y/SunPulse.app", destination: "/Applications/SunPulse.app",
+                                             errorFile: "/Users/u/Library/Application Support/SunPulse/update-error.txt")
+        XCTAssertEqual(args, ["/Applications/SunPulse.app/Contents/Resources/update.sh", "4242", "/tmp/x y/SunPulse.app",
+                              "/Applications/SunPulse.app", "app.sunpulse.sunpulsed",
+                              "/Users/u/Library/Application Support/SunPulse/update-error.txt"])
+    }
+}

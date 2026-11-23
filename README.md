@@ -81,6 +81,21 @@ cat ~/Library/Application\ Support/SunPulse/api-token
 
 所有响应都是 `{"data": …}`，时间为 UTC epoch 秒，不含任何语言文字。
 
+## App 内更新
+
+正式版 App 每 60 秒查看一次 `~/WorkSpace/SunPulse/build/SunPulse.app`（路径可在 设置 › 关于 修改）。
+那里的构建号比正在运行的大、bundle id 是 `app.sunpulse`、版本号不降时，窗口顶部出现蓝色横幅「立即更新」，
+菜单栏弹窗里也有提示。点击后 App 把新包复制到临时目录并再校验一次，启动 `Contents/Resources/update.sh`
+后退出；脚本等 App 退出，先装成 `SunPulse.app.new`，旧版改名 `.old`，再换上新版，重新登记，
+重启 sunpulsed，最后重新打开 App。失败会恢复旧版，下次启动时提示原因（日志在
+`~/Library/Application Support/SunPulse/update.log`）。数据库、设置、令牌和密码文件不受影响。
+
+## 设备清单诊断
+
+设置 › 后台服务 ›「诊断：读取设备清单」让 sunpulsed 用已有会话发几个只读 GET（各前缀的 `/vars?match=`、
+`dl_cgi?Command=DeviceList`、`/devices/list`，配置了 `legacyHost` 时还会试旧地址），结果写到
+`~/Library/Application Support/SunPulse/inventory.json`：序列号只留后 4 位，不含密码、Wi‑Fi 等字段。
+
 ## 多语言
 
 源语言为简体中文，另有英文。文案放在 `Localizable.xcstrings`（String Catalog）。API 和数据库只保存告警代码与参数（如 `panel.silent`、`{"panel":"B6","minutes":"47"}`），由各前端翻译。

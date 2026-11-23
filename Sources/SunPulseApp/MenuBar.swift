@@ -18,6 +18,7 @@ struct MenuBarView: View {
                 Spacer()
                 StatusChip()
             }
+            UpdateHint()
             EnergyFlowView(live: live, ratedKW: model.ratedKW, mini: true, animate: model.popoverVisible,
                            phase: model.dayPhase(), nightCaption: model.nightCaption())
                 .frame(height: 120)

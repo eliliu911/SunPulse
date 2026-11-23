@@ -350,6 +350,7 @@ struct SettingsPage: View {
             }
             Section(L("settings.about")) {
                 LabeledContent(L("settings.appVersion"), value: AppVersion.display)
+                UpdateSettingsRows()
                 LabeledContent(L("settings.daemonVersion"), value: model.status?.version ?? L("settings.daemonVersion.unknown"))
                 if model.status != nil, model.status?.version == nil {
                     Text(L("settings.daemonVersion.old")).font(.caption).foregroundStyle(T.warn)

@@ -86,6 +86,7 @@ struct RootView: View {
             ZStack {
                 AppBackground()
                 VStack(spacing: 0) {
+                    UpdateBanner()
                     DemoBanner()
                     ConnectionBanner()
                     Group {

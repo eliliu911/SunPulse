@@ -74,13 +74,15 @@ struct SunPulseApp: App {
     @State private var model = AppModel()
     @State private var menuBarImage = MenuBarImage()
     @State private var service = ServiceController()
+    @State private var updater = Updater()
 
     var body: some Scene {
         WindowGroup(id: "main") {
             RootView()
                 .environment(model)
                 .environment(service)
-                .task { model.start(); menuBarImage.attach(model) }
+                .environment(updater)
+                .task { model.start(); menuBarImage.attach(model); updater.start() }
                 .task { await service.bootstrapIfNeeded() }
                 // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
                 .frame(minWidth: 900, minHeight: 548)
@@ -95,7 +97,7 @@ struct SunPulseApp: App {
         // MenuBarImage mirrors the setting instead.
         MenuBarExtra(isInserted: Binding(get: { menuBarImage.show },
                                          set: { UserDefaults.standard.set($0, forKey: MenuBarKeys.show) })) {
-            MenuBarView().environment(model).task { model.start() }
+            MenuBarView().environment(model).environment(updater).task { model.start(); updater.start() }
         } label: {
             MenuBarLabel(store: menuBarImage)
                 .task { menuBarImage.attach(model); model.start() }

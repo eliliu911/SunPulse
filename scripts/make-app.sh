@@ -52,6 +52,9 @@ for l in zh-Hans en; do mkdir -p "$APP/Contents/Resources/$l.lproj"; done
 if (( ! DEV )); then
     mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Library/LaunchAgents"
     cp "$BIN/sunpulsed" "$APP/Contents/Helpers/sunpulsed"
+    # In-app update (Settings › About / update banner) runs this with /bin/sh after the app quits.
+    # It lives in Resources: anything in Helpers must be signed code, Resources is sealed data.
+    install -m 0755 scripts/update.sh "$APP/Contents/Resources/update.sh"
     cat > "$APP/Contents/Library/LaunchAgents/app.sunpulse.sunpulsed.plist" <<AGENT
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
