@@ -6844,6 +6844,23 @@
           }
         }
       }
+    },
+    "gateway.clock.vsMac": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相对本机"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs this Mac"
+          }
+        }
+      }
     }
   }
 }

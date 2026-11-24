@@ -5,6 +5,16 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.5.2] - 2026-11-23
+
+### 简体中文
+- 网关与电表页改为统一网格：CPU、闪存磨损、时钟偏差三张卡等宽等高，时钟偏差卡与其他卡结构一致（含读取延迟曲线）；两张电表卡等高并与上方对齐。
+- 固件版本完整显示（窄窗口时换行，悬停可看全文）。
+
+### English
+- Gateway & Meters uses one grid: CPU, flash wear and clock offset cards share width and height, the clock card matches the others (with the latency sparkline), and the two meter cards line up with them at equal height.
+- The firmware version is shown in full (wraps in a narrow window; full text on hover).
+
 ## [0.5.1] - 2026-11-23
 
 ### 简体中文

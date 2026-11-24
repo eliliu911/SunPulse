@@ -190,25 +190,38 @@ struct AlertsPage: View {
 
 struct GatewayPage: View {
     @Environment(AppModel.self) private var model
+    static let spacing: CGFloat = 14
 
     var body: some View {
         let gw = model.gateway
         Page(header: nil) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 14)], spacing: 14) {
-                ringCard(title: L("gateway.cpu"), fraction: (gw?.cpuPercent ?? 0) / 100, value: gw?.cpuPercent.map { ($0 / 100).percent } ?? "—",
-                         color: T.home, lines: [(L("gateway.firmware"), gw?.softwareVersion), (L("gateway.uptime"), gw?.uptimeSeconds.map(uptime)),
-                                                (L("gateway.ram"), gw?.ramPercent.map { ($0 / 100).percent }), (L("gateway.model"), gw?.model)])
-                ringCard(title: L("gateway.flashWear"), fraction: (gw?.flashWearPercent ?? 0) / 100,
-                         value: gw?.flashWearPercent.map { ($0 / 100).percent } ?? "—",
-                         color: (gw?.flashWearPercent ?? 0) >= 80 ? T.alert : T.export, threshold: 0.8,
-                         lines: [(L("gateway.threshold"), "80%"), (L("gateway.flash"), gw?.flashPercent.map { ($0 / 100).percent }),
-                                 (L("gateway.session"), sessionState), (L("gateway.hardware"), gw?.hardwareVersion)])
-                clockCard
+            // One grid: three equal columns of equal height on top; the meters below in two equal
+            // columns with the same outer edges (each 1.5 of the top columns).
+            EqualRow {
+                GatewayCard(title: L("gateway.cpu"), lines: [
+                    (L("gateway.firmware"), gw?.softwareVersion), (L("gateway.uptime"), gw?.uptimeSeconds.map(uptime)),
+                    (L("gateway.ram"), gw?.ramPercent.map { ($0 / 100).percent }), (L("gateway.model"), gw?.model)]) {
+                    ringFigure(fraction: (gw?.cpuPercent ?? 0) / 100, value: gw?.cpuPercent.map { ($0 / 100).percent } ?? "—", color: T.home)
+                }
+                GatewayCard(title: L("gateway.flashWear"), lines: [
+                    (L("gateway.threshold"), "80%"), (L("gateway.flash"), gw?.flashPercent.map { ($0 / 100).percent }),
+                    (L("gateway.session"), sessionState), (L("gateway.hardware"), gw?.hardwareVersion)]) {
+                    ringFigure(fraction: (gw?.flashWearPercent ?? 0) / 100, value: gw?.flashWearPercent.map { ($0 / 100).percent } ?? "—",
+                               color: (gw?.flashWearPercent ?? 0) >= 80 ? T.alert : T.export, threshold: 0.8)
+                }
+                GatewayCard(title: L("gateway.clock"), lines: [
+                    (L("gateway.latency"), model.latencyHistory.last.map { "\(Int($0)) ms" })],
+                    note: L("gateway.clock.note")) {
+                    clockFigure
+                } footer: {
+                    Sparkline(values: model.latencyHistory, color: T.home).frame(height: 30)
+                }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 14)], spacing: 14) {
-                ForEach(model.meters) { MeterCard(meter: $0) }
+            if model.meters.isEmpty {
+                Text(L("chart.empty")).foregroundStyle(T.text3).card()
+            } else {
+                EqualRow { ForEach(model.meters) { MeterCard(meter: $0) } }
             }
-            if model.meters.isEmpty { Text(L("chart.empty")).foregroundStyle(T.text3).card() }
         }
     }
 
@@ -220,47 +233,26 @@ struct GatewayPage: View {
         }
     }
 
-    func ringCard(title: String, fraction: Double, value: String, color: Color, threshold: Double? = nil,
-                  lines: [(String, String?)]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(text: title)
-            HStack(spacing: 16) {
-                ZStack {
-                    Ring(fraction: fraction, color: color, lineWidth: 10)
-                    if let threshold {
-                        Rectangle().fill(T.warn).frame(width: 2, height: 14).offset(y: -39)
-                            .rotationEffect(.degrees(360 * threshold))
-                    }
-                    Text(value).font(T.number(18))
-                }
-                .frame(width: 92, height: 92)
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-                    ForEach(lines, id: \.0) { l in
-                        GridRow {
-                            Text(l.0).font(.system(size: 11)).foregroundStyle(T.text2)
-                            Text(l.1 ?? "—").font(T.mono(11)).foregroundStyle(T.text).lineLimit(1)
-                        }
-                    }
-                }
+    func ringFigure(fraction: Double, value: String, color: Color, threshold: Double? = nil) -> some View {
+        ZStack {
+            Ring(fraction: fraction, color: color, lineWidth: 10)
+            if let threshold {
+                Rectangle().fill(T.warn).frame(width: 2, height: 14).offset(y: -39)
+                    .rotationEffect(.degrees(360 * threshold))
             }
+            Text(value).font(T.number(18))
         }
-        .card()
     }
 
-    var clockCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CardTitle(text: L("gateway.clock"))
-            Text(model.live?.clockOffset.map(offset) ?? "—")
-                .font(T.mono(30, .semibold)).foregroundStyle(abs(model.live?.clockOffset ?? 0) > 120 ? T.warn : T.text)
-            Text(L("gateway.clock.note")).font(.system(size: 11)).foregroundStyle(T.text2)
-            HStack {
-                Text(L("gateway.latency")).font(.system(size: 10)).foregroundStyle(T.text3)
-                Spacer()
-                Text(model.latencyHistory.last.map { "\(Int($0)) ms" } ?? "—").font(T.mono(10)).foregroundStyle(T.text2)
-            }
-            Sparkline(values: model.latencyHistory, color: T.home).frame(height: 30)
+    /// Same 92 pt figure slot as the rings: the offset as the big value.
+    var clockFigure: some View {
+        let off = model.live?.clockOffset
+        return VStack(spacing: 2) {
+            Text(off.map(offset) ?? "—")
+                .font(T.mono(17, .semibold)).foregroundStyle(abs(off ?? 0) > 120 ? T.warn : T.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(L("gateway.clock.vsMac")).font(.system(size: 10)).foregroundStyle(T.text3)
         }
-        .card()
     }
 
     func offset(_ s: Int64) -> String {
@@ -274,6 +266,72 @@ struct GatewayPage: View {
     }
 }
 
+/// Children side by side in equal-width columns, all as tall as the tallest.
+struct EqualRow<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(alignment: .top, spacing: GatewayPage.spacing) { content }
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Gateway card: title, a 92 pt figure on the left, label / value rows on the right; values wrap
+/// instead of truncating (full text also in the tooltip).
+struct GatewayCard<Figure: View, Footer: View>: View {
+    var title: String
+    var lines: [(String, String?)]
+    var note: String? = nil
+    @ViewBuilder var figure: Figure
+    @ViewBuilder var footer: Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardTitle(text: title)
+            // Figure beside the details when the column is wide enough, above them when not.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    figure.frame(width: 92, height: 92)
+                    details(valueMinWidth: 120)
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    figure.frame(width: 92, height: 92).frame(maxWidth: .infinity)
+                    details(valueMinWidth: 0)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card()
+    }
+
+    private func details(valueMinWidth: CGFloat) -> some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                        ForEach(lines, id: \.0) { l in
+                            GridRow(alignment: .firstTextBaseline) {
+                                Text(l.0).font(.system(size: 11)).foregroundStyle(T.text2).fixedSize()
+                                Text(l.1 ?? "—").font(T.mono(11)).foregroundStyle(T.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(minWidth: valueMinWidth, alignment: .leading)
+                                    .help(l.1 ?? "")
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                    if let note {
+                        Text(note).font(.system(size: 11)).foregroundStyle(T.text2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    footer
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension GatewayCard where Footer == EmptyView {
+    init(title: String, lines: [(String, String?)], note: String? = nil, @ViewBuilder figure: () -> Figure) {
+        self.init(title: title, lines: lines, note: note, figure: figure, footer: { EmptyView() })
+    }
+}
+
 struct MeterCard: View {
     var meter: APIMeter
     var body: some View {
@@ -281,7 +339,6 @@ struct MeterCard: View {
         let color = isProd ? T.solar : T.importC
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                IconBadge(symbol: isProd ? "sun.max.fill" : "bolt.horizontal.fill", color: color)
                 CardTitle(text: isProd ? L("meter.production") : meter.kind == "consumption" ? L("meter.consumption") : L("meter.unknown"))
                 Spacer()
                 Text("…" + meter.serial.suffix(4)).font(T.mono(10)).foregroundStyle(T.text3)
@@ -298,6 +355,7 @@ struct MeterCard: View {
                 row(L("meter.net"), meter.netKWh.map { $0.fixed(1) + " kWh" })
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card()
     }
     func pair(_ a: Double?, _ b: Double?, _ d: Int, _ u: String) -> String? {
