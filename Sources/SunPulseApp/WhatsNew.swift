@@ -81,6 +81,9 @@ struct UpdatedBanner: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .background(T.home)
+            } else {
+                // Zero-height placeholder: an empty Group has no view, so onAppear would never run.
+                Color.clear.frame(height: 0)
             }
         }
         .onAppear {

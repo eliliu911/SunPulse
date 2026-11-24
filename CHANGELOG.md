@@ -5,6 +5,14 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.5.1] - 2026-11-23
+
+### 简体中文
+- 修复更新后“已更新到 x.y.z · 查看更新内容”提示不显示的问题。
+
+### English
+- Fixed the one-time “Updated to x.y.z · What’s new” note not appearing after an update.
+
 ## [0.5.0] - 2026-11-23
 
 First shipped as build 202611231610 (shown as 0.3.0); re-released as 0.5.0.
