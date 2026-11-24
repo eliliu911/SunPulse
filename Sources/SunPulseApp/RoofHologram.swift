@@ -298,7 +298,9 @@ struct RoofFrame {
     var tempC: [String: Double] = [:]
     var thermal = ThermalScale(lo: 0, hi: 12)
     /// Panels at least the hot-spot threshold above the median temperature at this moment.
-    var hotspots: [String: Double] = [:]   // serial → °C above the median
+    var hotspots: [String: Double] = [:]   // serial → °C above its facing's median
+    /// Facings with too few readings to judge.
+    var unjudged: [PanelOrientation.Facing] = []
 }
 
 /// Iron colour ramp for the thermal view, over a range fitted to the current temperatures.

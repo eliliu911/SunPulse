@@ -56,6 +56,18 @@ extension AppModel {
         roofLayout?.arrays.first { $0.group == name }.flatMap { PanelOrientation.Facing(azimuth: $0.azimuth) }
     }
 
+    /// Each panel's facing from its current array (confirmed, or the most likely one).
+    var panelFacings: [String: PanelOrientation.Facing] {
+        var out: [String: PanelOrientation.Facing] = [:]
+        for o in orientations { if let f = facing(ofArray: o.array) { out[o.serial] = f } }
+        return out
+    }
+
+    /// Hot spots among these temperatures, each panel against its own facing.
+    func hotSpots(_ temps: [String: Double]) -> HotSpots.Result {
+        HotSpots.find(temps: temps, facing: panelFacings, delta: hotspotDeltaC)
+    }
+
     /// Probability that the panel is in its current array's orientation.
     func confidence(_ o: PanelOrientation) -> Double { facing(ofArray: o.array).map { o.probability($0) } ?? 0 }
 

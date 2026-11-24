@@ -224,10 +224,12 @@ struct RoofHologramCard: View {
                 Text(String(format: L("roof.thermal.stats"), (temps.values.reduce(0, +) / Double(temps.count)).fixed(1), label(h.key), h.value.fixed(0)))
                     .foregroundStyle(pal.text.opacity(0.85))
             }
-            if !frame.hotspots.isEmpty {
-                let list = frame.hotspots.sorted { $0.value > $1.value }.map { label($0.key) + " +" + $0.value.fixed(0) + "°" }
-                Text("⚠ " + String(format: L("roof.thermal.hotspots"), list.joined(separator: ", ")))
+            ForEach(frame.hotspots.sorted { $0.value > $1.value }, id: \.key) { s, d in
+                Text("⚠ " + String(format: L("roof.thermal.hotspot"), label(s), d.fixed(0)))
                     .font(.system(size: 9.5, weight: .semibold)).foregroundStyle(pal.red)
+            }
+            ForEach(frame.unjudged, id: \.self) { f in
+                Text(String(format: L("roof.thermal.unjudged"), f.title)).foregroundStyle(pal.text.opacity(0.65))
             }
             Text(L("roof.thermal.note")).foregroundStyle(pal.text.opacity(0.55))
         }
@@ -426,9 +428,9 @@ struct RoofHologramCard: View {
         // Inverters do not report at night: no temperature then.
         if f.night { f.tempC = [:] }
         f.thermal = ThermalScale.fit(Array(f.tempC.values))
-        if f.tempC.count >= 5, let med = PanelAnalysis.median(Array(f.tempC.values)) {
-            for (s, c) in f.tempC where c - med >= model.hotspotDeltaC { f.hotspots[s] = c - med }
-        }
+        let hot = model.hotSpots(f.tempC)
+        f.hotspots = hot.hot
+        f.unjudged = hot.unjudged
         for o in model.orientations { f.arrayKW[o.array, default: 0] += f.kW[o.serial] ?? 0 }
     }
 
@@ -663,6 +665,10 @@ struct PanelOrientationSection: View {
                     }
                 }
                 metrics
+                if let d = liveHotspot {
+                    Label(String(format: L("roof.thermal.hotspot"), panel?.label ?? "", d.fixed(0)), systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(pal.red)
+                }
                 if !today.isEmpty { curve(pal) }
                 HStack(spacing: 8) {
                     if !o.confirmed, let facing {
@@ -693,6 +699,13 @@ struct PanelOrientationSection: View {
             }
             .subCard()
         }
+    }
+
+    /// °C above the same-facing median right now, when this panel is a hot spot.
+    var liveHotspot: Double? {
+        var temps: [String: Double] = [:]
+        for p in model.panelSummary.panels where p.isReporting { if let c = p.inverter.heatsinkC { temps[p.id] = c } }
+        return model.hotSpots(temps).hot[serial]
     }
 
     /// Power, today, peak and temperature (heat-sink of the microinverter).

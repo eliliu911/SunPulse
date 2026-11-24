@@ -5,6 +5,14 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.1] - 2026-11-24
+
+### 简体中文
+- 热点改为和同朝向的面板比较：每块面板和同一时刻、同一朝向（按当前归属，南向两个阵列合在一起）其他面板的中位数比，高出“热点阈值”（默认 8°C）才算热点，不再因为朝阳和背阴的差别误报。某个朝向在该时刻有读数的面板少于 3 块时不判定，图例里会注明。热点文字改为“热点 P07 比同朝向高 10°”，检查器里也会显示。
+
+### English
+- Hot spots now compare panels facing the same way: each panel against the median of the other panels with the same facing at the same moment (by current assignment; both south arrays together), so sun-facing panels are no longer flagged just for facing the sun. A facing with fewer than 3 readings at that moment is not judged, and the legend says so. Hot-spot text reads "Hot spot P07: 10° above its facing", in the inspector too.
+
 ## [0.8.0] - 2026-11-24
 
 ### 简体中文

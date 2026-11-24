@@ -8868,23 +8868,6 @@
         }
       }
     },
-    "roof.thermal.hotspots": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "热点 %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hot spot %@"
-          }
-        }
-      }
-    },
     "roof.thermal.note": {
       "extractionState": "manual",
       "localizations": {
@@ -9017,6 +9000,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Off"
+          }
+        }
+      }
+    },
+    "roof.thermal.hotspot": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热点 %@ 比同朝向高 %@°"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hot spot %@: %@° above its facing"
+          }
+        }
+      }
+    },
+    "roof.thermal.unjudged": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@向样本不足，不判定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-facing: too few panels, not judged"
           }
         }
       }
