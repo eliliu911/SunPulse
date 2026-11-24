@@ -24,12 +24,14 @@ without one. The app shows the latest entries in Settings › About.
 - PVS6 只从子配电盘取电并监控：到子配电盘画成一条细实线（15A 供电/通信），到主配电盘的互感器是细虚线，没有发电电流流经它。
 - 墙上设备说明加上设计图里的额定值：子配电盘 125A 主接线柱、PV 20A×2、监控 15A，AC.1 线缆；交流断路器 60A 无熔断、AC.2 线缆；主配电盘 225A 母排、200A 主断、PV 40A。额定值写在本机布局文件里，不在代码中。
 - 站点位置改为卫星图量得的屋顶中心（数据库保留 4 位小数，设置页仍显示 2 位），并新增“房屋旋转角”设置：全息图整体按它旋转，阵列实际方位角 = 设计方位 + 旋转角，用于太阳位置、日出日落、晴天发电估算和面板归属分析。本次量得旋转角约 0°。
+- 修复：App 每次启动都会把站点坐标四舍五入回 2 位小数；现在保留 4 位。站点种子文件新增 `overrides`，用于写入用户确认的测量值（同一 id 只应用一次，可以覆盖已有设置）。
 
 ### English
 - Rechecked the roof view's wiring against the plan set: string 2 now runs west from AR-01's top panel to the south end of AR-03 and then north along the west slope to the J-Box (it used to run straight up the west eave). The other roof conduits and the current direction J-Box → sub-panel → AC disconnect → main panel → grid / house already matched. Wall boxes are wired in electrical order, not in the order they hang on the wall.
 - The PVS6 only takes power from the sub-panel and monitors: a thin solid line to the sub-panel (15 A supply / comms) and a thin dashed line to the main panel's CTs; no generated current flows through it.
 - Wall-box callouts show the ratings from the drawings: sub-panel 125 A main lugs, PV 20 A ×2, monitor 15 A, AC.1 run; AC disconnect 60 A non-fused, AC.2 run; main panel 225 A bus, 200 A main, PV 40 A. The ratings live in the local layout file, not in code.
 - The site location is now the roof centre measured on satellite imagery (stored to 4 decimals; Settings still shows 2), and a new house-rotation setting turns the whole roof view; each array's real azimuth = drawn azimuth + rotation, used for the sun position, sunrise / sunset, the clear-day estimate and the panel assignment analysis. The rotation measured this time is about 0°.
+- Fixed: the app rounded the site coordinates back to 2 decimals on every launch; they now keep 4. The site seed file gains `overrides` for values the user confirmed (applied once per id, even over existing settings).
 
 ## [0.8.2] - 2026-11-24
 
@@ -59,6 +61,7 @@ without one. The app shows the latest entries in Settings › About.
 - 热点：比同一时刻所有面板中位数高出阈值（默认 8°C，可在设置里调整）的面板外圈红色脉动描边，图例列出热点面板和高出的度数。图例还显示色带范围、均温和最热的面板，并注明这是微逆散热片温度，不是电池片表面温度。
 - 检查器的方位卡片里，当日曲线叠加了温度（右轴）。
 - “重试”按钮现在会让后台立即读一次 PVS6，不用等到下一次自动重试。
+- 接口：`/api/v1/history/inverter` 返回每个时段的散热片温度 `heatsinkC`；新增 `POST /api/v1/poll`（需要令牌），让后台立即轮询一次。
 
 ### English
 - New Thermal switch on the roof view: panels are coloured by their microinverter's heat-sink temperature (an iron ramp fitted to the current coolest and hottest panel); hotter panels are more opaque with a soft heat glow beneath, each shows its temperature, and panels without a reading are grey-hatched and marked "No data". The switch is independent of the three colour modes and is remembered.
@@ -66,6 +69,7 @@ without one. The app shows the latest entries in Settings › About.
 - Hot spots: a panel at least the threshold (8 °C by default, adjustable in Settings) above the median of all panels at the same moment gets a pulsing red outline, and the legend lists them with how much hotter they are. The legend also shows the ramp's range, the mean and the hottest panel, and notes that this is heat-sink temperature, not cell surface temperature.
 - The Orientation card in the inspector overlays today's temperature on its curve (right axis).
 - Retry now makes the background service read the PVS6 right away instead of waiting for the next automatic retry.
+- API: `/api/v1/history/inverter` returns the heat-sink temperature `heatsinkC` per interval; new `POST /api/v1/poll` (token required) asks the background service to poll at once.
 
 ## [0.7.2] - 2026-11-24
 
@@ -73,11 +77,13 @@ without one. The app shows the latest entries in Settings › About.
 - 修复扫描环卡顿；电流线恢复虚线流动动画（浅色模式也清晰）。动画有了自己的时钟：只要窗口看得见就一直走，不再因为 SunPulse 不是当前 App 或没有操作而停下；窗口被遮挡、隐藏或开启“减少动态效果”时才暂停。
 - 修复同时出现多个主窗口。主窗口改为单窗口：点 Dock 图标、菜单栏“打开 SunPulse”、更新后重启都只会把已有窗口拿到前面（最小化的会还原），没有窗口时才新建；去掉了“新建窗口”（⌘N）。窗口位置和大小仍会记住。
 - 屋顶全息图右侧栏与顶部控件应用统一样式：电路、阵列汇总、操作分成三张小卡片；阵列表格带朝向色点、功率单位和“已确认 x/y”；视图和着色模式改为胶囊分段控件；顶部统计改为小卡。检查器的“方位”部分加了功率、今日、达峰、温度四格和当日曲线。
+- 电流点划线、扫描环、状态灯和太阳光晕改由 Core Animation 图层播放，在系统合成器里按 20–30 帧运行，App 自身不再逐帧重画，空闲时占用很低。
 
 ### English
 - Fixed the scan ring stalling; the current lines flow as dot-dashes again (clearly in light mode too). The animation has its own clock: it runs whenever the window can be seen, no longer stopping when SunPulse isn't the frontmost app or nobody is interacting; it pauses only when the window is covered or hidden, or with Reduce Motion.
 - Fixed several main windows appearing at once. The main window is now a single window: the Dock icon, the menu bar's Open SunPulse and the relaunch after an update bring the existing window to the front (restoring it if minimised) and only create one when there is none; New Window (⌘N) is gone. The window's position and size are still remembered.
 - The roof view's side column and header controls use the app's styling: circuits, array summary and actions as three small cards; the array table shows facing colour dots, power with its unit and "confirmed x/y"; view and colour mode are capsule segmented controls; the header figures are small stat cards. The inspector's Orientation section adds power, today, peak and temperature tiles and today's curve.
+- The current dot-dashes, scan ring, status light and sun halo now run as Core Animation layers in the window server at 20–30 fps; the app no longer redraws every frame, so it stays light when idle.
 
 ## [0.7.1] - 2026-11-23
 
