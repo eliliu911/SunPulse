@@ -32,6 +32,7 @@ struct OnboardingView: View {
                     RatedPowerRow()
                 }
                 LocationSettingsSection()
+                Section { Text(L("onboarding.location.optional")).font(.caption).foregroundStyle(T.text3) }
             }
             .formStyle(.grouped)
             HStack {

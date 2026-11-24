@@ -111,6 +111,11 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
             requestTimeout != o.requestTimeout
     }
 
+    /// Configured location, else the time zone's representative city (estimate).
+    public var location: SiteLocation {
+        SiteLocation.resolve(latitude: latitude, longitude: longitude, timeZone: resolvedTimeZone)
+    }
+
     public var resolvedTimeZone: TimeZone {
         timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
     }

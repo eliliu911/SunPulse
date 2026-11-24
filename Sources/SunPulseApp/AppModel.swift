@@ -33,6 +33,11 @@ final class AppModel {
     var yesterdaySameTime: HourTotals?
     var todayPower: [APIPowerPoint] = []
     var todayHours: [HourEnergy] = []
+    /// Data gaps today (energy known only in total) — hourly bars mark these hours as missing.
+    var todayGaps: [APIEnergyGap] = []
+    /// Suggested panel → array assignment (refreshed every 10 minutes; nil = older sunpulsed).
+    var assignment: APIAssignment?
+    @ObservationIgnored private var lastAssignment = Date.distantPast
     var lastUpdate: Date?
     /// Recent live-poll round trips (ms), newest last.
     var latencyHistory: [Double] = []
@@ -141,21 +146,58 @@ final class AppModel {
 
     static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
 
+    /// Coordinates from the city list / current location / manual entry, with where they came from.
+    func setLocation(latitude lat: Double?, longitude lon: Double?, source: String, city: String? = nil) {
+        latitude = lat.map(Self.round2)
+        longitude = lon.map(Self.round2)
+        site.set([Key.locationSource: (lat == nil && lon == nil) ? nil : source, Key.locationCity: city])
+    }
+
+    /// A city sets the coordinates and its time zone.
+    func setLocation(city c: City) {
+        let name = uiIsEnglish ? c.nameEN : c.nameZH
+        setLocation(latitude: c.latitude, longitude: c.longitude, source: "city", city: name)
+        setTimeZone(c.timeZone == TimeZone.current.identifier ? nil : c.timeZone)
+    }
+
+    func clearLocation() { setLocation(latitude: nil, longitude: nil, source: "manual") }
+
+    /// nil = follow the system time zone. sunpulsed restarts itself for a new zone (local days).
+    func setTimeZone(_ id: String?) {
+        guard site.settings[Key.timeZone] != id else { return }
+        site.set(Key.timeZone, id)
+    }
+
     private func storeCoordinate(_ path: ReferenceWritableKeyPath<AppModel, Double?>, _ key: String, _ v: Double?, limit: Double) {
         if let v, (!v.isFinite || abs(v) > limit) { self[keyPath: path] = nil; return }
         if let v, Self.round2(v) != v { self[keyPath: path] = Self.round2(v); return } // re-enters with the rounded value
-        site.set(key, v.map(SiteSettings.text))
+        let text = v.map(SiteSettings.text)
+        guard site.settings[key] != text else { return } // unchanged: never rewrite (or clear) the stored value
+        site.set(key, text)
     }
 
-    /// Day / night now (moon icon, no pulse at night). Location → sun elevation; else PV threshold.
+    /// Where the sun is computed from: the configured location, else the time zone's
+    /// representative city ("按时区估算"). Never the power curve.
+    var location: SiteLocation { SiteLocation.resolve(latitude: latitude, longitude: longitude, timeZone: siteTimeZone) }
+
+    /// The site's time zone (Settings › 位置), else the Mac's.
+    var siteTimeZone: TimeZone { site.settings[SiteSettings.Key.timeZone].flatMap(TimeZone.init(identifier:)) ?? .current }
+
+    /// Day / night (moon icon, no pulse at night): solar elevation at `location`; a producing array
+    /// (PV ≥ 0.05 kW) is never night. PV for other moments comes from today's curve.
     func dayPhase(at date: Date = Date()) -> DayPhase {
-        DayPhase.current(at: date, latitude: latitude, longitude: longitude,
-                         pvKW: live?.pvKW, ratedKW: ratedKW)
+        let pv: Double? = abs(date.timeIntervalSinceNow) < 120 ? live?.pvKW
+            : todayPower.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
+                .flatMap { abs($0.date.timeIntervalSince(date)) < 900 ? $0.pvKW : nil }
+        let loc = location
+        return DayPhase.current(at: date, latitude: loc.latitude, longitude: loc.longitude, timeZone: siteTimeZone,
+                                pvKW: pv, ratedKW: ratedKW)
     }
 
-    /// Today's sunrise / sunset; nil without a location.
+    /// Today's sunrise / sunset at `location` (set or estimated).
     func solarDay(for date: Date = Date()) -> SolarClock.Day? {
-        coordinate.map { SolarClock.day(for: date, latitude: $0.lat, longitude: $0.lon, timeZone: .current) }
+        let loc = location
+        return SolarClock.day(for: date, latitude: loc.latitude, longitude: loc.longitude, timeZone: siteTimeZone)
     }
 
     /// "夜间 · 日出 06:41" (sunrise only with a location).
@@ -165,7 +207,8 @@ final class AppModel {
     }
 
     func nextSunrise(after date: Date = Date()) -> Date? {
-        coordinate.flatMap { DayPhase.nextSunrise(after: date, latitude: $0.lat, longitude: $0.lon) }
+        let loc = location
+        return DayPhase.nextSunrise(after: date, latitude: loc.latitude, longitude: loc.longitude, timeZone: siteTimeZone)
     }
 
     static func parseLocation(_ s: String) -> (lat: Double, lon: Double)? {
@@ -191,21 +234,20 @@ final class AppModel {
         PanelSummary(inverters: inverters, now: Date(), lowPercent: panelLowPercent)
     }
 
-    /// Timeline sun arc: astronomical sunrise / sunset at the configured location; else the PV
-    /// curve's start / end; else an estimate around the time zone's mean solar noon (dashed).
+    /// Timeline sun arc: astronomical sunrise / sunset at `location` (dashed when estimated from
+    /// the time zone). Never derived from the power curve (an outage would move the sun).
     var sunWindow: (rise: Date, set: Date, estimated: Bool) {
         let start = LocalDay.start(Date())
+        let est = location.estimated
         if let d = solarDay() {
             switch d.kind {
-            case .normal: if let r = d.sunrise, let s = d.sunset { return (r, s, false) }
-            case .midnightSun: return (start, start.addingTimeInterval(86_400), false)
-            case .polarNight: return (d.solarNoon, d.solarNoon, false)
+            case .normal: if let r = d.sunrise, let s = d.sunset { return (r, s, est) }
+            case .midnightSun: return (start, start.addingTimeInterval(86_400), est)
+            case .polarNight: return (d.solarNoon, d.solarNoon, est)
             }
         }
-        if let w = Replay.solarWindow(todayPower) { return (w.rise, w.set, false) }
-        let tz = TimeZone.current
-        let noon = start.addingTimeInterval(12 * 3600 + tz.daylightSavingTimeOffset(for: start))
-        return (noon.addingTimeInterval(-5.25 * 3600), noon.addingTimeInterval(5.25 * 3600), true)
+        let noon = start.addingTimeInterval(12 * 3600)
+        return (noon.addingTimeInterval(-6 * 3600), noon.addingTimeInterval(6 * 3600), true)
     }
 
     var pvsHost: String { deviceHost }
@@ -285,11 +327,25 @@ final class AppModel {
         } else {
             todayHours = Hourly.estimate(from: todayPower, step: 300) // older sunpulsed without slots
         }
+        todayGaps = (try? await c.energyGaps(from: start, to: now.addingTimeInterval(60))) ?? []
         inverters = (try? await c.inverters()) ?? inverters
         meters = (try? await c.meters()) ?? meters
         gateway = (try? await c.gateway()) ?? gateway
         alerts = (try? await c.alerts()) ?? alerts
+        if now.timeIntervalSince(lastAssignment) >= 600 {
+            lastAssignment = now
+            assignment = try? await c.panelAssignment()
+        }
     }
+
+    /// Fetch the assignment suggestion now (after groups changed).
+    func refreshAssignment() async {
+        lastAssignment = Date()
+        assignment = try? await client().panelAssignment()
+    }
+
+    /// Per-panel nameplate (W) from Settings, for "% of nameplate".
+    var nameplateW: Double? { site.settings.panelNameplateW }
 
     func refreshAll() async { await refreshFast(); lastSlow = .distantPast; await refreshSlow() }
 

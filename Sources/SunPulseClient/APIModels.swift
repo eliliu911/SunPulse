@@ -38,6 +38,10 @@ public struct APILive: Codable, Sendable, Equatable {
     public var deviceTs: Int64?
     /// Live poll round trip in ms (sunpulsed ≥ 0.3.0).
     public var latencyMs: Int?
+    /// PV in the same meter snapshot as grid / load (grid from the 5-minute meters).
+    public var snapshotPVKW: Double?
+    /// Age of the grid / load reading in seconds.
+    public var gridAgeS: Int64?
 
     public init(ts: Int64, pvKW: Double, gridKW: Double?, loadKW: Double?, pvSource: String = "livedata",
                 gridSource: String? = nil) {
@@ -58,8 +62,13 @@ public struct APILive: Codable, Sendable, Equatable {
     /// The three energy-flow branches, always consistent with each other (conservation):
     /// solar→home = min(pv, load), solar→grid = max(pv − load, 0), grid→home = max(load − pv, 0).
     /// Load is the home meter when present, otherwise pv + net grid.
+    /// PV for the energy-flow picture: the meter snapshot that grid and load belong to, so the three
+    /// flows balance (pv→home + grid→home = load, pv→home + pv→grid = pv). Live PV otherwise.
+    public var flowPVKW: Double { snapshotPVKW ?? pvKW }
+
+    /// Both PV and the grid feed the home when load > PV.
     public var flows: (solarToHome: Double, solarToGrid: Double, gridToHome: Double) {
-        let pv = max(0, pvKW.isFinite ? pvKW : 0)
+        let pv = max(0, flowPVKW.isFinite ? flowPVKW : 0)
         let load = max(0, loadKW ?? (pv + (gridKW ?? 0)))
         return (min(pv, load), max(pv - load, 0), max(load - pv, 0))
     }
@@ -160,6 +169,13 @@ public struct APIEnergy: Codable, Sendable, Equatable, Identifiable {
     public var importedKWh: Double
     public var exportedKWh: Double
     public var loadKWh: Double
+    /// Days only (sunpulsed ≥ 0.3.0 build 2026-11-23): data window and minutes without data.
+    public var dataFrom: Int64?
+    public var dataTo: Int64?
+    public var missingMinutes: Int?
+    public var gapMinutes: Int?
+    /// 15 minutes or more of the day without data (late start, outage, early stop).
+    public var isPartial: Bool { (missingMinutes ?? 0) >= 15 }
 
     public init(period: String, pvKWh: Double, importedKWh: Double, exportedKWh: Double, loadKWh: Double) {
         self.period = period; self.pvKWh = pvKWh; self.importedKWh = importedKWh
@@ -186,5 +202,59 @@ public struct APIEnergySlot: Codable, Sendable, Equatable {
     public init(slot: Int64, pvKWh: Double, importedKWh: Double, exportedKWh: Double, loadKWh: Double) {
         self.slot = slot; self.pvKWh = pvKWh; self.importedKWh = importedKWh
         self.exportedKWh = exportedKWh; self.loadKWh = loadKWh
+    }
+}
+
+public struct APIEnergyGap: Codable, Sendable, Equatable {
+    public var from: Int64
+    public var to: Int64
+    public var pvKWh: Double
+    public var importedKWh: Double
+    public var exportedKWh: Double
+    public init(from: Int64, to: Int64, pvKWh: Double, importedKWh: Double, exportedKWh: Double) {
+        self.from = from; self.to = to; self.pvKWh = pvKWh; self.importedKWh = importedKWh; self.exportedKWh = exportedKWh
+    }
+    public var start: Date { Date(timeIntervalSince1970: TimeInterval(from)) }
+    public var end: Date { Date(timeIntervalSince1970: TimeInterval(to)) }
+    /// Does the gap cover any part of [hourStart, hourStart + 1 h)?
+    public func overlaps(hourStart: Date) -> Bool { start < hourStart.addingTimeInterval(3600) && end > hourStart }
+}
+
+/// /panels/assignment — a suggestion; the app asks the user before assigning anything.
+public struct APIAssignment: Codable, Sendable, Equatable {
+    public struct Panel: Codable, Sendable, Equatable {
+        public var serial: String
+        public var arrayID: Int64?
+        /// high | medium | low
+        public var confidence: String
+        public var cost: Double
+        public var bestAlone: Int64?
+    }
+    public struct ArrayFit: Codable, Sendable, Equatable {
+        public var id: Int64
+        public var azimuth: Double
+        public var usedAlternate: Bool
+        public var costPrimary: Double?
+        public var costAlternate: Double?
+    }
+    public struct Cluster: Codable, Sendable, Equatable {
+        /// morning | noon | afternoon
+        public var cluster: String
+        public var serials: [String]
+        public var confidence: String
+        public var balance: Double
+    }
+    /// ready | needsFullDay | notClear | noGeometry | noData
+    public var status: String
+    public var day: String?
+    public var clearness: Double?
+    public var locationEstimated: Bool
+    public var arrays: [ArrayFit]
+    public var panels: [Panel]
+    public var clusters: [Cluster]
+    public init(status: String, day: String? = nil, clearness: Double? = nil, locationEstimated: Bool = false,
+                arrays: [ArrayFit] = [], panels: [Panel] = [], clusters: [Cluster] = []) {
+        self.status = status; self.day = day; self.clearness = clearness; self.locationEstimated = locationEstimated
+        self.arrays = arrays; self.panels = panels; self.clusters = clusters
     }
 }

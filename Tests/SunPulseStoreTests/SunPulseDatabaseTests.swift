@@ -28,7 +28,7 @@ final class SunPulseDatabaseTests: XCTestCase {
                  counters(600, pv: 10.5, imp: 100.2, exp: 50.4),
                  counters(1200, pv: 11, imp: 100.3, exp: 50.9),
                  counters(1500, pv: 0.25, imp: 100.4, exp: 51.0),        // PV counter reset
-                 counters(8 * 3600 + 60, pv: 1.25, imp: 101.4, exp: 51.0)] // next local day (00:01 PST)
+                 counters(8 * 3600 + 60, pv: 1.25, imp: 101.4, exp: 51.0)] // 8 h gap into the next local day
         for (a, b) in zip(s, s.dropFirst()) { try db.addEnergy(from: a, to: b) }
 
         let slots = try db.energySlots(from: t0, to: t0.addingTimeInterval(3600))
@@ -37,18 +37,35 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertEqual(slots[1].totals.pvKWh, 0.75, accuracy: 1e-9)
 
         let days = try db.energy(.day)
-        XCTAssertEqual(days.map(\.period), ["2026-11-22", "2026-11-23"])
+        // The gap's energy (crossing midnight) is in energy_gap only, never in one slot or day.
+        XCTAssertEqual(days.map(\.period), ["2026-11-22"])
+        let gaps = try db.energyGaps(from: t0, to: t0.addingTimeInterval(86_400))
+        XCTAssertEqual(gaps.count, 1)
+        XCTAssertEqual(gaps[0].pvKWh, 1.0, accuracy: 1e-9)
         XCTAssertEqual(days[0].pvKWh, 1.25, accuracy: 1e-9)
         XCTAssertEqual(days[0].importedKWh, 0.4, accuracy: 1e-9)
         XCTAssertEqual(days[0].exportedKWh, 1.0, accuracy: 1e-9)
         XCTAssertEqual(days[0].loadKWh, 0.65, accuracy: 1e-9)
-        XCTAssertEqual(days[1].pvKWh, 1.0, accuracy: 1e-9)
 
         let months = try db.energy(.month)
         XCTAssertEqual(months.map(\.period), ["2026-11"])
-        XCTAssertEqual(months[0].pvKWh, 2.25, accuracy: 1e-9)
+        XCTAssertEqual(months[0].pvKWh, 1.25, accuracy: 1e-9)
         XCTAssertEqual(try db.energy(.year).first?.period, "2026")
-        XCTAssertEqual(try db.energy(.day, from: "2026-11-23").map(\.period), ["2026-11-23"])
+        XCTAssertEqual(try db.energy(.day, from: "2026-11-23").map(\.period), [])
+    }
+
+    /// A gap inside one local day counts for the day but never lands in the slot after it.
+    func testGapWithinDayGoesToDayNotSlot() throws {
+        let db = try SunPulseDatabase.inMemory(timeZone: la)
+        let a = counters(-6 * 3600, pv: 10, imp: 100, exp: 50)          // 10:00 PST
+        let b = counters(-4 * 3600, pv: 12, imp: 100.5, exp: 50)        // 12:00 PST, after a 2 h gap
+        let c = counters(-4 * 3600 + 600, pv: 12.1, imp: 100.5, exp: 50)
+        try db.addEnergy(from: a, to: b); try db.addEnergy(from: b, to: c)
+        let slots = try db.energySlots(from: t0.addingTimeInterval(-7 * 3600), to: t0)
+        XCTAssertEqual(slots.reduce(0) { $0 + $1.totals.pvKWh }, 0.1, accuracy: 1e-9) // only the real slot
+        let day = try XCTUnwrap(db.energy(.day).first)
+        XCTAssertEqual(day.pvKWh, 2.1, accuracy: 1e-9)
+        XCTAssertEqual(try db.energyGaps(from: t0.addingTimeInterval(-86_400), to: t0).first?.pvKWh ?? 0, 2.0, accuracy: 1e-9)
     }
 
     func testMetersLatestPerSerial() throws {

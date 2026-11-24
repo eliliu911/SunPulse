@@ -34,7 +34,8 @@ final class DerivationTests: XCTestCase {
         XCTAssertEqual(p.pvSource, .livedata)
         XCTAssertEqual(try XCTUnwrap(p.gridKW), 1.362024, accuracy: 1e-9)
         XCTAssertEqual(p.gridSource, .meter)
-        XCTAssertEqual(try XCTUnwrap(p.loadKW), 1.362024, accuracy: 1e-9)
+        // Load from the same meter snapshot: production 0.002413 + net 1.362024.
+        XCTAssertEqual(try XCTUnwrap(p.loadKW), 1.364437, accuracy: 1e-9)
     }
 
     func testLivedataPreferredWhenFinite() throws {

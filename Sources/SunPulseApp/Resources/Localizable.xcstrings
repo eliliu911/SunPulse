@@ -4335,13 +4335,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用当前位置"
+            "value": "使用当前位置（一次）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Current Location"
+            "value": "Use Current Location (Once)"
           }
         }
       }
@@ -5151,13 +5151,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未分组，所有面板显示为“全部面板”。"
+            "value": "尚未分组，所有面板显示为“未分组”。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No groups yet — all panels show as “All Panels”."
+            "value": "No groups yet — all panels show as “Unassigned”."
           }
         }
       }
@@ -5804,6 +5804,975 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d alerts"
+          }
+        }
+      }
+    },
+    "flow.gridAge": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电网/用电数据 %d 分钟前"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid/home data %d min ago"
+          }
+        }
+      }
+    },
+    "flow.gridAge.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关每 5 分钟更新一次电表；能量流显示同一次电表读数中的光伏、电网和用电，三者相加平衡。光伏卡片显示的是每 10 秒更新的实时值。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The gateway refreshes its meters every 5 minutes; the flow shows PV, grid and home from the same meter reading so they balance. The PV card shows the live value (every 10 s)."
+          }
+        }
+      }
+    },
+    "legend.missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据缺失"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data"
+          }
+        }
+      }
+    },
+    "hourly.gapNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线期间 %1$@–%2$@：光伏 %3$@ kWh，购电 %4$@，售电 %5$@ kWh（无法按小时拆分，已计入当日合计）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline %1$@–%2$@: PV %3$@ kWh, import %4$@, export %5$@ kWh (cannot be split by hour; included in the day's total)"
+          }
+        }
+      }
+    },
+    "hourly.lateStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据从 %@ 开始，之前的小时没有数据。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data starts at %@; earlier hours have no data."
+          }
+        }
+      }
+    },
+    "hourly.gapNote.crossDay": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线期间 %1$@–%2$@（跨日）：光伏 %3$@ kWh，购电 %4$@，售电 %5$@ kWh（无法按小时或日期拆分，未计入当日合计）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline %1$@–%2$@ (across midnight): PV %3$@ kWh, import %4$@, export %5$@ kWh (cannot be split by hour or day; not in the day total)"
+          }
+        }
+      }
+    },
+    "history.completeDaysOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（仅完整日）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(complete days only)"
+          }
+        }
+      }
+    },
+    "history.partialNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 天为部分数据（*），不计入上方的自给率。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d day(s) have partial data (*) and are left out of the self-sufficiency above."
+          }
+        }
+      }
+    },
+    "history.partialFrom": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分数据（%@ 起）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial data (from %@)"
+          }
+        }
+      }
+    },
+    "history.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分数据"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial data"
+          }
+        }
+      }
+    },
+    "history.gapMinutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含 %d 分钟离线（已计入合计）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes %d min offline (counted in totals)"
+          }
+        }
+      }
+    },
+    "assign.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板方位建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel Orientation Suggestion"
+          }
+        }
+      }
+    },
+    "assign.basis": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依据 %@ 晴天曲线 · 拟合度 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on the clear day %@ · fit %@"
+          }
+        }
+      }
+    },
+    "assign.needsFullDay": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要一整天数据，明天下午可给出建议。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs a full day of data — a suggestion will be available tomorrow afternoon."
+          }
+        }
+      }
+    },
+    "assign.notClear": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近几天没有足够晴朗的完整日，晴天后再给出建议。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No clear full day recently — a suggestion follows the next clear day."
+          }
+        }
+      }
+    },
+    "assign.locationEstimated": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置按时区估算，建议的准确度会降低；请在 设置 › 位置 中设置。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The location is estimated from the time zone, which lowers accuracy; set it in Settings › Location."
+          }
+        }
+      }
+    },
+    "assign.alternate": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 实测更像%@。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ measures more like %@."
+          }
+        }
+      }
+    },
+    "assign.sameWay": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 朝向相同，同朝向阵列之间的分配无法由发电曲线区分，可在调整中互换。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ face the same way; panels cannot be told apart between them from power curves — swap them when adjusting if needed."
+          }
+        }
+      }
+    },
+    "assign.legend": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "● 绿 高置信 · 黄 中 · 红 低。不会自动应用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "● green high confidence · yellow medium · red low. Never applied automatically."
+          }
+        }
+      }
+    },
+    "assign.ignore": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignore"
+          }
+        }
+      }
+    },
+    "assign.adjust": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐个调整…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust…"
+          }
+        }
+      }
+    },
+    "assign.adjust.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "assign.acceptAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept Suggestion"
+          }
+        }
+      }
+    },
+    "assign.confirm.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按建议分配面板？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assign panels as suggested?"
+          }
+        }
+      }
+    },
+    "assign.confirm.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 %d 块面板分配到 %d 个阵列。之后可随时在面板页或 设置 › 面板分组 中修改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigns %d panels to %d arrays. You can change this any time on the Panels page or in Settings › Panel Groups."
+          }
+        }
+      }
+    },
+    "assign.confirm.apply": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分配"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assign"
+          }
+        }
+      }
+    },
+    "assign.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "assign.conf.high": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高置信：曲线明显符合该朝向"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High confidence: the curve clearly matches this orientation"
+          }
+        }
+      }
+    },
+    "assign.conf.medium": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中置信"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium confidence"
+          }
+        }
+      }
+    },
+    "assign.conf.low": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低置信：曲线与其他朝向接近（可能有遮挡）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low confidence: close to another orientation (possibly shading)"
+          }
+        }
+      }
+    },
+    "assign.clusters.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按上午 / 下午发电占比聚类；尚未设置阵列朝向时的粗略建议。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clustered by morning vs afternoon energy — a rough suggestion while no array orientation is set."
+          }
+        }
+      }
+    },
+    "assign.clusters.create": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按此创建分组"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create These Groups"
+          }
+        }
+      }
+    },
+    "orient.cluster.morning": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上午较强（偏东）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stronger in the morning (east)"
+          }
+        }
+      }
+    },
+    "orient.cluster.noon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正午"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Midday"
+          }
+        }
+      }
+    },
+    "orient.cluster.afternoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下午较强（偏西）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stronger in the afternoon (west)"
+          }
+        }
+      }
+    },
+    "location.current": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        }
+      }
+    },
+    "location.estimated": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按时区估算（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated from the time zone (%@)"
+          }
+        }
+      }
+    },
+    "location.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "城市"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "City"
+          }
+        }
+      }
+    },
+    "location.search.prompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索城市（中文或英文，离线）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search cities (offline)"
+          }
+        }
+      }
+    },
+    "location.search.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的城市，可在“高级”中手动输入经纬度。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching city — enter coordinates under Advanced."
+          }
+        }
+      }
+    },
+    "location.timeZone": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time Zone"
+          }
+        }
+      }
+    },
+    "location.timeZone.system": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随系统（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System (%@)"
+          }
+        }
+      }
+    },
+    "location.advanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级：手动输入经纬度"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced: enter coordinates"
+          }
+        }
+      }
+    },
+    "location.source.drawings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自安装图纸"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the installation drawings"
+          }
+        }
+      }
+    },
+    "location.source.gps": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前位置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "current location"
+          }
+        }
+      }
+    },
+    "location.source.manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动输入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "entered manually"
+          }
+        }
+      }
+    },
+    "location.prompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日出日落按时区估算（%@），可能偏差较大。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunrise and sunset are estimated from the time zone (%@) and may be off."
+          }
+        }
+      }
+    },
+    "location.prompt.settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置位置…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Location…"
+          }
+        }
+      }
+    },
+    "sun.estimated": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（按时区估算）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(estimated from the time zone)"
+          }
+        }
+      }
+    },
+    "onboarding.location.optional": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置可选：跳过时按时区估算日出日落，之后可在 设置 › 位置 中设置。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location is optional: if skipped, sunrise and sunset are estimated from the time zone; set it later in Settings › Location."
+          }
+        }
+      }
+    },
+    "panels.col.nameplate": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "铭牌%"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "% Rated"
+          }
+        }
+      }
+    },
+    "panels.col.nameplate.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前功率占面板铭牌 %d W 的比例"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current power as a share of the %d W panel nameplate"
+          }
+        }
+      }
+    },
+    "panels.col.nameplate.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置面板铭牌功率"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No panel nameplate set"
+          }
+        }
+      }
+    },
+    "settings.groups.geometry": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阵列"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Array"
+          }
+        }
+      }
+    },
+    "settings.groups.azimuth": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方位°"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azimuth°"
+          }
+        }
+      }
+    },
+    "settings.groups.tilt": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "倾角°"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt°"
+          }
+        }
+      }
+    },
+    "settings.groups.expected": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "块数"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panels"
           }
         }
       }

@@ -9,6 +9,7 @@ struct OverviewPage: View {
     var body: some View {
         let s = model.snapshot
         Page(header: header) {
+            LocationPrompt()
             TimelineCard()
             KPIRow(snapshot: s)
             Columns(spacing: 14) {
@@ -17,7 +18,8 @@ struct OverviewPage: View {
                 EfficiencyCard(totals: s.totals, live: s.live)
             }
             Columns(spacing: 14) {
-                HourlyEnergyCard(hours: s.hours, time: s.time)
+                HourlyEnergyCard(hours: s.hours, time: s.time, gaps: model.todayGaps,
+                                 dataFrom: model.today?.dataFrom.map { Date(timeIntervalSince1970: TimeInterval($0)) })
             } right: {
                 PowerTodayCard(time: s.time)
             }
@@ -169,7 +171,8 @@ struct SunArc: View {
                     let cx = x(sel)
                     var line = Path(); line.move(to: CGPoint(x: cx, y: 2)); line.addLine(to: CGPoint(x: cx, y: base))
                     g.stroke(line, with: .color((model.isLive ? p.text2 : p.solar).opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    if sel >= win.rise && sel <= win.set && win.set > win.rise {
+                    // Moon only when the sun is down (solar elevation) and the array is not producing.
+                    if !model.dayPhase(at: sel).isNight && win.set > win.rise {
                         let sun = arcPt(fNow)
                         g.fill(Path(ellipseIn: CGRect(x: sun.x - 9, y: sun.y - 9, width: 18, height: 18)),
                                with: .radialGradient(Gradient(colors: [p.solarBright.opacity(0.7), .clear]), center: sun, startRadius: 0, endRadius: 9))
@@ -265,6 +268,12 @@ struct EnergyFlowCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { CardTitle(text: L("overview.flow")); Spacer()
                 if let t = live?.date { Text(L("overview.updated") + " " + Clock.hms(t)).font(T.mono(10)).foregroundStyle(T.text3) }
+                // The gateway refreshes grid / home (meters) every ~5 min; the picture is that snapshot.
+                if let age = live?.gridAgeS, age >= 60 {
+                    Text(String(format: L("flow.gridAge"), Int(age / 60)))
+                        .font(T.mono(10)).foregroundStyle(T.text3)
+                        .help(L("flow.gridAge.help"))
+                }
             }
             EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.windowVisible,
                            phase: model.isLive ? model.dayPhase() : model.dayPhase(at: model.replayTime ?? Date()),
@@ -420,7 +429,28 @@ struct GridBalance: View {
 struct HourlyEnergyCard: View {
     var hours: [HourEnergy]
     var time: Date
+    /// Stretches without samples: their energy is only known in total, never put into one hour.
+    var gaps: [APIEnergyGap] = []
+    /// First sample of the day; hours before it have no data.
+    var dataFrom: Date?
     @State private var hover: Date?
+
+    /// Hours with no (or only partial) data: before the first sample, or inside a gap.
+    func isMissing(_ h: Date) -> Bool {
+        let end = h.addingTimeInterval(3600)
+        if let dataFrom, dataFrom.timeIntervalSince(LocalDay.start(time)) >= 15 * 60, h < dataFrom.addingTimeInterval(-15 * 60) {
+            return true
+        }
+        return gaps.contains { g in g.start < end.addingTimeInterval(-15 * 60) && g.end > h.addingTimeInterval(15 * 60) }
+    }
+
+    var missingHours: [Date] {
+        let start = LocalDay.start(time)
+        return (0..<24).compactMap { i in
+            let h = Calendar.current.date(byAdding: .hour, value: i, to: start)!
+            return h <= time && isMissing(h) ? h : nil
+        }
+    }
 
     struct Bar: Identifiable {
         var id: String { "\(hour.timeIntervalSince1970)-\(series)" }
@@ -452,11 +482,18 @@ struct HourlyEnergyCard: View {
                         .font(T.mono(10)).foregroundStyle(T.text)
                 }
             }
-            Chart(bars) { b in
-                BarMark(x: .value(L("chart.time"), b.hour, unit: .hour), y: .value("kWh", b.kWh), width: .ratio(0.62))
-                    .foregroundStyle(by: .value(L("chart.series"), b.series))
-                    .cornerRadius(3)
-                    .opacity(hover == nil || hover == b.hour ? 1 : 0.45)
+            Chart {
+                // 数据缺失: greyed hour bands (no bars are drawn into them).
+                ForEach(missingHours, id: \.self) { h in
+                    RectangleMark(xStart: .value(L("chart.time"), h), xEnd: .value(L("chart.time"), h.addingTimeInterval(3600)))
+                        .foregroundStyle(T.track.opacity(0.55))
+                }
+                ForEach(bars.filter { !isMissing($0.hour) || $0.future }) { b in
+                    BarMark(x: .value(L("chart.time"), b.hour, unit: .hour), y: .value("kWh", b.kWh), width: .ratio(0.62))
+                        .foregroundStyle(by: .value(L("chart.series"), b.series))
+                        .cornerRadius(3)
+                        .opacity(hover == nil || hover == b.hour ? 1 : 0.45)
+                }
             }
             .chartForegroundStyleScale(["solarHome": T.solar, "solarGrid": T.export, "gridHome": T.importC, "future": T.track])
             .chartLegend(.hidden)
@@ -468,6 +505,15 @@ struct HourlyEnergyCard: View {
             .frame(height: 200)
             HStack(spacing: 14) {
                 dot(T.solar, L("legend.solarHome")); dot(T.export, L("legend.solarGrid")); dot(T.importC, L("legend.gridHome"))
+                if !missingHours.isEmpty { dot(T.track, L("legend.missing")) }
+            }
+            ForEach(gaps.filter { $0.end <= time.addingTimeInterval(60) }, id: \.from) { g in
+                Text(String(format: g.start < LocalDay.start(time) ? L("hourly.gapNote.crossDay") : L("hourly.gapNote"), Clock.hm(g.start), Clock.hm(g.end), g.pvKWh.fixed(1),
+                            g.importedKWh.fixed(1), g.exportedKWh.fixed(1)))
+                    .font(.caption).foregroundStyle(T.text3)
+            }
+            if let dataFrom, missingHours.contains(where: { $0 < dataFrom }), gaps.isEmpty || gaps.allSatisfy({ $0.start > dataFrom }) {
+                Text(String(format: L("hourly.lateStart"), Clock.hm(dataFrom))).font(.caption).foregroundStyle(T.text3)
             }
         }
         .card()

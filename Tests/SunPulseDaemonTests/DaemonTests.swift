@@ -69,7 +69,8 @@ final class FakeSource: PVSSource, @unchecked Sendable {
 
 final class TestClock: @unchecked Sendable {
     let lock = NSLock()
-    var now = Date(timeIntervalSince1970: 1_795_405_000)
+    /// 2026-11-22 12:00 PST — midday, so the sun is high at the test location.
+    var now = Date(timeIntervalSince1970: 1_795_377_600)
     func advance(_ s: TimeInterval) { lock.withLock { now += s } }
     var date: Date { lock.withLock { now } }
 }
@@ -78,7 +79,9 @@ final class CollectorTests: XCTestCase {
     func make() throws -> (Collector, FakeSource, SunPulseDatabase, TestClock) {
         let src = FakeSource(), clock = TestClock()
         let db = try SunPulseDatabase.inMemory(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
-        let c = Collector(source: src, db: db, config: DaemonConfig(host: "https://pvs.test"), clock: { clock.date })
+        var config = DaemonConfig(host: "https://pvs.test")
+        config.latitude = 34.05; config.longitude = -118.24; config.timeZone = "America/Los_Angeles"
+        let c = Collector(source: src, db: db, config: config, clock: { clock.date })
         return (c, src, db, clock)
     }
 
@@ -192,8 +195,10 @@ final class CollectorTests: XCTestCase {
             src.panels = ["E00000000000001": 0.25, "E00000000000002": 0.26, "E00000000000003": 0.24, "E00000000000004": 0.10]
         }
         await cycle(c, src, clock)
-        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // low, but not yet for 30 minutes
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // low, but not yet for 60 minutes
         for _ in 0..<31 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // 30 min is not enough any more
+        for _ in 0..<30 { clock.advance(60); await cycle(c, src, clock) }
         let low = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
         XCTAssertEqual(low.params["panel"], "P04")
         XCTAssertEqual(low.params["percent"], "41") // 0.10 / median 0.245
@@ -210,6 +215,62 @@ final class CollectorTests: XCTestCase {
         let silent = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.silent" })
         XCTAssertEqual(silent.params["panel"], "P02")
         XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[1].status, "offline")
+    }
+
+    /// Late afternoon: big differences between panels are orientation / shading, not faults.
+    func testLowOutputSuppressedAtLowSunAndResolved() async throws {
+        let (c, src, db, clock) = try make()
+        src.lock.withLock {
+            src.pvKW = 3.0
+            src.panels = ["E00000000000001": 0.25, "E00000000000002": 0.26, "E00000000000003": 0.24, "E00000000000004": 0.10]
+        }
+        for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNotNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        // 16:00 PST in November: the sun is below 20°. Same numbers, no judgement — the alert resolves.
+        clock.advance(2.9 * 3600); await cycle(c, src, clock)
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[3].status, "producing")
+        for _ in 0..<70 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+    }
+
+    /// Weak array (< 15 % of the rating): no low judgement either; the night sweep closes old alerts.
+    func testLowOutputNeedsWorkingArrayAndNightSweep() async throws {
+        let (c, src, db, clock) = try make()
+        var config = c.config; config.ratedKW = 7.848
+        await c.update(config: config)
+        src.lock.withLock {
+            src.pvKW = 0.9
+            src.panels = ["E00000000000001": 0.30, "E00000000000002": 0.30, "E00000000000003": 0.25, "E00000000000004": 0.05]
+        }
+        for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" }) // 0.9 kW < 15 % of 7.848
+        try db.raiseAlert(AlertEvent(code: .panelLowOutput, level: .warning, deviceSerial: "E00000000000004",
+                                     params: [:], raisedAt: clock.date))
+        clock.advance(8 * 3600) // 20:00 PST
+        await c.maintain()
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+    }
+
+    /// Once panels belong to arrays with an azimuth, they are compared within their orientation only.
+    func testLowOutputComparesWithinOrientation() async throws {
+        let (c, src, db, clock) = try make()
+        var panels: [String: Double] = [:]
+        for i in 1...4 { panels[String(format: "E%014d", i)] = 0.25 }       // south
+        for i in 5...8 { panels[String(format: "E%014d", i)] = 0.08 }       // north: low, but normal for north
+        src.lock.withLock { src.pvKW = 1.4; src.panels = panels }
+        await cycle(c, src, clock)
+        let s = try db.addPanelGroup(name: "S", azimuth: 180, tilt: 18, expectedCount: 4)
+        let n = try db.addPanelGroup(name: "N", azimuth: 0, tilt: 18, expectedCount: 4)
+        try db.assignPanels((1...4).map { String(format: "E%014d", $0) }, to: s.id)
+        try db.assignPanels((5...8).map { String(format: "E%014d", $0) }, to: n.id)
+        for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        // A north panel far below its north peers is still reported.
+        src.lock.withLock { src.panels["E00000000000008"] = 0.02 }
+        for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
+        let low = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        XCTAssertEqual(low.deviceSerial, "E00000000000008")
     }
 
     func testNightKeepsInventoryAsSleeping() async throws {
@@ -345,7 +406,7 @@ final class APITests: XCTestCase {
             try await client.execute(uri: "/api/v1/live", method: .get, headers: self.auth) { r in
                 let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
                 XCTAssertEqual(d["gridSource"] as? String, "meter")
-                XCTAssertEqual(d["ts"] as? Int, 1_795_405_010)
+                XCTAssertEqual(d["ts"] as? Int, 1_795_377_610)
             }
             try await client.execute(uri: "/api/v1/meters", method: .get, headers: self.auth) { r in
                 XCTAssertEqual((try self.json(r)["data"] as? [[String: Any]])?.count, 2)
@@ -381,8 +442,14 @@ final class APITests: XCTestCase {
             try await client.execute(uri: "/api/v1/history/energy/slots", method: .get, headers: self.auth) { r in
                 let rows = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
                 XCTAssertEqual(rows.count, 1)
-                XCTAssertEqual(rows.first?["slot"] as? Int, 1_795_404_600)
+                XCTAssertEqual(rows.first?["slot"] as? Int, 1_795_377_600)
                 XCTAssertEqual(try XCTUnwrap(rows.first?["importedKWh"] as? Double), 0.5, accuracy: 1e-6)
+            }
+            // One report at midday is not a full day: no suggestion yet.
+            try await client.execute(uri: "/api/v1/panels/assignment", method: .get, headers: self.auth) { r in
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual(d["status"] as? String, "needsFullDay")
+                XCTAssertEqual((d["panels"] as? [Any])?.count, 0)
             }
             try await client.execute(uri: "/api/v1/history/energy?period=week", method: .get, headers: self.auth) {
                 XCTAssertEqual($0.status, .badRequest)

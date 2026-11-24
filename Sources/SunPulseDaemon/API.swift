@@ -98,6 +98,10 @@ public enum SunPulseAPI {
                 daily: try db.panelDaily(serial: serial, from: db.dayString(from), to: db.dayString(to))))
         }
         api.get("gateway") { _, _ in Envelope(data: try db.latestGateway()) }
+        // Suggested panel → array assignment (never applied here; the app asks the user).
+        api.get("panels/assignment") { _, _ -> Envelope<AssignmentReport> in
+            Envelope(data: try PanelAssignment.report(db: db, config: collector?.config ?? DaemonConfig(host: ""), now: now()))
+        }
 
         // /history/power?from=<epoch>&to=<epoch>&step=<seconds>; default: last 24 h, 5-minute steps.
         api.get("history/power") { req, _ -> Envelope<[PowerPoint]> in
@@ -126,6 +130,14 @@ public enum SunPulseAPI {
                 throw HTTPError(.badRequest, message: "invalid range (at most 92 days of 15-minute slots)")
             }
             return Envelope(data: try db.energySlotRows(from: from, to: to))
+        }
+
+        // /history/energy/gaps?from&to — energy across stretches without samples (total only).
+        api.get("history/energy/gaps") { req, _ -> Envelope<[EnergyGapRow]> in
+            let q = req.uri.queryParameters
+            let to = q.get("to", as: Double.self).map(Date.init(timeIntervalSince1970:)) ?? now()
+            let from = q.get("from", as: Double.self).map(Date.init(timeIntervalSince1970:)) ?? to.addingTimeInterval(-86_400)
+            return Envelope(data: try db.energyGaps(from: from, to: to))
         }
 
         // /history/inverter?serial=…&from&to&step — one panel; /history/inverters/median — array median.

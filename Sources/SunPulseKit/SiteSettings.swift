@@ -14,6 +14,14 @@ public struct SiteSettings: Equatable, Sendable {
         public static let latitude = "site.latitude"
         public static let longitude = "site.longitude"
         public static let timeZone = "site.timeZone"
+        /// Where the coordinates came from: drawings | city | gps | manual (shown next to them).
+        public static let locationSource = "site.locationSource"
+        /// City picked in Settings › 位置 (display name), when the source is "city".
+        public static let locationCity = "site.locationCity"
+        /// Panel nameplate in W (per panel), for "% of nameplate".
+        public static let panelNameplateW = "panels.nameplateW"
+        public static let panelModel = "panels.model"
+        public static let importedSeed = "migrated.siteSeed"
         public static let liveInterval = "poll.liveSeconds"
         public static let deviceInterval = "poll.deviceSeconds"
         public static let gatewayInterval = "poll.gatewaySeconds"
@@ -74,6 +82,8 @@ public struct SiteSettings: Equatable, Sendable {
     public var panelLowPercent: Double { double(Key.panelLowPercent) ?? Defaults.panelLowPercent }
     public var panelAlertMinutes: Double { double(Key.panelAlertMinutes) ?? Defaults.panelAlertMinutes }
     public var refreshSeconds: Double { double(Key.refreshSeconds) ?? Defaults.refreshSeconds }
+    public var panelNameplateW: Double? { double(Key.panelNameplateW).flatMap { $0 > 0 ? $0 : nil } }
+    public var timeZone: TimeZone? { self[Key.timeZone].flatMap(TimeZone.init(identifier:)) }
 
     /// Device address and password both present.
     public var isConfigured: Bool { host != nil && bool(Key.passwordSet) == true }

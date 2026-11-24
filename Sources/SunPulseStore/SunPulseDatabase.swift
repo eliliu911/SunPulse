@@ -161,7 +161,72 @@ public final class SunPulseDatabase: Sendable {
                 );
                 """)
         }
+        m.registerMigration("v5") { db in
+            // Energy across data gaps, and the meter snapshot behind grid / load (the PVS6 refreshes
+            // meters every 5 minutes while PV is live every 10 s).
+            try db.execute(sql: """
+                CREATE TABLE energy_gap (
+                    start_ts INTEGER PRIMARY KEY,   -- last sample before the gap
+                    end_ts INTEGER NOT NULL,        -- first sample after it
+                    pv_kwh REAL NOT NULL, imported_kwh REAL NOT NULL, exported_kwh REAL NOT NULL
+                );
+                ALTER TABLE live_sample ADD COLUMN snap_pv_kw REAL;
+                ALTER TABLE live_sample ADD COLUMN grid_measured_at INTEGER;
+                -- Arrays from the installation drawings: orientation, tilt, panel count.
+                ALTER TABLE panel_group ADD COLUMN azimuth REAL;
+                ALTER TABLE panel_group ADD COLUMN alt_azimuth REAL;
+                ALTER TABLE panel_group ADD COLUMN tilt REAL;
+                ALTER TABLE panel_group ADD COLUMN expected_count INTEGER;
+                """)
+            try repairGaps(db, timeZone: tz)
+            try resetAutoGroups(db)
+        }
         return m
+    }
+
+    /// Earlier builds created two roof groups ("S" and "W") and split the panels between them by
+    /// serial order — not their real orientation. Remove exactly that layout (two groups, S then W,
+    /// nothing else) and leave the panels unassigned; the user confirms an assignment instead.
+    static func resetAutoGroups(_ db: Database) throws {
+        let rows = try Row.fetchAll(db, sql: "SELECT id, orientation FROM panel_group ORDER BY position, id")
+        guard rows.count == 2, rows[0]["orientation"] as String? == "S", rows[1]["orientation"] as String? == "W" else { return }
+        try db.execute(sql: "UPDATE device SET roof = NULL WHERE type = 'inverter'")
+        try db.execute(sql: "DELETE FROM panel_group")
+        try db.execute(sql: "DELETE FROM setting WHERE key = 'groups.pendingSplit'")
+    }
+
+    /// One-time repair: energy accounted before v5 put a gap's whole counter difference into the
+    /// 15-minute slot after the gap. Move it out of the slot into `energy_gap`.
+    static func repairGaps(_ db: Database, timeZone tz: TimeZone) throws {
+        let rows = try Row.fetchAll(db, sql: "SELECT ts, pv_kwh, imported_kwh, exported_kwh FROM live_sample ORDER BY ts")
+        var prev: Row?
+        for r in rows {
+            defer { prev = r }
+            guard let p = prev else { continue }
+            let t0: Int64 = p["ts"], t1: Int64 = r["ts"]
+            guard Double(t1 - t0) > gapThreshold else { continue }
+            func c(_ row: Row) -> EnergyCounters {
+                EnergyCounters(time: Date(timeIntervalSince1970: TimeInterval(row["ts"] as Int64)),
+                               pvKWh: row["pv_kwh"], importedKWh: row["imported_kwh"], exportedKWh: row["exported_kwh"])
+            }
+            let d = Derivation.delta(from: c(p), to: c(r))
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO energy_gap (start_ts, end_ts, pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?, ?)
+                """, arguments: [t0, t1, d.pvKWh, d.importedKWh, d.exportedKWh])
+            let slot = Int64(Derivation.quarterHourStart(Date(timeIntervalSince1970: TimeInterval(t1))).timeIntervalSince1970)
+            try db.execute(sql: """
+                UPDATE energy_15min SET pv_kwh = MAX(0, pv_kwh - ?), imported_kwh = MAX(0, imported_kwh - ?),
+                                        exported_kwh = MAX(0, exported_kwh - ?) WHERE slot = ?
+                """, arguments: [d.pvKWh, d.importedKWh, d.exportedKWh, slot])
+            // A gap across midnight cannot be given to either day.
+            let day1 = dayString(Date(timeIntervalSince1970: TimeInterval(t1)), tz)
+            if dayString(Date(timeIntervalSince1970: TimeInterval(t0)), tz) != day1 {
+                try db.execute(sql: """
+                    UPDATE energy_daily SET pv_kwh = MAX(0, pv_kwh - ?), imported_kwh = MAX(0, imported_kwh - ?),
+                                            exported_kwh = MAX(0, exported_kwh - ?) WHERE day = ?
+                    """, arguments: [d.pvKWh, d.importedKWh, d.exportedKWh, day1])
+            }
+        }
     }
 
     static func addPanelEnergy(_ db: Database, serial: String, day: String, kWh: Double) throws {
@@ -200,12 +265,12 @@ extension SunPulseDatabase {
             try db.execute(sql: """
                 INSERT OR REPLACE INTO live_sample
                 (ts, pv_kw, grid_kw, load_kw, pv_source, grid_source, ess_kw, soc, pv_kwh, imported_kwh, exported_kwh,
-                 device_ts, latency_ms)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 device_ts, latency_ms, snap_pv_kw, grid_measured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, arguments: [Self.ts(p.time), p.pvKW, p.gridKW, p.loadKW, p.pvSource.rawValue,
                                  p.gridSource?.rawValue, live?.essKW, live?.soc,
                                  counters.pvKWh, counters.importedKWh, counters.exportedKWh,
-                                 deviceTime.map(Self.ts), latencyMs])
+                                 deviceTime.map(Self.ts), latencyMs, p.snapshotPVKW, p.gridMeasuredAt.map(Self.ts)])
         }
     }
 
@@ -279,15 +344,33 @@ extension SunPulseDatabase {
         }
     }
 
+    /// Longer than this between two samples is a data gap: its energy cannot be placed in time.
+    public static let gapThreshold: TimeInterval = 20 * 60
+
     /// Adds the counter difference between two samples to the 15-minute slot and local day of `current`.
+    /// Across a gap (> 20 min without samples) the energy is never put into one slot: it is kept in
+    /// `energy_gap` (shown as "离线期间 X kWh") and counted in the day only when the gap lies within
+    /// one local day.
     public func addEnergy(from previous: EnergyCounters, to current: EnergyCounters) throws {
         let d = Derivation.delta(from: previous, to: current)
-        guard d.pvKWh > 0 || d.importedKWh > 0 || d.exportedKWh > 0 else { return }
+        let gap = current.time.timeIntervalSince(previous.time) > Self.gapThreshold
+        guard gap || d.pvKWh > 0 || d.importedKWh > 0 || d.exportedKWh > 0 else { return }
         let slot = Self.ts(Derivation.quarterHourStart(current.time))
         let day = dayString(current.time)
+        let sameDay = dayString(previous.time) == day
         try writer.write { db in
-            for (table, key, value) in [("energy_15min", "slot", DatabaseValue(value: slot)),
-                                        ("energy_daily", "day", DatabaseValue(value: day))] {
+            var targets: [(String, String, DatabaseValue)] = []
+            if gap {
+                try db.execute(sql: """
+                    INSERT OR REPLACE INTO energy_gap (start_ts, end_ts, pv_kwh, imported_kwh, exported_kwh)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, arguments: [Self.ts(previous.time), Self.ts(current.time), d.pvKWh, d.importedKWh, d.exportedKWh])
+                if sameDay { targets.append(("energy_daily", "day", day.databaseValue)) }
+            } else {
+                targets = [("energy_15min", "slot", slot.databaseValue),
+                           ("energy_daily", "day", day.databaseValue)]
+            }
+            for (table, key, value) in targets {
                 try db.execute(sql: """
                     INSERT INTO \(table) (\(key), pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?)
                     ON CONFLICT(\(key)) DO UPDATE SET
@@ -334,6 +417,14 @@ extension SunPulseDatabase {
             try db.execute(sql: """
                 UPDATE alert SET resolved_at = ? WHERE code = ? AND device_serial IS ? AND resolved_at IS NULL
                 """, arguments: [Self.ts(time), code.rawValue, deviceSerial])
+        }
+    }
+
+    /// Resolves every open alert with `code`, whatever device it belongs to.
+    public func resolveAllAlerts(code: AlertEvent.Code, at time: Date) throws {
+        try writer.write { db in
+            try db.execute(sql: "UPDATE alert SET resolved_at = ? WHERE code = ? AND resolved_at IS NULL",
+                           arguments: [Self.ts(time), code.rawValue])
         }
     }
 

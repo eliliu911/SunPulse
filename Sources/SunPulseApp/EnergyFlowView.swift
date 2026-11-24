@@ -71,7 +71,7 @@ struct EnergyFlowView: View {
                                       brightness: (min(1, 0.55 + f.kW / 6) * 10).rounded() / 10,
                                       c0: NSColor(f.c0), c1: NSColor(f.c1))
         }
-        let pv = max(0, live?.pvKW ?? 0)
+        let pv = max(0, live?.flowPVKW ?? 0)
         let pulse = !phase.isNight && GaugeMath.fraction(pv, of: ratedKW) > 0
             ? FlowParticles.Pulse(center: geo.solarP, radius: geo.r + 4, grow: geo.r * 0.6, color: NSColor(p.solar)) : nil
         return FlowParticles.Spec(size: size, lanes: lanes, pulse: pulse, dot: mini ? 1.6 : 2.4, glow: p.dark)
@@ -81,7 +81,7 @@ struct EnergyFlowView: View {
         let p = Pal(scheme)
         let geo = geometry(size, p)
         let r = geo.r, solarP = geo.solarP, gridP = geo.gridP, homeP = geo.homeP, flows = geo.flows
-        let pv = max(0, live?.pvKW ?? 0)
+        let pv = max(0, live?.flowPVKW ?? 0)
         let net = live?.gridKW ?? 0
         let dir = NetDirection(net)
         let gridColor = dir == .importing ? p.importC : dir == .exporting ? p.export : p.idle
@@ -137,7 +137,7 @@ struct EnergyFlowView: View {
         let pvFrac = GaugeMath.fraction(pv, of: ratedKW)
         let night = phase.isNight
         drawNode(g, p, at: solarP, r: r, color: night ? p.moon : p.solar, intensity: night ? 0 : pvFrac,
-                 symbol: phase.symbol, label: L("series.solar"), value: live?.pvKW,
+                 symbol: phase.symbol, label: L("series.solar"), value: live?.flowPVKW,
                  sub: night ? (nightCaption ?? L("flow.night")) : pvFrac.percent + " · " + SiteSettings.formatKW(ratedKW) + " kW") { ctx in
             if night {
                 // dim thin ring instead of the pulse and the progress arc

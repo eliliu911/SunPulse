@@ -8,8 +8,23 @@ public struct PanelGroup: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     public var orientation: String?
     public var position: Int
-    public init(id: Int64, name: String, orientation: String? = nil, position: Int = 0) {
+    /// Array geometry (from the installation drawings): degrees clockwise from north, tilt, panels.
+    public var azimuth: Double?
+    /// The array may face this way instead (the assignment solver tests both).
+    public var alternateAzimuth: Double?
+    public var tilt: Double?
+    public var expectedCount: Int?
+    public init(id: Int64, name: String, orientation: String? = nil, position: Int = 0, azimuth: Double? = nil,
+                alternateAzimuth: Double? = nil, tilt: Double? = nil, expectedCount: Int? = nil) {
         self.id = id; self.name = name; self.orientation = orientation; self.position = position
+        self.azimuth = azimuth; self.alternateAzimuth = alternateAzimuth; self.tilt = tilt; self.expectedCount = expectedCount
+    }
+
+    /// Compass letter for an azimuth: N / NE / E / … (45° sectors).
+    public static func compass(_ azimuth: Double) -> String {
+        let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let a = (azimuth.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        return names[Int((a + 22.5) / 45) % 8]
     }
 }
 
@@ -56,25 +71,44 @@ extension SunPulseDatabase {
     public func panelGroups() throws -> [PanelGroup] {
         try writer.read { db in
             try Row.fetchAll(db, sql: "SELECT * FROM panel_group ORDER BY position, id").map {
-                PanelGroup(id: $0["id"], name: $0["name"], orientation: $0["orientation"], position: $0["position"])
+                PanelGroup(id: $0["id"], name: $0["name"], orientation: $0["orientation"], position: $0["position"],
+                           azimuth: $0["azimuth"], alternateAzimuth: $0["alt_azimuth"], tilt: $0["tilt"],
+                           expectedCount: $0["expected_count"])
             }
         }
     }
 
     @discardableResult
-    public func addPanelGroup(name: String, orientation: String? = nil) throws -> PanelGroup {
+    public func addPanelGroup(name: String, orientation: String? = nil, azimuth: Double? = nil,
+                              alternateAzimuth: Double? = nil, tilt: Double? = nil, expectedCount: Int? = nil) throws -> PanelGroup {
         try writer.write { db in
             let pos = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(position), -1) + 1 FROM panel_group") ?? 0
-            try db.execute(sql: "INSERT INTO panel_group (name, orientation, position) VALUES (?, ?, ?)",
-                           arguments: [name, orientation, pos])
-            return PanelGroup(id: db.lastInsertedRowID, name: name, orientation: orientation, position: pos)
+            try db.execute(sql: """
+                INSERT INTO panel_group (name, orientation, position, azimuth, alt_azimuth, tilt, expected_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [name, orientation, pos, azimuth, alternateAzimuth, tilt, expectedCount])
+            return PanelGroup(id: db.lastInsertedRowID, name: name, orientation: orientation, position: pos, azimuth: azimuth,
+                              alternateAzimuth: alternateAzimuth, tilt: tilt, expectedCount: expectedCount)
         }
     }
 
     public func updatePanelGroup(_ g: PanelGroup) throws {
         try writer.write { db in
-            try db.execute(sql: "UPDATE panel_group SET name = ?, orientation = ?, position = ? WHERE id = ?",
-                           arguments: [g.name, g.orientation, g.position, g.id])
+            try db.execute(sql: """
+                UPDATE panel_group SET name = ?, orientation = ?, position = ?, azimuth = ?, alt_azimuth = ?, tilt = ?,
+                    expected_count = ? WHERE id = ?
+                """, arguments: [g.name, g.orientation, g.position, g.azimuth, g.alternateAzimuth, g.tilt, g.expectedCount, g.id])
+        }
+    }
+
+    /// Group of every panel (serial → group id; nil = unassigned).
+    public func panelAssignments() throws -> [String: Int64?] {
+        try writer.read { db in
+            var out: [String: Int64?] = [:]
+            for r in try Row.fetchAll(db, sql: "SELECT serial, roof FROM device WHERE type = 'inverter'") {
+                out[r["serial"]] = .some((r["roof"] as String?).flatMap { Int64($0) })
+            }
+            return out
         }
     }
 
@@ -94,30 +128,6 @@ extension SunPulseDatabase {
                                arguments: [group.map(String.init), s])
             }
         }
-    }
-
-    /// One-time split migrated from the old two-roof layout ("groups.pendingSplit" = first count or
-    /// "half"): applied once panels exist and none is assigned yet, then the key is removed.
-    @discardableResult
-    public func applyPendingGroupSplit() throws -> Bool {
-        let settings = try settings()
-        guard let pending = settings[SiteSettings.Key.pendingGroupSplit] else { return false }
-        let groups = try panelGroups()
-        guard groups.count >= 2 else { try setSettings([SiteSettings.Key.pendingGroupSplit: nil]); return false }
-        let serials = try writer.read { db in
-            try String.fetchAll(db, sql: "SELECT serial FROM device WHERE type = 'inverter' ORDER BY serial")
-        }
-        guard !serials.isEmpty else { return false }
-        let assigned = try writer.read { db in
-            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM device WHERE type = 'inverter' AND roof IS NOT NULL") ?? 0
-        }
-        if assigned == 0 {
-            let first = Int(pending).map { min(max($0, 0), serials.count) } ?? (serials.count + 1) / 2
-            try assignPanels(Array(serials.prefix(first)), to: groups[0].id)
-            try assignPanels(Array(serials.dropFirst(first)), to: groups[1].id)
-        }
-        try setSettings([SiteSettings.Key.pendingGroupSplit: nil])
-        return true
     }
 
     /// Highest site PV seen (kW) since `since`; basis of the rated-power estimate when none is set.

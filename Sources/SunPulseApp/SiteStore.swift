@@ -131,6 +131,9 @@ final class SiteStore {
 
     func importAppDefaultsOnce(_ d: UserDefaults = .standard) {
         importConfigOnce()
+        if let db, (try? db.importSiteSeed(from: Self.configURL.deletingLastPathComponent().appendingPathComponent(SiteSeed.fileName))) == true {
+            reload(force: true)
+        }
         refreshSecretFlags()
         guard db != nil, settings[SiteSettings.Key.importedApp] == nil else { return }
         typealias K = SiteSettings.Key
@@ -144,16 +147,7 @@ final class SiteStore {
         keep(K.appearance, d.string(forKey: Appearance.storageKey))
         keep(K.updateSource, d.string(forKey: "updateSourcePath"))
         for k in MenuBarKeys.all { keep(k, d.object(forKey: k).map { "\($0)" }) }
-        // Earlier builds always showed two roof groups (first N panels / the rest, N = half by
-        // default). Recreate them once for an existing install; new installs get one implicit group.
-        let existingInstall = d.object(forKey: "apiAddress") != nil || d.object(forKey: "firstRoofCount") != nil
-        if existingInstall, groups.isEmpty, let db {
-            _ = try? db.addPanelGroup(name: L("panels.roof.south"), orientation: "S")
-            _ = try? db.addPanelGroup(name: L("panels.roof.west"), orientation: "W")
-            out[K.pendingGroupSplit] = (d.object(forKey: "firstRoofCount") as? Int).map(String.init) ?? "half"
-        }
         set(out)
-        try? db?.applyPendingGroupSplit()
         reload(force: true)
     }
 }

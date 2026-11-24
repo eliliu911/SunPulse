@@ -31,6 +31,8 @@ public struct SunPulseAPIClient: Sendable {
     public func meters() async throws -> [APIMeter] { try await get("meters") }
     public func inverters() async throws -> [APIInverter] { try await get("inverters") }
     public func gateway() async throws -> APIGateway? { try await get("gateway") }
+    /// Suggested panel → array assignment (sunpulsed builds with the array model; 404 before).
+    public func panelAssignment() async throws -> APIAssignment { try await get("panels/assignment") }
     public func alerts(openOnly: Bool = false) async throws -> [APIAlert] {
         try await get("alerts", [URLQueryItem(name: "open", value: openOnly ? "true" : "false")])
     }
@@ -51,6 +53,12 @@ public struct SunPulseAPIClient: Sendable {
     public func energySlots(from: Date, to: Date) async throws -> [APIEnergySlot] {
         try await get("history/energy/slots", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
                                                URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970)))])
+    }
+
+    /// Energy across data gaps (total only; sunpulsed ≥ build 2026-11-23).
+    public func energyGaps(from: Date, to: Date) async throws -> [APIEnergyGap] {
+        try await get("history/energy/gaps", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
+                                              URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970)))])
     }
 
     public func inverterHistory(serial: String, from: Date, to: Date, step: Int = 300) async throws -> [APIInverterPoint] {

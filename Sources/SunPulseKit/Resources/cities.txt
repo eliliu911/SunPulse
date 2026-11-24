@@ -1,0 +1,1458 @@
+# Offline city list for the location picker: name_en|name_zh|lat|lon[|tz override]
+# "#tz <IANA> <CC>" sets the time zone and country code for the lines that follow.
+# Coordinates are approximate city centres (about 0.01–0.1°), enough for sunrise / sunset.
+#tz America/Los_Angeles US
+Los Angeles|洛杉矶|34.05|-118.24
+San Francisco|旧金山|37.77|-122.42
+San Jose|圣何塞|37.34|-121.89
+Oakland|奥克兰（加州）|37.80|-122.27
+Fremont|弗里蒙特|37.55|-121.99
+Sunnyvale|森尼韦尔|37.37|-122.04
+Palo Alto|帕洛阿尔托|37.44|-122.14
+Mountain View|山景城|37.39|-122.08
+Santa Clara|圣克拉拉|37.35|-121.96
+Cupertino|库比蒂诺|37.32|-122.03
+San Mateo|圣马特奥|37.56|-122.32
+Redwood City|红木城|37.49|-122.24
+Berkeley|伯克利|37.87|-122.27
+Hayward|海沃德|37.67|-122.08
+Walnut Creek|核桃溪|37.91|-122.06
+Pleasanton|普莱森顿|37.66|-121.87
+Livermore|利弗莫尔|37.68|-121.77
+Milpitas|米尔皮塔斯|37.43|-121.91
+Santa Cruz|圣克鲁斯|36.97|-122.03
+Monterey|蒙特雷|36.60|-121.89
+Salinas|萨利纳斯|36.68|-121.66
+Sacramento|萨克拉门托|38.58|-121.49
+Stockton|斯托克顿|37.96|-121.29
+Modesto|莫德斯托|37.64|-120.99
+Fresno|弗雷斯诺|36.74|-119.79
+Bakersfield|贝克斯菲尔德|35.37|-119.02
+Santa Rosa|圣罗莎|38.44|-122.71
+Napa|纳帕|38.30|-122.29
+Vallejo|瓦列霍|38.10|-122.26
+Redding|雷丁|40.59|-122.39
+Chico|奇科|39.73|-121.84
+Eureka|尤里卡|40.80|-124.16
+San Luis Obispo|圣路易斯奥比斯波|35.28|-120.66
+Santa Barbara|圣塔芭芭拉|34.42|-119.70
+Ventura|文图拉|34.27|-119.23
+Oxnard|奥克斯纳德|34.20|-119.18
+Thousand Oaks|千橡市|34.17|-118.84
+Santa Clarita|圣克拉丽塔|34.39|-118.54
+Lancaster|兰开斯特（加州）|34.70|-118.14
+Palmdale|帕姆代尔|34.58|-118.12
+Pasadena|帕萨迪纳|34.15|-118.14
+Glendale|格伦代尔（加州）|34.14|-118.26
+Burbank|伯班克|34.18|-118.31
+Long Beach|长滩|33.77|-118.19
+Torrance|托伦斯|33.84|-118.34
+Irvine|尔湾|33.68|-117.83
+Anaheim|阿纳海姆|33.84|-117.91
+Santa Ana|圣安娜|33.75|-117.87
+Huntington Beach|亨廷顿海滩|33.66|-118.00
+Riverside|河滨|33.95|-117.40
+San Bernardino|圣贝纳迪诺|34.11|-117.29
+Ontario|安大略（加州）|34.06|-117.65
+Rancho Cucamonga|兰乔库卡蒙加|34.11|-117.59
+Temecula|特曼库拉|33.49|-117.15
+Palm Springs|棕榈泉|33.83|-116.55
+San Diego|圣迭戈|32.72|-117.16
+Chula Vista|丘拉维斯塔|32.64|-117.08
+Oceanside|欧申赛德|33.20|-117.38
+Escondido|埃斯孔迪多|33.12|-117.09
+Las Vegas|拉斯维加斯|36.17|-115.14
+Henderson|亨德森|36.04|-114.98
+Reno|里诺|39.53|-119.81
+Seattle|西雅图|47.61|-122.33
+Tacoma|塔科马|47.25|-122.44
+Bellevue|贝尔维尤|47.61|-122.20
+Redmond|雷德蒙德|47.67|-122.12
+Everett|埃弗里特|47.98|-122.20
+Olympia|奥林匹亚|47.04|-122.90
+Spokane|斯波坎|47.66|-117.43
+Yakima|亚基马|46.60|-120.51
+Vancouver (WA)|温哥华（华盛顿州）|45.64|-122.66
+Portland|波特兰（俄勒冈）|45.52|-122.68
+Salem|塞勒姆（俄勒冈）|44.94|-123.04
+Eugene|尤金|44.05|-123.09
+Bend|本德|44.06|-121.31
+Medford|梅德福|42.33|-122.87
+#tz America/Phoenix US
+Phoenix|凤凰城|33.45|-112.07
+Tucson|图森|32.22|-110.97
+Mesa|梅萨|33.42|-111.83
+Scottsdale|斯科茨代尔|33.49|-111.93
+Chandler|钱德勒|33.31|-111.84
+Tempe|坦佩|33.43|-111.94
+Flagstaff|弗拉格斯塔夫|35.20|-111.65
+Yuma|尤马|32.69|-114.63
+#tz America/Denver US
+Denver|丹佛|39.74|-104.99
+Colorado Springs|科罗拉多斯普林斯|38.83|-104.82
+Boulder|博尔德|40.01|-105.27
+Fort Collins|柯林斯堡|40.59|-105.08
+Aurora (CO)|奥罗拉（科罗拉多）|39.73|-104.83
+Pueblo|普韦布洛|38.25|-104.61
+Grand Junction|大章克申|39.06|-108.55
+Salt Lake City|盐湖城|40.76|-111.89
+Provo|普罗沃|40.23|-111.66
+Ogden|奥格登|41.22|-111.97
+St. George|圣乔治|37.10|-113.58
+Albuquerque|阿尔伯克基|35.08|-106.65
+Santa Fe|圣达菲|35.69|-105.94
+Las Cruces|拉斯克鲁塞斯|32.32|-106.76
+El Paso|埃尔帕索|31.76|-106.49
+Cheyenne|夏延|41.14|-104.82
+Casper|卡斯珀|42.87|-106.31
+Billings|比林斯|45.78|-108.50
+Missoula|米苏拉|46.87|-113.99
+Bozeman|博兹曼|45.68|-111.04
+Helena|海伦娜|46.59|-112.04
+#tz America/Boise US
+Boise|博伊西|43.62|-116.21
+Idaho Falls|爱达荷福尔斯|43.49|-112.03
+#tz America/Chicago US
+Chicago|芝加哥|41.88|-87.63
+Naperville|内珀维尔|41.75|-88.15
+Aurora (IL)|奥罗拉（伊利诺伊）|41.76|-88.32
+Rockford|罗克福德|42.27|-89.09
+Peoria|皮奥里亚|40.69|-89.59
+Springfield (IL)|斯普林菲尔德（伊利诺伊）|39.80|-89.64
+Champaign|香槟|40.12|-88.24
+Milwaukee|密尔沃基|43.04|-87.91
+Madison|麦迪逊|43.07|-89.40
+Green Bay|格林湾|44.51|-88.01
+Minneapolis|明尼阿波利斯|44.98|-93.27
+Saint Paul|圣保罗（明尼苏达）|44.95|-93.09
+Rochester (MN)|罗切斯特（明尼苏达）|44.02|-92.47
+Duluth|德卢斯|46.79|-92.10
+Des Moines|得梅因|41.59|-93.62
+Cedar Rapids|锡达拉皮兹|41.98|-91.67
+Iowa City|艾奥瓦城|41.66|-91.53
+Omaha|奥马哈|41.26|-95.93
+Lincoln|林肯|40.81|-96.70
+Kansas City|堪萨斯城|39.10|-94.58
+St. Louis|圣路易斯|38.63|-90.20
+Springfield (MO)|斯普林菲尔德（密苏里）|37.21|-93.29
+Columbia (MO)|哥伦比亚（密苏里）|38.95|-92.33
+Wichita|威奇托|37.69|-97.34
+Topeka|托皮卡|39.05|-95.68
+Oklahoma City|俄克拉何马城|35.47|-97.52
+Tulsa|塔尔萨|36.15|-95.99
+Dallas|达拉斯|32.78|-96.80
+Fort Worth|沃斯堡|32.76|-97.33
+Arlington (TX)|阿灵顿（得州）|32.74|-97.11
+Plano|普莱诺|33.02|-96.70
+Frisco|弗里斯科|33.15|-96.82
+Houston|休斯敦|29.76|-95.37
+Sugar Land|糖城|29.62|-95.63
+The Woodlands|伍德兰兹|30.17|-95.46
+Galveston|加尔维斯顿|29.30|-94.80
+Austin|奥斯汀|30.27|-97.74
+Round Rock|朗德罗克|30.51|-97.68
+San Antonio|圣安东尼奥|29.42|-98.49
+Corpus Christi|科珀斯克里斯蒂|27.80|-97.40
+Laredo|拉雷多|27.53|-99.48
+McAllen|麦卡伦|26.20|-98.23
+Brownsville|布朗斯维尔|25.90|-97.50
+Lubbock|拉伯克|33.58|-101.86
+Amarillo|阿马里洛|35.22|-101.83
+Midland|米德兰|32.00|-102.08
+Waco|韦科|31.55|-97.15
+College Station|大学城|30.63|-96.33
+Beaumont|博蒙特|30.08|-94.13
+Tyler|泰勒|32.35|-95.30
+New Orleans|新奥尔良|29.95|-90.07
+Baton Rouge|巴吞鲁日|30.45|-91.15
+Shreveport|什里夫波特|32.53|-93.75
+Lafayette (LA)|拉斐特（路易斯安那）|30.22|-92.02
+Little Rock|小石城|34.75|-92.29
+Fayetteville (AR)|费耶特维尔（阿肯色）|36.06|-94.16
+Memphis|孟菲斯|35.15|-90.05
+Nashville|纳什维尔|36.16|-86.78
+Jackson (MS)|杰克逊（密西西比）|32.30|-90.18
+Gulfport|格尔夫波特|30.37|-89.09
+Birmingham (AL)|伯明翰（阿拉巴马）|33.52|-86.80
+Montgomery|蒙哥马利|32.37|-86.30
+Mobile|莫比尔|30.69|-88.04
+Huntsville|亨茨维尔|34.73|-86.59
+Pensacola|彭萨科拉|30.42|-87.22
+Fargo|法戈|46.88|-96.79
+Bismarck|俾斯麦|46.81|-100.78
+Sioux Falls|苏福尔斯|43.55|-96.73
+Rapid City|拉皮德城|44.08|-103.23|America/Denver
+#tz America/New_York US
+New York|纽约|40.71|-74.01
+Brooklyn|布鲁克林|40.68|-73.94
+Queens|皇后区|40.73|-73.79
+Jersey City|泽西城|40.73|-74.08
+Newark|纽瓦克|40.74|-74.17
+Princeton|普林斯顿|40.36|-74.66
+Trenton|特伦顿|40.22|-74.76
+Atlantic City|大西洋城|39.36|-74.42
+Yonkers|扬克斯|40.93|-73.90
+White Plains|白原市|41.03|-73.76
+Long Island (Hempstead)|长岛（亨普斯特德）|40.71|-73.62
+Albany|奥尔巴尼|42.65|-73.76
+Syracuse|锡拉丘兹|43.05|-76.15
+Rochester (NY)|罗切斯特（纽约州）|43.16|-77.61
+Buffalo|布法罗|42.89|-78.88
+Ithaca|伊萨卡|42.44|-76.50
+Boston|波士顿|42.36|-71.06
+Cambridge (MA)|剑桥（马萨诸塞）|42.37|-71.11
+Worcester|伍斯特|42.26|-71.80
+Springfield (MA)|斯普林菲尔德（马萨诸塞）|42.10|-72.59
+Providence|普罗维登斯|41.82|-71.41
+Hartford|哈特福德|41.76|-72.68
+New Haven|纽黑文|41.31|-72.92
+Stamford|斯坦福德|41.05|-73.54
+Portland (ME)|波特兰（缅因）|43.66|-70.26
+Bangor|班戈|44.80|-68.77
+Manchester (NH)|曼彻斯特（新罕布什尔）|42.99|-71.46
+Burlington (VT)|伯灵顿（佛蒙特）|44.48|-73.21
+Philadelphia|费城|39.95|-75.17
+Pittsburgh|匹兹堡|40.44|-80.00
+Harrisburg|哈里斯堡|40.27|-76.88
+Allentown|阿伦敦|40.61|-75.49
+Erie|伊利|42.13|-80.09
+Lancaster (PA)|兰开斯特（宾州）|40.04|-76.31
+State College|州学院|40.79|-77.86
+Wilmington (DE)|威尔明顿（特拉华）|39.74|-75.55
+Baltimore|巴尔的摩|39.29|-76.61
+Annapolis|安纳波利斯|38.98|-76.49
+Rockville|罗克维尔|39.08|-77.15
+Washington|华盛顿特区|38.91|-77.04
+Arlington (VA)|阿灵顿（弗吉尼亚）|38.88|-77.10
+Alexandria|亚历山德里亚|38.80|-77.05
+Fairfax|费尔法克斯|38.85|-77.31
+Richmond (VA)|里士满（弗吉尼亚）|37.54|-77.44
+Virginia Beach|弗吉尼亚海滩|36.85|-75.98
+Norfolk|诺福克|36.85|-76.29
+Charlottesville|夏洛茨维尔|38.03|-78.48
+Roanoke|罗阿诺克|37.27|-79.94
+Charleston (WV)|查尔斯顿（西弗吉尼亚）|38.35|-81.63
+Raleigh|罗利|35.78|-78.64
+Durham|达勒姆|35.99|-78.90
+Chapel Hill|教堂山|35.91|-79.06
+Charlotte|夏洛特|35.23|-80.84
+Greensboro|格林斯伯勒|36.07|-79.79
+Winston-Salem|温斯顿-塞勒姆|36.10|-80.24
+Asheville|阿什维尔|35.60|-82.55
+Wilmington (NC)|威尔明顿（北卡）|34.23|-77.94
+Columbia (SC)|哥伦比亚（南卡）|34.00|-81.03
+Charleston (SC)|查尔斯顿（南卡）|32.78|-79.93
+Greenville (SC)|格林维尔（南卡）|34.85|-82.40
+Myrtle Beach|默特尔比奇|33.69|-78.89
+Atlanta|亚特兰大|33.75|-84.39
+Savannah|萨凡纳|32.08|-81.09
+Augusta|奥古斯塔|33.47|-81.97
+Macon|梅肯|32.84|-83.63
+Athens (GA)|雅典（佐治亚）|33.96|-83.38
+Jacksonville|杰克逊维尔|30.33|-81.66
+Tallahassee|塔拉哈西|30.44|-84.28
+Gainesville|盖恩斯维尔|29.65|-82.32
+Orlando|奥兰多|28.54|-81.38
+Tampa|坦帕|27.95|-82.46
+St. Petersburg (FL)|圣彼得斯堡（佛州）|27.77|-82.64
+Sarasota|萨拉索塔|27.34|-82.53
+Fort Myers|迈尔斯堡|26.64|-81.87
+Naples (FL)|那不勒斯（佛州）|26.14|-81.79
+Miami|迈阿密|25.76|-80.19
+Fort Lauderdale|劳德代尔堡|26.12|-80.14
+West Palm Beach|西棕榈滩|26.72|-80.05
+Boca Raton|博卡拉顿|26.37|-80.10
+Key West|基韦斯特|24.56|-81.78
+Daytona Beach|代托纳比奇|29.21|-81.02
+Cape Canaveral|卡纳维拉尔角|28.39|-80.60
+Detroit|底特律|42.33|-83.05|America/Detroit
+Ann Arbor|安娜堡|42.28|-83.74|America/Detroit
+Grand Rapids|大急流城|42.96|-85.67|America/Detroit
+Lansing|兰辛|42.73|-84.56|America/Detroit
+Flint|弗林特|43.01|-83.69|America/Detroit
+Kalamazoo|卡拉马祖|42.29|-85.59|America/Detroit
+Columbus (OH)|哥伦布（俄亥俄）|39.96|-83.00
+Cleveland|克利夫兰|41.50|-81.69
+Cincinnati|辛辛那提|39.10|-84.51
+Toledo|托莱多|41.66|-83.56
+Akron|阿克伦|41.08|-81.52
+Dayton|代顿|39.76|-84.19
+Indianapolis|印第安纳波利斯|39.77|-86.16|America/Indiana/Indianapolis
+Fort Wayne|韦恩堡|41.08|-85.14|America/Indiana/Indianapolis
+Bloomington (IN)|布卢明顿（印第安纳）|39.17|-86.53|America/Indiana/Indianapolis
+West Lafayette|西拉法叶|40.43|-86.91|America/Indiana/Indianapolis
+Louisville|路易斯维尔|38.25|-85.76|America/Kentucky/Louisville
+Lexington|列克星敦|38.04|-84.50
+Knoxville|诺克斯维尔|35.96|-83.92
+Chattanooga|查塔努加|35.05|-85.31
+#tz America/Anchorage US
+Anchorage|安克雷奇|61.22|-149.90
+Fairbanks|费尔班克斯|64.84|-147.72
+Juneau|朱诺|58.30|-134.42|America/Juneau
+#tz Pacific/Honolulu US
+Honolulu|檀香山|21.31|-157.86
+Hilo|希洛|19.72|-155.08
+Kahului|卡胡卢伊|20.89|-156.47
+Lihue|利胡埃|21.98|-159.37
+#tz America/Puerto_Rico PR
+San Juan|圣胡安|18.47|-66.11
+#tz America/Toronto CA
+Toronto|多伦多|43.65|-79.38
+Ottawa|渥太华|45.42|-75.70
+Montreal|蒙特利尔|45.50|-73.57
+Quebec City|魁北克城|46.81|-71.21
+Mississauga|密西沙加|43.59|-79.64
+Markham|万锦|43.86|-79.34
+Richmond Hill|列治文山|43.88|-79.44
+Hamilton (ON)|汉密尔顿（安大略）|43.26|-79.87
+Kitchener|基奇纳|43.45|-80.49
+Waterloo (ON)|滑铁卢（安大略）|43.46|-80.52
+London (ON)|伦敦（安大略）|42.98|-81.25
+Windsor (ON)|温莎（安大略）|42.31|-83.04
+Kingston (ON)|金斯顿（安大略）|44.23|-76.49
+Sudbury|萨德伯里|46.49|-80.99
+Thunder Bay|桑德贝|48.38|-89.25
+#tz America/Vancouver CA
+Vancouver|温哥华|49.28|-123.12
+Richmond (BC)|列治文（卑诗省）|49.17|-123.14
+Burnaby|本拿比|49.25|-122.98
+Surrey|素里|49.19|-122.85
+Victoria|维多利亚|48.43|-123.37
+Kelowna|基洛纳|49.89|-119.50
+Kamloops|坎卢普斯|50.67|-120.33
+#tz America/Edmonton CA
+Calgary|卡尔加里|51.05|-114.07
+Edmonton|埃德蒙顿|53.55|-113.49
+Red Deer|红鹿|52.27|-113.81
+Lethbridge|莱斯布里奇|49.69|-112.84
+#tz America/Regina CA
+Regina|里贾纳|50.45|-104.62
+Saskatoon|萨斯卡通|52.13|-106.67
+#tz America/Winnipeg CA
+Winnipeg|温尼伯|49.90|-97.14
+#tz America/Halifax CA
+Halifax|哈利法克斯|44.65|-63.58
+Moncton|蒙克顿|46.09|-64.78
+Fredericton|弗雷德里克顿|45.96|-66.64
+Charlottetown|夏洛特敦|46.24|-63.13
+#tz America/St_Johns CA
+St. John's|圣约翰斯|47.56|-52.71
+#tz America/Whitehorse CA
+Whitehorse|怀特霍斯|60.72|-135.06
+#tz America/Yellowknife CA
+Yellowknife|耶洛奈夫|62.45|-114.37|America/Edmonton
+#tz America/Mexico_City MX
+Mexico City|墨西哥城|19.43|-99.13
+Guadalajara|瓜达拉哈拉|20.67|-103.35
+Monterrey|蒙特雷（墨西哥）|25.69|-100.32
+Puebla|普埃布拉|19.04|-98.21
+Querétaro|克雷塔罗|20.59|-100.39
+León|莱昂（墨西哥）|21.12|-101.68
+San Luis Potosí|圣路易斯波托西|22.15|-100.98
+Aguascalientes|阿瓜斯卡连特斯|21.88|-102.29
+Oaxaca|瓦哈卡|17.07|-96.73
+Veracruz|韦拉克鲁斯|19.17|-96.13
+Mérida|梅里达|20.97|-89.62|America/Merida
+Acapulco|阿卡普尔科|16.85|-99.82
+Toluca|托卢卡|19.29|-99.66
+Morelia|莫雷利亚|19.70|-101.19
+Chihuahua|奇瓦瓦|28.63|-106.07|America/Chihuahua
+Ciudad Juárez|华雷斯城|31.69|-106.42|America/Ciudad_Juarez
+Hermosillo|埃莫西约|29.07|-110.96|America/Hermosillo
+Tijuana|蒂华纳|32.51|-117.04|America/Tijuana
+Mexicali|墨西卡利|32.62|-115.45|America/Tijuana
+La Paz (MX)|拉巴斯（墨西哥）|24.14|-110.31|America/Mazatlan
+Mazatlán|马萨特兰|23.25|-106.41|America/Mazatlan
+Culiacán|库利亚坎|24.81|-107.39|America/Mazatlan
+Cancún|坎昆|21.16|-86.85|America/Cancun
+Tampico|坦皮科|22.23|-97.86|America/Monterrey
+#tz America/Guatemala GT
+Guatemala City|危地马拉城|14.63|-90.51
+#tz America/El_Salvador SV
+San Salvador|圣萨尔瓦多|13.69|-89.22
+#tz America/Tegucigalpa HN
+Tegucigalpa|特古西加尔巴|14.07|-87.19
+San Pedro Sula|圣佩德罗苏拉|15.50|-88.03
+#tz America/Managua NI
+Managua|马那瓜|12.11|-86.24
+#tz America/Costa_Rica CR
+San José (CR)|圣何塞（哥斯达黎加）|9.93|-84.08
+#tz America/Panama PA
+Panama City|巴拿马城|8.98|-79.52
+#tz America/Belize BZ
+Belize City|伯利兹城|17.50|-88.20
+#tz America/Havana CU
+Havana|哈瓦那|23.11|-82.37
+Santiago de Cuba|圣地亚哥（古巴）|20.02|-75.82
+#tz America/Jamaica JM
+Kingston (JM)|金斯敦（牙买加）|18.02|-76.80
+Montego Bay|蒙特哥贝|18.47|-77.92
+#tz America/Santo_Domingo DO
+Santo Domingo|圣多明各|18.49|-69.93
+Punta Cana|蓬塔卡纳|18.58|-68.40
+#tz America/Port-au-Prince HT
+Port-au-Prince|太子港|18.59|-72.31
+#tz America/Nassau BS
+Nassau|拿骚|25.05|-77.35
+#tz America/Barbados BB
+Bridgetown|布里奇敦|13.10|-59.62
+#tz America/Port_of_Spain TT
+Port of Spain|西班牙港|10.66|-61.51
+#tz America/Bogota CO
+Bogotá|波哥大|4.71|-74.07
+Medellín|麦德林|6.24|-75.58
+Cali|卡利|3.45|-76.53
+Barranquilla|巴兰基亚|10.96|-74.80
+Cartagena (CO)|卡塔赫纳（哥伦比亚）|10.39|-75.48
+Bucaramanga|布卡拉曼加|7.12|-73.12
+#tz America/Caracas VE
+Caracas|加拉加斯|10.48|-66.90
+Maracaibo|马拉开波|10.64|-71.64
+Valencia (VE)|巴伦西亚（委内瑞拉）|10.16|-68.00
+#tz America/Guayaquil EC
+Quito|基多|-0.18|-78.47
+Guayaquil|瓜亚基尔|-2.17|-79.92
+Cuenca (EC)|昆卡（厄瓜多尔）|-2.90|-79.00
+#tz America/Lima PE
+Lima|利马|-12.05|-77.04
+Arequipa|阿雷基帕|-16.41|-71.54
+Cusco|库斯科|-13.53|-71.97
+Trujillo (PE)|特鲁希略（秘鲁）|-8.11|-79.03
+#tz America/La_Paz BO
+La Paz|拉巴斯|-16.49|-68.12
+Santa Cruz (BO)|圣克鲁斯（玻利维亚）|-17.78|-63.18
+Cochabamba|科恰班巴|-17.39|-66.16
+#tz America/Santiago CL
+Santiago|圣地亚哥（智利）|-33.45|-70.67
+Valparaíso|瓦尔帕莱索|-33.05|-71.62
+Concepción|康塞普西翁|-36.83|-73.05
+Antofagasta|安托法加斯塔|-23.65|-70.40
+La Serena|拉塞雷纳|-29.90|-71.25
+Punta Arenas|蓬塔阿雷纳斯|-53.16|-70.91|America/Punta_Arenas
+#tz America/Argentina/Buenos_Aires AR
+Buenos Aires|布宜诺斯艾利斯|-34.60|-58.38
+Córdoba (AR)|科尔多瓦（阿根廷）|-31.42|-64.18|America/Argentina/Cordoba
+Rosario|罗萨里奥|-32.95|-60.64|America/Argentina/Cordoba
+Mendoza|门多萨|-32.89|-68.85|America/Argentina/Mendoza
+La Plata|拉普拉塔|-34.92|-57.95
+Mar del Plata|马德普拉塔|-38.00|-57.56
+Tucumán|图库曼|-26.82|-65.22|America/Argentina/Tucuman
+Salta|萨尔塔|-24.78|-65.41|America/Argentina/Salta
+Bariloche|巴里洛切|-41.13|-71.31|America/Argentina/Salta
+Ushuaia|乌斯怀亚|-54.80|-68.30|America/Argentina/Ushuaia
+#tz America/Montevideo UY
+Montevideo|蒙得维的亚|-34.90|-56.16
+Punta del Este|埃斯特角城|-34.96|-54.95
+#tz America/Asuncion PY
+Asunción|亚松森|-25.26|-57.58
+#tz America/Sao_Paulo BR
+São Paulo|圣保罗|-23.55|-46.63
+Rio de Janeiro|里约热内卢|-22.91|-43.17
+Belo Horizonte|贝洛奥里藏特|-19.92|-43.94
+Brasília|巴西利亚|-15.79|-47.88
+Curitiba|库里蒂巴|-25.43|-49.27
+Porto Alegre|阿雷格里港|-30.03|-51.23
+Florianópolis|弗洛里亚诺波利斯|-27.60|-48.55
+Campinas|坎皮纳斯|-22.91|-47.06
+Santos|桑托斯|-23.96|-46.33
+Goiânia|戈亚尼亚|-16.69|-49.26
+Vitória|维多利亚（巴西）|-20.32|-40.34
+Salvador|萨尔瓦多（巴西）|-12.97|-38.51|America/Bahia
+Recife|累西腓|-8.05|-34.88|America/Recife
+Fortaleza|福塔莱萨|-3.73|-38.53|America/Fortaleza
+Natal|纳塔尔|-5.79|-35.21|America/Fortaleza
+João Pessoa|若昂佩索阿|-7.12|-34.86|America/Fortaleza
+Maceió|马塞约|-9.67|-35.74|America/Maceio
+São Luís|圣路易斯（巴西）|-2.53|-44.30|America/Fortaleza
+Belém|贝伦|-1.46|-48.49|America/Belem
+Manaus|马瑙斯|-3.12|-60.02|America/Manaus
+Cuiabá|库亚巴|-15.60|-56.10|America/Cuiaba
+Campo Grande|大坎普|-20.47|-54.62|America/Campo_Grande
+Porto Velho|韦柳港|-8.76|-63.90|America/Porto_Velho
+#tz America/Guyana GY
+Georgetown|乔治敦（圭亚那）|6.80|-58.16
+#tz America/Paramaribo SR
+Paramaribo|帕拉马里博|5.85|-55.20
+#tz Asia/Shanghai CN
+Beijing|北京|39.90|116.41
+Shanghai|上海|31.23|121.47
+Guangzhou|广州|23.13|113.26
+Shenzhen|深圳|22.54|114.06
+Tianjin|天津|39.13|117.20
+Chongqing|重庆|29.56|106.55
+Chengdu|成都|30.57|104.07
+Wuhan|武汉|30.59|114.31
+Hangzhou|杭州|30.27|120.16
+Nanjing|南京|32.06|118.80
+Xi'an|西安|34.34|108.94
+Suzhou|苏州|31.30|120.59
+Zhengzhou|郑州|34.75|113.63
+Changsha|长沙|28.23|112.94
+Shenyang|沈阳|41.81|123.43
+Qingdao|青岛|36.07|120.38
+Dalian|大连|38.91|121.61
+Xiamen|厦门|24.48|118.09
+Fuzhou|福州|26.07|119.30
+Jinan|济南|36.65|117.12
+Harbin|哈尔滨|45.80|126.53
+Changchun|长春|43.82|125.32
+Kunming|昆明|25.04|102.71
+Hefei|合肥|31.82|117.23
+Nanchang|南昌|28.68|115.86
+Nanning|南宁|22.82|108.32
+Guiyang|贵阳|26.65|106.63
+Taiyuan|太原|37.87|112.55
+Shijiazhuang|石家庄|38.04|114.51
+Lanzhou|兰州|36.06|103.83
+Hohhot|呼和浩特|40.84|111.75
+Yinchuan|银川|38.49|106.23
+Xining|西宁|36.62|101.78
+Haikou|海口|20.04|110.20
+Sanya|三亚|18.25|109.51
+Lhasa|拉萨|29.65|91.17
+Urumqi|乌鲁木齐|43.83|87.62
+Kashgar|喀什|39.47|75.99
+Ningbo|宁波|29.87|121.54
+Wenzhou|温州|28.00|120.70
+Wuxi|无锡|31.49|120.31
+Changzhou|常州|31.81|119.97
+Nantong|南通|31.98|120.89
+Xuzhou|徐州|34.21|117.28
+Yangzhou|扬州|32.39|119.41
+Shaoxing|绍兴|30.00|120.58
+Jiaxing|嘉兴|30.75|120.76
+Huzhou|湖州|30.89|120.09
+Jinhua|金华|29.08|119.65
+Taizhou (ZJ)|台州|28.66|121.42
+Dongguan|东莞|23.02|113.75
+Foshan|佛山|23.02|113.12
+Zhuhai|珠海|22.27|113.58
+Zhongshan|中山|22.52|113.39
+Huizhou|惠州|23.11|114.42
+Shantou|汕头|23.35|116.68
+Jiangmen|江门|22.58|113.08
+Zhanjiang|湛江|21.27|110.36
+Shaoguan|韶关|24.81|113.60
+Quanzhou|泉州|24.87|118.68
+Zhangzhou|漳州|24.51|117.65
+Putian|莆田|25.45|119.01
+Yantai|烟台|37.46|121.45
+Weifang|潍坊|36.71|119.16
+Zibo|淄博|36.81|118.05
+Linyi|临沂|35.10|118.36
+Jining|济宁|35.41|116.59
+Weihai|威海|37.51|122.12
+Tangshan|唐山|39.63|118.18
+Baoding|保定|38.87|115.46
+Handan|邯郸|36.63|114.54
+Qinhuangdao|秦皇岛|39.94|119.60
+Luoyang|洛阳|34.62|112.45
+Kaifeng|开封|34.80|114.31
+Nanyang|南阳|32.99|112.53
+Xinxiang|新乡|35.30|113.93
+Yichang|宜昌|30.69|111.29
+Xiangyang|襄阳|32.01|112.12
+Zhuzhou|株洲|27.83|113.13
+Xiangtan|湘潭|27.83|112.94
+Hengyang|衡阳|26.89|112.57
+Yueyang|岳阳|29.36|113.13
+Ganzhou|赣州|25.83|114.93
+Jiujiang|九江|29.71|116.00
+Wuhu|芜湖|31.35|118.43
+Bengbu|蚌埠|32.92|117.39
+Anqing|安庆|30.54|117.05
+Huangshan|黄山|29.71|118.34
+Guilin|桂林|25.27|110.29
+Liuzhou|柳州|24.33|109.41
+Beihai|北海|21.48|109.12
+Zunyi|遵义|27.73|106.93
+Dali|大理|25.61|100.27
+Lijiang|丽江|26.86|100.23
+Mianyang|绵阳|31.47|104.68
+Leshan|乐山|29.55|103.77
+Yibin|宜宾|28.77|104.64
+Nanchong|南充|30.84|106.11
+Baoji|宝鸡|34.36|107.24
+Yan'an|延安|36.59|109.49
+Datong|大同|40.08|113.30
+Baotou|包头|40.66|109.84
+Ordos|鄂尔多斯|39.61|109.78
+Anshan|鞍山|41.11|122.99
+Fushun|抚顺|41.88|123.96
+Dandong|丹东|40.00|124.35
+Jilin City|吉林市|43.84|126.55
+Qiqihar|齐齐哈尔|47.35|123.92
+Daqing|大庆|46.59|125.10
+Mudanjiang|牡丹江|44.55|129.63
+Jiamusi|佳木斯|46.80|130.32
+Karamay|克拉玛依|45.58|84.89
+Yining|伊宁|43.92|81.32
+Golmud|格尔木|36.40|94.90
+Zhoushan|舟山|29.99|122.21
+Yiwu|义乌|29.31|120.08
+Kunshan|昆山|31.38|120.98
+Changshu|常熟|31.65|120.75
+Jiangyin|江阴|31.92|120.28
+Zhenjiang|镇江|32.19|119.43
+Huai'an|淮安|33.61|119.02
+Yancheng|盐城|33.35|120.16
+Lianyungang|连云港|34.60|119.22
+Taizhou (JS)|泰州|32.46|119.92
+#tz Asia/Hong_Kong HK
+Hong Kong|香港|22.32|114.17
+Kowloon|九龙|22.32|114.18
+#tz Asia/Macau MO
+Macau|澳门|22.20|113.54
+#tz Asia/Taipei TW
+Taipei|台北|25.03|121.57
+New Taipei|新北|25.01|121.47
+Taoyuan|桃园|24.99|121.30
+Hsinchu|新竹|24.80|120.97
+Taichung|台中|24.15|120.67
+Tainan|台南|22.99|120.21
+Kaohsiung|高雄|22.63|120.30
+Keelung|基隆|25.13|121.74
+Hualien|花莲|23.99|121.60
+Taitung|台东|22.76|121.14
+Chiayi|嘉义|23.48|120.45
+#tz Asia/Tokyo JP
+Tokyo|东京|35.68|139.69
+Yokohama|横滨|35.44|139.64
+Osaka|大阪|34.69|135.50
+Kyoto|京都|35.01|135.77
+Kobe|神户|34.69|135.20
+Nagoya|名古屋|35.18|136.91
+Sapporo|札幌|43.06|141.35
+Fukuoka|福冈|33.59|130.40
+Kawasaki|川崎|35.53|139.70
+Saitama|埼玉|35.86|139.65
+Chiba|千叶|35.61|140.12
+Hiroshima|广岛|34.39|132.46
+Sendai|仙台|38.27|140.87
+Kitakyushu|北九州|33.88|130.88
+Kumamoto|熊本|32.80|130.71
+Okayama|冈山|34.66|133.93
+Shizuoka|静冈|34.98|138.38
+Hamamatsu|滨松|34.71|137.73
+Niigata|新潟|37.92|139.04
+Kagoshima|鹿儿岛|31.60|130.56
+Nagasaki|长崎|32.75|129.88
+Nara|奈良|34.69|135.80
+Kanazawa|金泽|36.56|136.66
+Matsuyama|松山|33.84|132.77
+Naha|那霸|26.21|127.68
+Hakodate|函馆|41.77|140.73
+Asahikawa|旭川|43.77|142.37
+Aomori|青森|40.82|140.74
+Morioka|盛冈|39.70|141.15
+Akita|秋田|39.72|140.10
+Utsunomiya|宇都宫|36.56|139.88
+Nagano|长野|36.65|138.18
+Gifu|岐阜|35.42|136.76
+Takamatsu|高松|34.34|134.05
+Kochi|高知|33.56|133.53
+Oita|大分|33.24|131.61
+Miyazaki|宫崎|31.91|131.42
+#tz Asia/Seoul KR
+Seoul|首尔|37.57|126.98
+Busan|釜山|35.18|129.08
+Incheon|仁川|37.46|126.71
+Daegu|大邱|35.87|128.60
+Daejeon|大田|36.35|127.38
+Gwangju|光州|35.16|126.85
+Ulsan|蔚山|35.54|129.31
+Suwon|水原|37.26|127.03
+Seongnam|城南|37.42|127.13
+Jeju|济州|33.50|126.53
+Changwon|昌原|35.23|128.68
+Jeonju|全州|35.82|127.15
+Cheongju|清州|36.64|127.49
+Pohang|浦项|36.02|129.34
+#tz Asia/Pyongyang KP
+Pyongyang|平壤|39.04|125.76
+#tz Asia/Ulaanbaatar MN
+Ulaanbaatar|乌兰巴托|47.89|106.91
+#tz Asia/Singapore SG
+Singapore|新加坡|1.35|103.82
+#tz Asia/Kuala_Lumpur MY
+Kuala Lumpur|吉隆坡|3.14|101.69
+Penang (George Town)|槟城（乔治市）|5.41|100.33
+Johor Bahru|新山|1.49|103.74
+Ipoh|怡保|4.60|101.08
+Malacca|马六甲|2.19|102.25
+Kota Kinabalu|亚庇|5.98|116.07|Asia/Kuching
+Kuching|古晋|1.55|110.36|Asia/Kuching
+#tz Asia/Bangkok TH
+Bangkok|曼谷|13.76|100.50
+Chiang Mai|清迈|18.79|98.99
+Phuket|普吉|7.88|98.39
+Pattaya|芭提雅|12.93|100.88
+Hat Yai|合艾|7.01|100.47
+Khon Kaen|孔敬|16.43|102.84
+Hanoi|河内|21.03|105.85|Asia/Ho_Chi_Minh
+Ho Chi Minh City|胡志明市|10.82|106.63|Asia/Ho_Chi_Minh
+Da Nang|岘港|16.05|108.21|Asia/Ho_Chi_Minh
+Hai Phong|海防|20.86|106.68|Asia/Ho_Chi_Minh
+Nha Trang|芽庄|12.24|109.19|Asia/Ho_Chi_Minh
+Can Tho|芹苴|10.05|105.75|Asia/Ho_Chi_Minh
+Hue|顺化|16.46|107.59|Asia/Ho_Chi_Minh
+Phnom Penh|金边|11.56|104.92|Asia/Phnom_Penh
+Siem Reap|暹粒|13.36|103.86|Asia/Phnom_Penh
+Vientiane|万象|17.97|102.63|Asia/Vientiane
+Luang Prabang|琅勃拉邦|19.89|102.13|Asia/Vientiane
+#tz Asia/Yangon MM
+Yangon|仰光|16.87|96.20
+Mandalay|曼德勒|21.96|96.08
+Naypyidaw|内比都|19.76|96.08
+#tz Asia/Jakarta ID
+Jakarta|雅加达|-6.21|106.85
+Surabaya|泗水|-7.25|112.75
+Bandung|万隆|-6.92|107.62
+Medan|棉兰|3.59|98.67
+Semarang|三宝垄|-6.97|110.42
+Yogyakarta|日惹|-7.80|110.36
+Palembang|巨港|-2.99|104.76
+Denpasar (Bali)|登巴萨（巴厘岛）|-8.65|115.22|Asia/Makassar
+Makassar|望加锡|-5.15|119.43|Asia/Makassar
+Balikpapan|巴厘巴板|-1.27|116.83|Asia/Makassar
+Manado|万鸦老|1.47|124.84|Asia/Makassar
+Jayapura|查亚普拉|-2.53|140.72|Asia/Jayapura
+Pontianak|坤甸|-0.03|109.33|Asia/Pontianak
+#tz Asia/Manila PH
+Manila|马尼拉|14.60|120.98
+Quezon City|奎松城|14.68|121.04
+Cebu|宿务|10.32|123.89
+Davao|达沃|7.19|125.46
+Baguio|碧瑶|16.40|120.60
+Iloilo|伊洛伊洛|10.72|122.56
+Cagayan de Oro|卡加延德奥罗|8.48|124.65
+#tz Asia/Brunei BN
+Bandar Seri Begawan|斯里巴加湾市|4.90|114.94
+#tz Asia/Dili TL
+Dili|帝力|-8.56|125.57
+#tz Asia/Kolkata IN
+New Delhi|新德里|28.61|77.21
+Mumbai|孟买|19.08|72.88
+Bengaluru|班加罗尔|12.97|77.59
+Chennai|金奈|13.08|80.27
+Kolkata|加尔各答|22.57|88.36
+Hyderabad|海得拉巴|17.39|78.49
+Pune|浦那|18.52|73.86
+Ahmedabad|艾哈迈达巴德|23.02|72.57
+Jaipur|斋浦尔|26.91|75.79
+Surat|苏拉特|21.17|72.83
+Lucknow|勒克瑙|26.85|80.95
+Kanpur|坎普尔|26.45|80.33
+Nagpur|那格浦尔|21.15|79.09
+Indore|印多尔|22.72|75.86
+Bhopal|博帕尔|23.26|77.41
+Patna|巴特那|25.59|85.14
+Vadodara|巴罗达|22.31|73.18
+Coimbatore|哥印拜陀|11.02|76.96
+Kochi (IN)|科钦|9.93|76.27
+Thiruvananthapuram|特里凡得琅|8.52|76.94
+Visakhapatnam|维沙卡帕特南|17.69|83.22
+Chandigarh|昌迪加尔|30.73|76.78
+Amritsar|阿姆利则|31.63|74.87
+Agra|阿格拉|27.18|78.01
+Varanasi|瓦拉纳西|25.32|82.97
+Guwahati|古瓦哈提|26.14|91.74
+Bhubaneswar|布巴内斯瓦尔|20.30|85.82
+Goa (Panaji)|果阿（帕纳吉）|15.49|73.83
+Mysuru|迈索尔|12.30|76.64
+Madurai|马杜赖|9.93|78.12
+Srinagar|斯利那加|34.08|74.80
+Dehradun|德拉敦|30.32|78.03
+Ranchi|兰契|23.34|85.31
+Raipur|赖布尔|21.25|81.63
+#tz Asia/Karachi PK
+Karachi|卡拉奇|24.86|67.01
+Lahore|拉合尔|31.55|74.34
+Islamabad|伊斯兰堡|33.68|73.05
+Rawalpindi|拉瓦尔品第|33.60|73.04
+Faisalabad|费萨拉巴德|31.42|73.08
+Multan|木尔坦|30.16|71.52
+Peshawar|白沙瓦|34.01|71.58
+Quetta|奎达|30.18|66.98
+#tz Asia/Dhaka BD
+Dhaka|达卡|23.81|90.41
+Chittagong|吉大港|22.36|91.78
+Khulna|库尔纳|22.85|89.54
+Sylhet|锡尔赫特|24.89|91.87
+#tz Asia/Kathmandu NP
+Kathmandu|加德满都|27.72|85.32
+Pokhara|博卡拉|28.21|83.99
+#tz Asia/Thimphu BT
+Thimphu|廷布|27.47|89.64
+#tz Asia/Colombo LK
+Colombo|科伦坡|6.93|79.86
+Kandy|康提|7.29|80.63
+#tz Indian/Maldives MV
+Malé|马累|4.18|73.51
+#tz Asia/Kabul AF
+Kabul|喀布尔|34.56|69.21
+Kandahar|坎大哈|31.63|65.71
+Herat|赫拉特|34.35|62.20
+#tz Asia/Tashkent UZ
+Tashkent|塔什干|41.30|69.24
+Samarkand|撒马尔罕|39.65|66.96
+Bukhara|布哈拉|39.77|64.42
+#tz Asia/Almaty KZ
+Almaty|阿拉木图|43.24|76.89
+Astana|阿斯塔纳|51.17|71.43
+Shymkent|奇姆肯特|42.32|69.60
+Karaganda|卡拉干达|49.80|73.10
+Aktobe|阿克托别|50.28|57.17|Asia/Aqtobe
+Atyrau|阿特劳|47.11|51.92|Asia/Atyrau
+#tz Asia/Bishkek KG
+Bishkek|比什凯克|42.87|74.59
+Osh|奥什|40.51|72.81
+#tz Asia/Dushanbe TJ
+Dushanbe|杜尚别|38.56|68.79
+#tz Asia/Ashgabat TM
+Ashgabat|阿什哈巴德|37.96|58.33
+#tz Asia/Tehran IR
+Tehran|德黑兰|35.69|51.39
+Mashhad|马什哈德|36.30|59.61
+Isfahan|伊斯法罕|32.65|51.67
+Shiraz|设拉子|29.59|52.58
+Tabriz|大不里士|38.08|46.29
+Karaj|卡拉季|35.84|50.94
+Qom|库姆|34.64|50.88
+Ahvaz|阿瓦士|31.32|48.67
+#tz Asia/Baghdad IQ
+Baghdad|巴格达|33.32|44.37
+Basra|巴士拉|30.51|47.78
+Mosul|摩苏尔|36.34|43.13
+Erbil|埃尔比勒|36.19|44.01
+#tz Asia/Riyadh SA
+Riyadh|利雅得|24.71|46.68
+Jeddah|吉达|21.49|39.19
+Mecca|麦加|21.39|39.86
+Medina|麦地那|24.47|39.61
+Dammam|达曼|26.42|50.09
+Khobar|胡拜尔|26.22|50.20
+Tabuk|塔布克|28.38|36.57
+#tz Asia/Dubai AE
+Dubai|迪拜|25.20|55.27
+Abu Dhabi|阿布扎比|24.45|54.38
+Sharjah|沙迦|25.35|55.42
+Al Ain|艾因|24.21|55.74
+Ras Al Khaimah|哈伊马角|25.80|55.94
+#tz Asia/Qatar QA
+Doha|多哈|25.29|51.53
+#tz Asia/Bahrain BH
+Manama|麦纳麦|26.23|50.59
+#tz Asia/Kuwait KW
+Kuwait City|科威特城|29.38|47.99
+#tz Asia/Muscat OM
+Muscat|马斯喀特|23.59|58.41
+Salalah|塞拉莱|17.02|54.09
+#tz Asia/Aden YE
+Sana'a|萨那|15.37|44.19
+Aden|亚丁|12.79|45.02
+#tz Asia/Amman JO
+Amman|安曼|31.95|35.93
+Aqaba|亚喀巴|29.53|35.01
+#tz Asia/Jerusalem IL
+Jerusalem|耶路撒冷|31.77|35.21
+Tel Aviv|特拉维夫|32.09|34.78
+Haifa|海法|32.79|34.99
+Beersheba|贝尔谢巴|31.25|34.79
+Eilat|埃拉特|29.56|34.95
+#tz Asia/Gaza PS
+Gaza|加沙|31.50|34.47
+Ramallah|拉姆安拉|31.90|35.20|Asia/Hebron
+#tz Asia/Beirut LB
+Beirut|贝鲁特|33.89|35.50
+#tz Asia/Damascus SY
+Damascus|大马士革|33.51|36.28
+Aleppo|阿勒颇|36.20|37.13
+#tz Europe/Istanbul TR
+Istanbul|伊斯坦布尔|41.01|28.98
+Ankara|安卡拉|39.93|32.86
+Izmir|伊兹密尔|38.42|27.13
+Bursa|布尔萨|40.19|29.06
+Antalya|安塔利亚|36.90|30.70
+Adana|阿达纳|37.00|35.32
+Konya|科尼亚|37.87|32.48
+Gaziantep|加济安泰普|37.07|37.38
+Trabzon|特拉布宗|41.00|39.72
+#tz Asia/Nicosia CY
+Nicosia|尼科西亚|35.19|33.38
+Limassol|利马索尔|34.71|33.02
+#tz Asia/Tbilisi GE
+Tbilisi|第比利斯|41.72|44.79
+Batumi|巴统|41.64|41.64
+#tz Asia/Yerevan AM
+Yerevan|埃里温|40.18|44.51
+#tz Asia/Baku AZ
+Baku|巴库|40.41|49.87
+#tz Europe/London GB
+London|伦敦|51.51|-0.13
+Manchester|曼彻斯特|53.48|-2.24
+Birmingham|伯明翰|52.49|-1.89
+Liverpool|利物浦|53.41|-2.98
+Leeds|利兹|53.80|-1.55
+Sheffield|谢菲尔德|53.38|-1.47
+Bristol|布里斯托尔|51.45|-2.59
+Newcastle|纽卡斯尔|54.98|-1.62
+Nottingham|诺丁汉|52.95|-1.15
+Leicester|莱斯特|52.64|-1.13
+Southampton|南安普顿|50.90|-1.40
+Brighton|布莱顿|50.82|-0.14
+Oxford|牛津|51.75|-1.26
+Cambridge|剑桥|52.21|0.12
+York|约克|53.96|-1.08
+Bath|巴斯|51.38|-2.36
+Plymouth|普利茅斯|50.38|-4.14
+Norwich|诺里奇|52.63|1.30
+Coventry|考文垂|52.41|-1.51
+Edinburgh|爱丁堡|55.95|-3.19
+Glasgow|格拉斯哥|55.86|-4.25
+Aberdeen|阿伯丁|57.15|-2.09
+Dundee|邓迪|56.46|-2.97
+Inverness|因弗内斯|57.48|-4.22
+Cardiff|加的夫|51.48|-3.18
+Swansea|斯旺西|51.62|-3.94
+Belfast|贝尔法斯特|54.60|-5.93
+#tz Europe/Dublin IE
+Dublin|都柏林|53.35|-6.26
+Cork|科克|51.90|-8.47
+Galway|戈尔韦|53.27|-9.05
+Limerick|利默里克|52.66|-8.63
+#tz Europe/Paris FR
+Paris|巴黎|48.86|2.35
+Marseille|马赛|43.30|5.37
+Lyon|里昂|45.76|4.84
+Toulouse|图卢兹|43.60|1.44
+Nice|尼斯|43.70|7.27
+Nantes|南特|47.22|-1.55
+Strasbourg|斯特拉斯堡|48.57|7.75
+Montpellier|蒙彼利埃|43.61|3.88
+Bordeaux|波尔多|44.84|-0.58
+Lille|里尔|50.63|3.06
+Rennes|雷恩|48.11|-1.68
+Reims|兰斯|49.26|4.03
+Grenoble|格勒诺布尔|45.19|5.72
+Dijon|第戎|47.32|5.04
+Angers|昂热|47.47|-0.55
+Tours|图尔|47.39|0.69
+Le Havre|勒阿弗尔|49.49|0.11
+Rouen|鲁昂|49.44|1.10
+Brest|布雷斯特|48.39|-4.49
+Clermont-Ferrand|克莱蒙费朗|45.78|3.08
+Avignon|阿维尼翁|43.95|4.81
+Cannes|戛纳|43.55|7.02
+Ajaccio|阿雅克肖|41.92|8.74
+#tz Europe/Monaco MC
+Monaco|摩纳哥|43.74|7.42
+#tz Europe/Brussels BE
+Brussels|布鲁塞尔|50.85|4.35
+Antwerp|安特卫普|51.22|4.40
+Ghent|根特|51.05|3.72
+Bruges|布鲁日|51.21|3.22
+Liège|列日|50.63|5.57
+#tz Europe/Amsterdam NL
+Amsterdam|阿姆斯特丹|52.37|4.90
+Rotterdam|鹿特丹|51.92|4.48
+The Hague|海牙|52.08|4.30
+Utrecht|乌得勒支|52.09|5.12
+Eindhoven|埃因霍温|51.44|5.47
+Groningen|格罗宁根|53.22|6.57
+Maastricht|马斯特里赫特|50.85|5.69
+#tz Europe/Luxembourg LU
+Luxembourg|卢森堡|49.61|6.13
+#tz Europe/Berlin DE
+Berlin|柏林|52.52|13.40
+Hamburg|汉堡|53.55|9.99
+Munich|慕尼黑|48.14|11.58
+Cologne|科隆|50.94|6.96
+Frankfurt|法兰克福|50.11|8.68
+Stuttgart|斯图加特|48.78|9.18
+Düsseldorf|杜塞尔多夫|51.23|6.77
+Dortmund|多特蒙德|51.51|7.47
+Essen|埃森|51.46|7.01
+Leipzig|莱比锡|51.34|12.37
+Bremen|不来梅|53.08|8.80
+Dresden|德累斯顿|51.05|13.74
+Hanover|汉诺威|52.38|9.73
+Nuremberg|纽伦堡|49.45|11.08
+Duisburg|杜伊斯堡|51.43|6.76
+Bochum|波鸿|51.48|7.22
+Wuppertal|伍珀塔尔|51.26|7.15
+Bielefeld|比勒费尔德|52.02|8.53
+Bonn|波恩|50.74|7.10
+Münster|明斯特|51.96|7.63
+Karlsruhe|卡尔斯鲁厄|49.01|8.40
+Mannheim|曼海姆|49.49|8.47
+Augsburg|奥格斯堡|48.37|10.90
+Wiesbaden|威斯巴登|50.08|8.24
+Freiburg|弗赖堡|47.99|7.85
+Heidelberg|海德堡|49.40|8.67
+Kiel|基尔|54.32|10.12
+Rostock|罗斯托克|54.09|12.10
+Potsdam|波茨坦|52.39|13.06
+Regensburg|雷根斯堡|49.01|12.10
+Mainz|美因茨|49.99|8.25
+Aachen|亚琛|50.78|6.08
+Erfurt|埃尔福特|50.98|11.03
+Magdeburg|马格德堡|52.12|11.63
+Kassel|卡塞尔|51.31|9.48
+#tz Europe/Zurich CH
+Zurich|苏黎世|47.38|8.54
+Geneva|日内瓦|46.20|6.14
+Basel|巴塞尔|47.56|7.59
+Bern|伯尔尼|46.95|7.45
+Lausanne|洛桑|46.52|6.63
+Lucerne|卢塞恩|47.05|8.31
+Lugano|卢加诺|46.00|8.95
+#tz Europe/Vaduz LI
+Vaduz|瓦杜兹|47.14|9.52
+#tz Europe/Vienna AT
+Vienna|维也纳|48.21|16.37
+Graz|格拉茨|47.07|15.44
+Linz|林茨|48.31|14.29
+Salzburg|萨尔茨堡|47.81|13.04
+Innsbruck|因斯布鲁克|47.27|11.40
+#tz Europe/Rome IT
+Rome|罗马|41.90|12.50
+Milan|米兰|45.46|9.19
+Naples|那不勒斯|40.85|14.27
+Turin|都灵|45.07|7.69
+Palermo|巴勒莫|38.12|13.36
+Genoa|热那亚|44.41|8.93
+Bologna|博洛尼亚|44.49|11.34
+Florence|佛罗伦萨|43.77|11.26
+Venice|威尼斯|45.44|12.32
+Verona|维罗纳|45.44|10.99
+Bari|巴里|41.12|16.87
+Catania|卡塔尼亚|37.50|15.09
+Pisa|比萨|43.72|10.40
+Padua|帕多瓦|45.41|11.88
+Trieste|的里雅斯特|45.65|13.78
+Cagliari|卡利亚里|39.22|9.12
+Brescia|布雷西亚|45.54|10.21
+Parma|帕尔马|44.80|10.33
+#tz Europe/Vatican VA
+Vatican City|梵蒂冈|41.90|12.45
+#tz Europe/San_Marino SM
+San Marino|圣马力诺|43.94|12.45
+#tz Europe/Malta MT
+Valletta|瓦莱塔|35.90|14.51
+#tz Europe/Madrid ES
+Madrid|马德里|40.42|-3.70
+Barcelona|巴塞罗那|41.39|2.17
+Valencia|瓦伦西亚|39.47|-0.38
+Seville|塞维利亚|37.39|-5.98
+Zaragoza|萨拉戈萨|41.65|-0.88
+Málaga|马拉加|36.72|-4.42
+Murcia|穆尔西亚|37.99|-1.13
+Palma|帕尔马（马略卡）|39.57|2.65
+Bilbao|毕尔巴鄂|43.26|-2.93
+Alicante|阿利坎特|38.35|-0.48
+Córdoba|科尔多瓦|37.89|-4.78
+Valladolid|巴利亚多利德|41.65|-4.72
+Vigo|维戈|42.24|-8.72
+Granada|格拉纳达|37.18|-3.60
+San Sebastián|圣塞巴斯蒂安|43.32|-1.98
+Santander|桑坦德|43.46|-3.81
+Salamanca|萨拉曼卡|40.97|-5.66
+Santiago de Compostela|圣地亚哥-德孔波斯特拉|42.88|-8.54
+Las Palmas|拉斯帕尔马斯|28.12|-15.44|Atlantic/Canary
+Santa Cruz de Tenerife|圣克鲁斯-德特内里费|28.46|-16.25|Atlantic/Canary
+#tz Europe/Andorra AD
+Andorra la Vella|安道尔城|42.51|1.52
+#tz Europe/Lisbon PT
+Lisbon|里斯本|38.72|-9.14
+Porto|波尔图|41.15|-8.61
+Braga|布拉加|41.55|-8.42
+Coimbra|科英布拉|40.21|-8.43
+Faro|法鲁|37.02|-7.93
+Funchal|丰沙尔|32.65|-16.91|Atlantic/Madeira
+Ponta Delgada|蓬塔德尔加达|37.74|-25.67|Atlantic/Azores
+#tz Europe/Copenhagen DK
+Copenhagen|哥本哈根|55.68|12.57
+Aarhus|奥胡斯|56.16|10.20
+Odense|欧登塞|55.40|10.39
+Aalborg|奥尔堡|57.05|9.92
+#tz Europe/Oslo NO
+Oslo|奥斯陆|59.91|10.75
+Bergen|卑尔根|60.39|5.32
+Trondheim|特隆赫姆|63.43|10.40
+Stavanger|斯塔万格|58.97|5.73
+Tromsø|特罗姆瑟|69.65|18.96
+#tz Europe/Stockholm SE
+Stockholm|斯德哥尔摩|59.33|18.07
+Gothenburg|哥德堡|57.71|11.97
+Malmö|马尔默|55.60|13.00
+Uppsala|乌普萨拉|59.86|17.64
+Kiruna|基律纳|67.86|20.23
+#tz Europe/Helsinki FI
+Helsinki|赫尔辛基|60.17|24.94
+Espoo|埃斯波|60.21|24.66
+Tampere|坦佩雷|61.50|23.76
+Turku|图尔库|60.45|22.27
+Oulu|奥卢|65.01|25.47
+Rovaniemi|罗瓦涅米|66.50|25.73
+#tz Atlantic/Reykjavik IS
+Reykjavik|雷克雅未克|64.15|-21.94
+#tz Europe/Tallinn EE
+Tallinn|塔林|59.44|24.75
+Tartu|塔尔图|58.38|26.72
+#tz Europe/Riga LV
+Riga|里加|56.95|24.11
+#tz Europe/Vilnius LT
+Vilnius|维尔纽斯|54.69|25.28
+Kaunas|考纳斯|54.90|23.89
+#tz Europe/Warsaw PL
+Warsaw|华沙|52.23|21.01
+Kraków|克拉科夫|50.06|19.94
+Łódź|罗兹|51.76|19.46
+Wrocław|弗罗茨瓦夫|51.11|17.04
+Poznań|波兹南|52.41|16.93
+Gdańsk|格但斯克|54.35|18.65
+Szczecin|什切青|53.43|14.55
+Lublin|卢布林|51.25|22.57
+Katowice|卡托维兹|50.26|19.02
+#tz Europe/Prague CZ
+Prague|布拉格|50.08|14.44
+Brno|布尔诺|49.20|16.61
+Ostrava|俄斯特拉发|49.82|18.26
+#tz Europe/Bratislava SK
+Bratislava|布拉迪斯拉发|48.15|17.11
+Košice|科希策|48.72|21.26
+#tz Europe/Budapest HU
+Budapest|布达佩斯|47.50|19.04
+Debrecen|德布勒森|47.53|21.63
+Szeged|塞格德|46.25|20.15
+#tz Europe/Ljubljana SI
+Ljubljana|卢布尔雅那|46.06|14.51
+#tz Europe/Zagreb HR
+Zagreb|萨格勒布|45.81|15.98
+Split|斯普利特|43.51|16.44
+Dubrovnik|杜布罗夫尼克|42.65|18.09
+#tz Europe/Sarajevo BA
+Sarajevo|萨拉热窝|43.86|18.41
+#tz Europe/Belgrade RS
+Belgrade|贝尔格莱德|44.79|20.45
+Novi Sad|诺维萨德|45.27|19.83
+#tz Europe/Podgorica ME
+Podgorica|波德戈里察|42.44|19.26
+#tz Europe/Skopje MK
+Skopje|斯科普里|42.00|21.43
+#tz Europe/Tirane AL
+Tirana|地拉那|41.33|19.82
+#tz Europe/Belgrade XK
+Pristina|普里什蒂纳|42.66|21.17
+#tz Europe/Athens GR
+Athens|雅典|37.98|23.73
+Thessaloniki|塞萨洛尼基|40.64|22.94
+Patras|帕特雷|38.25|21.73
+Heraklion|伊拉克利翁|35.34|25.13
+Rhodes|罗得岛|36.43|28.22
+#tz Europe/Sofia BG
+Sofia|索非亚|42.70|23.32
+Plovdiv|普罗夫迪夫|42.14|24.75
+Varna|瓦尔纳|43.21|27.91
+#tz Europe/Bucharest RO
+Bucharest|布加勒斯特|44.43|26.10
+Cluj-Napoca|克卢日-纳波卡|46.77|23.62
+Timișoara|蒂米什瓦拉|45.75|21.23
+Iași|雅西|47.16|27.59
+Constanța|康斯坦察|44.18|28.63
+Brașov|布拉索夫|45.66|25.61
+#tz Europe/Chisinau MD
+Chișinău|基希讷乌|47.01|28.86
+#tz Europe/Kyiv UA
+Kyiv|基辅|50.45|30.52
+Kharkiv|哈尔科夫|49.99|36.23
+Odesa|敖德萨|46.48|30.73
+Dnipro|第聂伯|48.46|35.05
+Lviv|利沃夫|49.84|24.03
+Zaporizhzhia|扎波罗热|47.84|35.14
+#tz Europe/Minsk BY
+Minsk|明斯克|53.90|27.56
+Brest (BY)|布列斯特|52.10|23.73
+#tz Europe/Moscow RU
+Moscow|莫斯科|55.76|37.62
+Saint Petersburg|圣彼得堡|59.93|30.36
+Nizhny Novgorod|下诺夫哥罗德|56.33|44.00
+Kazan|喀山|55.80|49.11
+Rostov-on-Don|顿河畔罗斯托夫|47.24|39.71
+Voronezh|沃罗涅日|51.66|39.20
+Krasnodar|克拉斯诺达尔|45.04|38.98
+Sochi|索契|43.59|39.73
+Volgograd|伏尔加格勒|48.71|44.51|Europe/Volgograd
+Yaroslavl|雅罗斯拉夫尔|57.63|39.87
+Murmansk|摩尔曼斯克|68.97|33.07
+Arkhangelsk|阿尔汉格尔斯克|64.54|40.54
+Kaliningrad|加里宁格勒|54.71|20.51|Europe/Kaliningrad
+Samara|萨马拉|53.20|50.15|Europe/Samara
+Yekaterinburg|叶卡捷琳堡|56.84|60.61|Asia/Yekaterinburg
+Chelyabinsk|车里雅宾斯克|55.16|61.40|Asia/Yekaterinburg
+Ufa|乌法|54.74|55.97|Asia/Yekaterinburg
+Perm|彼尔姆|58.01|56.25|Asia/Yekaterinburg
+Omsk|鄂木斯克|54.99|73.37|Asia/Omsk
+Novosibirsk|新西伯利亚|55.01|82.93|Asia/Novosibirsk
+Krasnoyarsk|克拉斯诺亚尔斯克|56.01|92.89|Asia/Krasnoyarsk
+Irkutsk|伊尔库茨克|52.29|104.28|Asia/Irkutsk
+Ulan-Ude|乌兰乌德|51.83|107.58|Asia/Irkutsk
+Chita|赤塔|52.03|113.50|Asia/Chita
+Yakutsk|雅库茨克|62.03|129.73|Asia/Yakutsk
+Khabarovsk|哈巴罗夫斯克（伯力）|48.48|135.08|Asia/Vladivostok
+Vladivostok|符拉迪沃斯托克（海参崴）|43.12|131.89|Asia/Vladivostok
+Magadan|马加丹|59.57|150.80|Asia/Magadan
+Petropavlovsk-Kamchatsky|堪察加彼得罗巴甫洛夫斯克|53.02|158.65|Asia/Kamchatka
+Yuzhno-Sakhalinsk|南萨哈林斯克|46.96|142.73|Asia/Sakhalin
+#tz Africa/Cairo EG
+Cairo|开罗|30.04|31.24
+Alexandria (EG)|亚历山大|31.20|29.92
+Giza|吉萨|30.01|31.21
+Luxor|卢克索|25.69|32.64
+Aswan|阿斯旺|24.09|32.90
+Hurghada|赫尔格达|27.26|33.81
+Sharm El Sheikh|沙姆沙伊赫|27.92|34.33
+Port Said|塞得港|31.26|32.30
+#tz Africa/Tripoli LY
+Tripoli|的黎波里|32.89|13.19
+Benghazi|班加西|32.12|20.09
+#tz Africa/Tunis TN
+Tunis|突尼斯|36.81|10.18
+Sfax|斯法克斯|34.74|10.76
+#tz Africa/Algiers DZ
+Algiers|阿尔及尔|36.75|3.06
+Oran|奥兰|35.70|-0.63
+Constantine|君士坦丁|36.37|6.61
+#tz Africa/Casablanca MA
+Casablanca|卡萨布兰卡|33.57|-7.59
+Rabat|拉巴特|34.02|-6.83
+Marrakesh|马拉喀什|31.63|-8.01
+Fez|非斯|34.03|-5.00
+Tangier|丹吉尔|35.76|-5.83
+Agadir|阿加迪尔|30.43|-9.60
+#tz Africa/Khartoum SD
+Khartoum|喀土穆|15.50|32.56
+Port Sudan|苏丹港|19.62|37.22
+#tz Africa/Juba SS
+Juba|朱巴|4.85|31.58
+#tz Africa/Addis_Ababa ET
+Addis Ababa|亚的斯亚贝巴|9.03|38.74
+Dire Dawa|德雷达瓦|9.59|41.87
+#tz Africa/Asmara ER
+Asmara|阿斯马拉|15.32|38.93
+#tz Africa/Djibouti DJ
+Djibouti|吉布提|11.59|43.15
+#tz Africa/Mogadishu SO
+Mogadishu|摩加迪沙|2.05|45.32
+#tz Africa/Nairobi KE
+Nairobi|内罗毕|-1.29|36.82
+Mombasa|蒙巴萨|-4.04|39.67
+Kisumu|基苏木|-0.09|34.77
+#tz Africa/Kampala UG
+Kampala|坎帕拉|0.35|32.58
+#tz Africa/Kigali RW
+Kigali|基加利|-1.94|30.06
+#tz Africa/Bujumbura BI
+Bujumbura|布琼布拉|-3.36|29.36
+#tz Africa/Dar_es_Salaam TZ
+Dar es Salaam|达累斯萨拉姆|-6.79|39.21
+Dodoma|多多马|-6.16|35.75
+Arusha|阿鲁沙|-3.39|36.68
+Zanzibar|桑给巴尔|-6.17|39.20
+#tz Africa/Lagos NG
+Lagos|拉各斯|6.52|3.38
+Abuja|阿布贾|9.08|7.40
+Kano|卡诺|12.00|8.52
+Ibadan|伊巴丹|7.38|3.95
+Port Harcourt|哈科特港|4.82|7.03
+Benin City|贝宁城|6.34|5.63
+Kaduna|卡杜纳|10.52|7.44
+#tz Africa/Accra GH
+Accra|阿克拉|5.60|-0.19
+Kumasi|库马西|6.69|-1.62
+#tz Africa/Abidjan CI
+Abidjan|阿比让|5.36|-4.01
+Yamoussoukro|亚穆苏克罗|6.83|-5.29
+#tz Africa/Dakar SN
+Dakar|达喀尔|14.72|-17.47
+#tz Africa/Bamako ML
+Bamako|巴马科|12.64|-8.00
+#tz Africa/Ouagadougou BF
+Ouagadougou|瓦加杜古|12.37|-1.52
+#tz Africa/Niamey NE
+Niamey|尼亚美|13.51|2.13
+#tz Africa/Ndjamena TD
+N'Djamena|恩贾梅纳|12.13|15.06
+#tz Africa/Conakry GN
+Conakry|科纳克里|9.64|-13.58
+#tz Africa/Freetown SL
+Freetown|弗里敦|8.47|-13.23
+#tz Africa/Monrovia LR
+Monrovia|蒙罗维亚|6.30|-10.80
+#tz Africa/Lome TG
+Lomé|洛美|6.13|1.22
+#tz Africa/Porto-Novo BJ
+Cotonou|科托努|6.37|2.39
+Porto-Novo|波多诺伏|6.50|2.60
+#tz Africa/Nouakchott MR
+Nouakchott|努瓦克肖特|18.08|-15.98
+#tz Africa/Banjul GM
+Banjul|班珠尔|13.45|-16.58
+#tz Africa/Bissau GW
+Bissau|比绍|11.86|-15.60
+#tz Atlantic/Cape_Verde CV
+Praia|普拉亚|14.93|-23.51
+#tz Africa/Douala CM
+Douala|杜阿拉|4.05|9.77
+Yaoundé|雅温得|3.85|11.50
+#tz Africa/Libreville GA
+Libreville|利伯维尔|0.42|9.47
+#tz Africa/Malabo GQ
+Malabo|马拉博|3.75|8.78
+#tz Africa/Bangui CF
+Bangui|班吉|4.39|18.56
+#tz Africa/Brazzaville CG
+Brazzaville|布拉柴维尔|-4.27|15.28
+Pointe-Noire|黑角|-4.78|11.86
+#tz Africa/Kinshasa CD
+Kinshasa|金沙萨|-4.44|15.27
+Lubumbashi|卢本巴希|-11.66|27.48|Africa/Lubumbashi
+Goma|戈马|-1.68|29.23|Africa/Lubumbashi
+#tz Africa/Luanda AO
+Luanda|罗安达|-8.84|13.23
+#tz Africa/Lusaka ZM
+Lusaka|卢萨卡|-15.39|28.32
+Ndola|恩多拉|-12.97|28.64
+#tz Africa/Harare ZW
+Harare|哈拉雷|-17.83|31.05
+Bulawayo|布拉瓦约|-20.15|28.58
+Victoria Falls|维多利亚瀑布城|-17.93|25.83
+#tz Africa/Blantyre MW
+Lilongwe|利隆圭|-13.96|33.79
+Blantyre|布兰太尔|-15.79|35.01
+#tz Africa/Maputo MZ
+Maputo|马普托|-25.97|32.57
+Beira|贝拉|-19.84|34.84
+#tz Africa/Gaborone BW
+Gaborone|哈博罗内|-24.63|25.92
+#tz Africa/Windhoek NA
+Windhoek|温得和克|-22.56|17.08
+Walvis Bay|鲸湾|-22.96|14.51
+#tz Africa/Johannesburg ZA
+Johannesburg|约翰内斯堡|-26.20|28.05
+Cape Town|开普敦|-33.92|18.42
+Durban|德班|-29.86|31.02
+Pretoria|比勒陀利亚|-25.75|28.19
+Port Elizabeth (Gqeberha)|伊丽莎白港|-33.96|25.60
+Bloemfontein|布隆方丹|-29.09|26.16
+East London|东伦敦|-33.02|27.91
+Polokwane|波罗克瓦尼|-23.90|29.45
+Nelspruit (Mbombela)|内尔斯普雷特|-25.47|30.97
+Kimberley|金伯利|-28.74|24.76
+Stellenbosch|斯泰伦博斯|-33.93|18.86
+#tz Africa/Maseru LS
+Maseru|马塞卢|-29.31|27.48
+#tz Africa/Mbabane SZ
+Mbabane|姆巴巴内|-26.31|31.14
+#tz Indian/Antananarivo MG
+Antananarivo|塔那那利佛|-18.88|47.51
+#tz Indian/Mauritius MU
+Port Louis|路易港|-20.16|57.50
+#tz Indian/Reunion RE
+Saint-Denis (Réunion)|圣但尼（留尼汪）|-20.88|55.45
+#tz Indian/Mahe SC
+Victoria (Seychelles)|维多利亚（塞舌尔）|-4.62|55.45
+#tz Australia/Sydney AU
+Sydney|悉尼|-33.87|151.21
+Newcastle (AU)|纽卡斯尔（澳）|-32.93|151.78
+Wollongong|卧龙岗|-34.43|150.89
+Canberra|堪培拉|-35.28|149.13
+Central Coast|中央海岸|-33.43|151.34
+Wagga Wagga|沃加沃加|-35.12|147.37
+Melbourne|墨尔本|-37.81|144.96|Australia/Melbourne
+Geelong|吉朗|-38.15|144.36|Australia/Melbourne
+Ballarat|巴拉瑞特|-37.56|143.85|Australia/Melbourne
+Bendigo|本迪戈|-36.76|144.28|Australia/Melbourne
+Brisbane|布里斯班|-27.47|153.03|Australia/Brisbane
+Gold Coast|黄金海岸|-28.02|153.40|Australia/Brisbane
+Sunshine Coast|阳光海岸|-26.65|153.07|Australia/Brisbane
+Townsville|汤斯维尔|-19.26|146.82|Australia/Brisbane
+Cairns|凯恩斯|-16.92|145.77|Australia/Brisbane
+Toowoomba|图文巴|-27.56|151.95|Australia/Brisbane
+Adelaide|阿德莱德|-34.93|138.60|Australia/Adelaide
+Perth|珀斯|-31.95|115.86|Australia/Perth
+Fremantle|弗里曼特尔|-32.06|115.74|Australia/Perth
+Hobart|霍巴特|-42.88|147.33|Australia/Hobart
+Launceston|朗塞斯顿|-41.43|147.14|Australia/Hobart
+Darwin|达尔文|-12.46|130.84|Australia/Darwin
+Alice Springs|爱丽斯泉|-23.70|133.88|Australia/Darwin
+#tz Pacific/Auckland NZ
+Auckland|奥克兰|-36.85|174.76
+Wellington|惠灵顿|-41.29|174.78
+Christchurch|基督城|-43.53|172.64
+Hamilton (NZ)|汉密尔顿（新西兰）|-37.79|175.28
+Tauranga|陶朗加|-37.69|176.17
+Dunedin|但尼丁|-45.88|170.50
+Queenstown|皇后镇|-45.03|168.66
+Rotorua|罗托鲁瓦|-38.14|176.25
+Napier|内皮尔|-39.49|176.91
+Nelson|纳尔逊|-41.27|173.28
+#tz Pacific/Fiji FJ
+Suva|苏瓦|-18.14|178.44
+Nadi|楠迪|-17.80|177.42
+#tz Pacific/Port_Moresby PG
+Port Moresby|莫尔兹比港|-9.44|147.18
+Lae|莱城|-6.72|146.99
+#tz Pacific/Guadalcanal SB
+Honiara|霍尼亚拉|-9.43|159.95
+#tz Pacific/Efate VU
+Port Vila|维拉港|-17.73|168.32
+#tz Pacific/Noumea NC
+Nouméa|努美阿|-22.28|166.46
+#tz Pacific/Apia WS
+Apia|阿皮亚|-13.83|-171.76
+#tz Pacific/Tongatapu TO
+Nuku'alofa|努库阿洛法|-21.14|-175.20
+#tz Pacific/Tahiti PF
+Papeete|帕皮提|-17.54|-149.57
+#tz Pacific/Guam GU
+Hagåtña|阿加尼亚（关岛）|13.48|144.75
+#tz Pacific/Saipan MP
+Saipan|塞班|15.18|145.75
+#tz Pacific/Palau PW
+Koror|科罗尔|7.34|134.48
+#tz Pacific/Majuro MH
+Majuro|马朱罗|7.09|171.38
+#tz Pacific/Tarawa KI
+Tarawa|塔拉瓦|1.45|173.03
+#tz Pacific/Rarotonga CK
+Avarua|阿瓦鲁阿|-21.21|-159.78
+#tz Pacific/Pago_Pago AS
+Pago Pago|帕果帕果|-14.28|-170.70
+#tz America/Nuuk GL
+Nuuk|努克|64.18|-51.72
+#tz Atlantic/Faroe FO
+Tórshavn|托尔斯港|62.01|-6.77
+#tz Atlantic/Bermuda BM
+Hamilton (Bermuda)|汉密尔顿（百慕大）|32.29|-64.78
+#tz America/Curacao CW
+Willemstad|威廉斯塔德|12.11|-68.93
+#tz America/Aruba AW
+Oranjestad|奥拉涅斯塔德|12.52|-70.03
+#tz America/Martinique MQ
+Fort-de-France|法兰西堡|14.62|-61.06
+#tz America/Guadeloupe GP
+Pointe-à-Pitre|皮特尔角城|16.24|-61.53
+#tz America/Cayenne GF
+Cayenne|卡宴|4.94|-52.33
+#tz America/St_Lucia LC
+Castries|卡斯特里|14.01|-60.99
+#tz America/Grenada GD
+St. George's|圣乔治（格林纳达）|12.06|-61.75
+#tz America/Antigua AG
+St. John's (Antigua)|圣约翰（安提瓜）|17.12|-61.85
+#tz America/Cayman KY
+George Town (Cayman)|乔治敦（开曼）|19.29|-81.37
+#tz America/St_Thomas VI
+Charlotte Amalie|夏洛特阿马利亚|18.34|-64.93

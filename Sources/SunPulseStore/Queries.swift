@@ -20,6 +20,10 @@ public struct LiveRow: Codable, Sendable, Equatable {
     public var deviceTs: Int64?
     /// Round trip of the live poll in milliseconds.
     public var latencyMs: Int?
+    /// PV in the same meter snapshot as grid / load (when grid comes from the meters).
+    public var snapshotPVKW: Double?
+    /// Age of the grid / load meter reading in seconds (gateway clock, so its offset cancels out).
+    public var gridAgeS: Int64?
 }
 
 public struct MeterRow: Codable, Sendable, Equatable {
@@ -112,6 +116,22 @@ public struct EnergyRow: Codable, Sendable, Equatable {
     public var importedKWh: Double
     public var exportedKWh: Double
     public var loadKWh: Double
+    /// Days only: first / last sample of the day (epoch s) and minutes whose energy is not in the
+    /// totals (before the first sample; after the last one for finished days). Gaps inside the day
+    /// are in the totals (counter differences) and only listed in `gapMinutes`.
+    public var dataFrom: Int64? = nil
+    public var dataTo: Int64? = nil
+    public var missingMinutes: Int? = nil
+    public var gapMinutes: Int? = nil
+}
+
+/// Energy across a stretch without samples: known in total, not per hour.
+public struct EnergyGapRow: Codable, Sendable, Equatable {
+    public var from: Int64
+    public var to: Int64
+    public var pvKWh: Double
+    public var importedKWh: Double
+    public var exportedKWh: Double
 }
 
 public struct EnergySlotRow: Codable, Sendable, Equatable {
@@ -214,6 +234,19 @@ extension SunPulseDatabase {
         }
     }
 
+    /// Raw inverter reports in [from, to): time → serial → kW (reports of all panels share a time).
+    public func inverterSamples(from: Date, to: Date) throws -> [Date: [String: Double]] {
+        try writer.read { db in
+            var out: [Date: [String: Double]] = [:]
+            for r in try Row.fetchAll(db, sql: """
+                SELECT ts, serial, ac_kw FROM inverter_sample WHERE ts >= ? AND ts < ? ORDER BY ts
+                """, arguments: [Self.ts(from), Self.ts(to)]) {
+                out[Date(timeIntervalSince1970: TimeInterval(r["ts"] as Int64)), default: [:]][r["serial"]] = r["ac_kw"]
+            }
+            return out
+        }
+    }
+
     /// Median AC power across all inverters per `step`-second bucket (each inverter averaged first).
     public func inverterMedianHistory(from: Date, to: Date, step: Int) throws -> [InverterPoint] {
         let step = max(60, step)
@@ -278,8 +311,54 @@ extension SunPulseDatabase {
                 GROUP BY p ORDER BY p
                 """, arguments: [from, from, to, to]).map { r in
                 let t = EnergyTotals(pvKWh: r["pv"], importedKWh: r["imp"], exportedKWh: r["exp"])
-                return EnergyRow(period: r["p"], pvKWh: t.pvKWh, importedKWh: t.importedKWh,
-                                 exportedKWh: t.exportedKWh, loadKWh: t.loadKWh)
+                var row = EnergyRow(period: r["p"], pvKWh: t.pvKWh, importedKWh: t.importedKWh,
+                                    exportedKWh: t.exportedKWh, loadKWh: t.loadKWh)
+                if period == .day, let b = self.dayBounds(row.period) {
+                    try self.coverage(db, &row, start: b.0, end: b.1)
+                }
+                return row
+            }
+        }
+    }
+
+    /// Local day → [start, end) epoch seconds in the database's time zone.
+    public func dayBounds(_ day: String) -> (Int64, Int64)? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = timeZone; f.dateFormat = "yyyy-MM-dd"
+        guard let start = f.date(from: day) else { return nil }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
+        guard let end = cal.date(byAdding: .day, value: 1, to: start) else { return nil }
+        return (Self.ts(start), Self.ts(end))
+    }
+
+    func coverage(_ db: Database, _ row: inout EnergyRow, start: Int64, end: Int64) throws {
+        guard let r = try Row.fetchOne(db, sql: "SELECT MIN(ts) AS a, MAX(ts) AS b FROM live_sample WHERE ts >= ? AND ts < ?",
+                                       arguments: [start, end]),
+              let a: Int64 = r["a"], let b: Int64 = r["b"] else {
+            row.missingMinutes = Int((end - start) / 60); return
+        }
+        row.dataFrom = a; row.dataTo = b
+        let gaps = try Row.fetchAll(db, sql: "SELECT start_ts, end_ts FROM energy_gap WHERE end_ts > ? AND start_ts < ?",
+                                    arguments: [start, end])
+        var missing = a - start
+        var gapSeconds: Int64 = 0
+        for g in gaps {
+            let gs: Int64 = g["start_ts"], ge: Int64 = g["end_ts"]
+            gapSeconds += min(ge, end) - max(gs, start)
+            if gs < start { missing += min(ge, end) - start } // across midnight: not in this day's total
+        }
+        let now = Self.ts(Date())
+        if end <= now { missing += end - b } // finished day: missing tail
+        row.missingMinutes = Int(max(0, missing) / 60)
+        row.gapMinutes = Int(max(0, gapSeconds) / 60)
+    }
+
+    public func energyGaps(from: Date, to: Date) throws -> [EnergyGapRow] {
+        try writer.read { db in
+            try Row.fetchAll(db, sql: "SELECT * FROM energy_gap WHERE end_ts > ? AND start_ts < ? ORDER BY start_ts",
+                             arguments: [Self.ts(from), Self.ts(to)]).map {
+                EnergyGapRow(from: $0["start_ts"], to: $0["end_ts"], pvKWh: $0["pv_kwh"],
+                             importedKWh: $0["imported_kwh"], exportedKWh: $0["exported_kwh"])
             }
         }
     }
@@ -326,6 +405,11 @@ extension SunPulseDatabase {
         LiveRow(ts: r["ts"], pvKW: r["pv_kw"], gridKW: r["grid_kw"], loadKW: r["load_kw"],
                 pvSource: r["pv_source"], gridSource: r["grid_source"], essKW: r["ess_kw"], soc: r["soc"],
                 pvLifetimeKWh: r["pv_kwh"], importedLifetimeKWh: r["imported_kwh"],
-                exportedLifetimeKWh: r["exported_kwh"], deviceTs: r["device_ts"], latencyMs: r["latency_ms"])
+                exportedLifetimeKWh: r["exported_kwh"], deviceTs: r["device_ts"], latencyMs: r["latency_ms"],
+                snapshotPVKW: r["snap_pv_kw"],
+                gridAgeS: { () -> Int64? in
+                    guard let d: Int64 = r["device_ts"], let g: Int64 = r["grid_measured_at"] else { return nil }
+                    return max(0, d - g)
+                }())
     }
 }

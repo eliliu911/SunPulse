@@ -53,8 +53,50 @@ private struct GroupRow: View {
             } label: { Image(systemName: "trash") }
             .buttonStyle(.borderless).help(L("settings.groups.delete"))
         }
-        .onAppear { name = group.name }
+        .onAppear { name = group.name; syncGeometry() }
         .onChange(of: group.name) { _, v in name = v }
+        .onChange(of: group) { _, _ in syncGeometry() }
+        HStack(spacing: 8) {
+            Text(L("settings.groups.geometry")).font(.caption).foregroundStyle(T.text3)
+            geometryField(L("settings.groups.azimuth"), $azimuth, width: 50)
+            geometryField(L("settings.groups.tilt"), $tilt, width: 40)
+            geometryField(L("settings.groups.expected"), $expected, width: 40)
+            Spacer()
+        }
+        .padding(.leading, 4)
+    }
+
+    @State private var azimuth = ""
+    @State private var tilt = ""
+    @State private var expected = ""
+
+    private func syncGeometry() {
+        azimuth = group.azimuth.map { SiteSettings.text($0) } ?? ""
+        tilt = group.tilt.map { SiteSettings.text($0) } ?? ""
+        expected = group.expectedCount.map(String.init) ?? ""
+    }
+
+    private func geometryField(_ title: String, _ text: Binding<String>, width: CGFloat) -> some View {
+        HStack(spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(T.text3)
+            TextField("", text: text).labelsHidden().frame(width: width).controlSize(.small)
+                .onSubmit(commitGeometry)
+        }
+    }
+
+    /// Azimuth 0–360 (north = 0, clockwise), tilt 0–90, expected panel count; empty = unknown.
+    private func commitGeometry() {
+        func num(_ s: String, _ range: ClosedRange<Double>) -> Double? {
+            Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)).flatMap { range.contains($0) ? $0 : nil }
+        }
+        var g = group
+        g.azimuth = num(azimuth, 0...360)
+        g.tilt = num(tilt, 0...90)
+        g.expectedCount = num(expected, 0...500).map { Int($0) }
+        if let az = g.azimuth { g.orientation = PanelGroup.compass(az) }
+        guard g != group else { syncGeometry(); return }
+        model.site.updateGroup(g); model.reloadSite(force: true)
+        Task { await model.refreshAssignment() }
     }
 
     private func commit() {

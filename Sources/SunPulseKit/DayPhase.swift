@@ -23,13 +23,20 @@ public enum DayPhase: String, Sendable, Equatable {
 
     public static func current(at now: Date, latitude: Double?, longitude: Double?, timeZone: TimeZone = .current,
                                pvKW: Double?, ratedKW: Double?) -> DayPhase {
+        let producing = (pvKW ?? 0) >= nightThresholdKW
         guard let latitude, let longitude else {
             return (pvKW ?? 0) < max(nightThresholdKW, (ratedKW ?? 0) * 0.01) ? .night : .day
         }
         let day = SolarClock.day(for: now, latitude: latitude, longitude: longitude, timeZone: timeZone)
         if let rise = day.sunrise, abs(now.timeIntervalSince(rise)) <= twilight { return .sunrise }
         if let set = day.sunset, abs(now.timeIntervalSince(set)) <= twilight { return .sunset }
-        return SolarClock.isUp(at: now, latitude: latitude, longitude: longitude) ? .day : .night
+        if SolarClock.isUp(at: now, latitude: latitude, longitude: longitude) { return .day }
+        // Never a moon while the array produces (an estimated location can be off by an hour).
+        guard !producing else {
+            let noon = day.solarNoon
+            return now < noon ? .sunrise : .sunset
+        }
+        return .night
     }
 
     /// Next sunrise after `now` (up to two days ahead; nil in polar night or without a location).

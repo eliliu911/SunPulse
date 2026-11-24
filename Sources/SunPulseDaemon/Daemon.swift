@@ -15,6 +15,7 @@ public enum Daemon {
         let dbPath = bootstrap?.resolvedDatabasePath ?? DaemonConfig(host: "").resolvedDatabasePath
         var opened = try SunPulseDatabase(path: dbPath, timeZone: bootstrap?.resolvedTimeZone ?? .current)
         try SettingsImport.importConfigOnce(db: opened, configURL: configURL)
+        _ = try? opened.importSiteSeed(from: configURL.deletingLastPathComponent().appendingPathComponent(SiteSeed.fileName))
         let password = Secrets.pvsPassword()
         let token = try Secrets.apiToken()
         try opened.setSettings([SiteSettings.Key.passwordSet: password == nil ? "0" : "1", SiteSettings.Key.tokenSet: "1"])

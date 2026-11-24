@@ -50,7 +50,7 @@ struct GroupSection: Identifiable {
 }
 
 func groupSections(_ panels: [PanelInfo], groups: [PanelGroup]) -> [GroupSection] {
-    guard !groups.isEmpty else { return [GroupSection(id: nil, title: L("panels.group.all"), panels: panels)] }
+    guard !groups.isEmpty else { return [GroupSection(id: nil, title: L("panels.group.unassigned"), panels: panels)] }
     let known = Set(groups.map(\.id))
     var out = groups.map { g in GroupSection(id: g.id, title: groupTitle(g), panels: panels.filter { $0.groupID == g.id }) }
     let rest = panels.filter { $0.groupID.map { !known.contains($0) } ?? true }
@@ -59,13 +59,18 @@ func groupSections(_ panels: [PanelInfo], groups: [PanelGroup]) -> [GroupSection
 }
 
 func groupTitle(_ g: PanelGroup) -> String {
-    guard let o = g.orientation, !o.isEmpty else { return g.name }
-    return g.name + " · " + Orientation.title(o)
+    var parts = [g.name]
+    if let az = g.azimuth {
+        parts.append("\(Int(az))°" + (g.tilt.map { " / \(Int($0))°" } ?? ""))
+    } else if let o = g.orientation, !o.isEmpty {
+        parts.append(Orientation.title(o))
+    }
+    return parts.joined(separator: " · ")
 }
 
 func groupName(_ id: Int64?, _ groups: [PanelGroup]) -> String {
     guard let id, let g = groups.first(where: { $0.id == id }) else {
-        return groups.isEmpty ? L("panels.group.all") : L("panels.group.unassigned")
+        return L("panels.group.unassigned")
     }
     return g.name
 }
@@ -222,6 +227,9 @@ struct PanelsPage: View {
         var id: String { info.id }
         var label: String { info.label }
         var watts: Double { info.isReporting ? info.inverter.acKW * 1000 : -1 }
+        var nameplate: Double? = nil
+        /// Share of the panel nameplate now (−1 when not reporting or no nameplate set).
+        var share: Double { guard info.isReporting, let n = nameplate, n > 0 else { return -1 }; return info.inverter.acKW * 1000 / n }
         var dcV: Double { info.inverter.dcVolts ?? 0 }
         var dcA: Double { info.inverter.dcAmps ?? 0 }
         var temp: Double { info.inverter.heatsinkC ?? -999 }
@@ -236,6 +244,7 @@ struct PanelsPage: View {
         HStack(spacing: 0) {
             Page(header: nil) {
                 miniCards(s)
+                AssignmentCard()
                 PanelHeatmapCard(compact: false)
                 table(s)
             }
@@ -272,7 +281,7 @@ struct PanelsPage: View {
             }
         }
         .filter { search.isEmpty || $0.label.localizedCaseInsensitiveContains(search) || $0.inverter.serial.localizedCaseInsensitiveContains(search) }
-        .map(Row.init).sorted(using: sort)
+        .map { Row(info: $0, nameplate: model.nameplateW) }.sorted(using: sort)
     }
 
     func table(_ s: PanelSummary) -> some View {
@@ -294,6 +303,11 @@ struct PanelsPage: View {
                 TableColumn(L("panels.col.panel"), value: \.label) { r in Text(r.label).font(T.mono(11, .semibold)) }.width(56)
                 TableColumn(L("panels.col.location"), value: \.groupKey) { r in Text(groupName(r.info.groupID, model.panelGroups)).foregroundStyle(T.text2) }.width(80)
                 TableColumn(L("panels.col.watts"), value: \.watts) { r in WattsCell(row: r, maxW: maxW) }.width(min: 110, ideal: 140)
+                TableColumn(L("panels.col.nameplate"), value: \.share) { r in
+                    Text(r.share >= 0 ? (r.share * 100).fixed(0) + " %" : "—").font(T.mono(11))
+                        .foregroundStyle(r.share >= 0 ? T.text2 : T.text3)
+                        .help(model.nameplateW.map { String(format: L("panels.col.nameplate.help"), Int($0)) } ?? L("panels.col.nameplate.none"))
+                }.width(64)
                 TableColumn(L("panels.col.dcV"), value: \.dcV) { r in LastKnown(value: r.info.inverter.dcVolts?.fixed(1), info: r.info) }.width(min: 70, ideal: 110)
                 TableColumn(L("panels.col.dcA"), value: \.dcA) { r in LastKnown(value: r.info.inverter.dcAmps?.fixed(2), info: r.info) }.width(min: 60, ideal: 80)
                 TableColumn(L("panels.temp"), value: \.temp) { r in Text(r.info.inverter.heatsinkC.map { $0.fixed(0) + " °C" } ?? "—").font(T.mono(11)) }.width(60)

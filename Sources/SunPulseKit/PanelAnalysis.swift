@@ -39,6 +39,34 @@ public enum PanelAnalysis {
         Dictionary(uniqueKeysWithValues: serials.sorted().enumerated().map { ($1, label(index: $0)) })
     }
 
+    /// Low-output judgements need a high sun and a working array: below this solar elevation, or
+    /// with the array under `minArrayShare` of the rating, differences between panels are mostly
+    /// orientation and shading (late afternoon: some panels at 3–6 W while others make 76 W).
+    public static let minSunElevation = 20.0
+    public static let minArrayShare = 0.15
+    /// A low panel must stay low this long (under the conditions above) before it is reported.
+    public static let minLowMinutes = 60.0
+
+    public static func lowJudgementAllowed(sunElevation: Double?, arrayKW: Double?, ratedKW: Double) -> Bool {
+        if let e = sunElevation, e < minSunElevation { return false }
+        guard let a = arrayKW, a.isFinite, ratedKW > 0 else { return false }
+        return a >= ratedKW * minArrayShare
+    }
+
+    /// Median per comparison group: the panel's own group when it has at least `minGroup` panels
+    /// (same orientation), else the whole array.
+    public static func peerMedians(_ panels: [(serial: String, group: String?, kW: Double)], minGroup: Int = 4) -> [String: Double] {
+        let all = median(panels.map(\.kW))
+        var byGroup: [String: [Double]] = [:]
+        for p in panels { if let g = p.group { byGroup[g, default: []].append(p.kW) } }
+        var out: [String: Double] = [:]
+        for p in panels {
+            if let g = p.group, let vs = byGroup[g], vs.count >= minGroup, let m = median(vs) { out[p.serial] = m }
+            else if let all { out[p.serial] = all }
+        }
+        return out
+    }
+
     /// Site PV above this share of the rated power counts as daytime for panel judgements.
     public static let daytimeShare = 0.05
 

@@ -47,29 +47,48 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(try db.panelGroups().count, 1)
     }
 
-    func testPendingSplitAppliesOnceWhenPanelsAppear() throws {
+    func testResetRemovesTheAutoSplitOnly() throws {
         let db = try SunPulseDatabase.inMemory()
-        let a = try db.addPanelGroup(name: "S"), b = try db.addPanelGroup(name: "W")
-        try db.setSettings([SiteSettings.Key.pendingGroupSplit: "half"])
-        XCTAssertFalse(try db.applyPendingGroupSplit()) // no panels yet (night): keep waiting
-        XCTAssertNotNil(try db.settings()[SiteSettings.Key.pendingGroupSplit])
-        _ = try db.insertInverters(["E1", "E2", "E3", "E4", "E5"].map(inverter), at: t0)
-        XCTAssertTrue(try db.applyPendingGroupSplit())
-        XCTAssertEqual(try roofs(db), [a.id, a.id, a.id, b.id, b.id].map { String($0) })
-        XCTAssertNil(try db.settings()[SiteSettings.Key.pendingGroupSplit])
-        // Once only: a later reassignment is never overwritten.
-        try db.assignPanels(["E1"], to: b.id)
-        XCTAssertFalse(try db.applyPendingGroupSplit())
-        XCTAssertEqual(try roofs(db).first, String(b.id))
+        _ = try db.insertInverters(["E1", "E2"].map(inverter), at: t0)
+        let s = try db.addPanelGroup(name: "South", orientation: "S"), w = try db.addPanelGroup(name: "West", orientation: "W")
+        try db.assignPanels(["E1"], to: s.id); try db.assignPanels(["E2"], to: w.id)
+        try db.writer.write { try SunPulseDatabase.resetAutoGroups($0) }
+        XCTAssertTrue(try db.panelGroups().isEmpty)
+        XCTAssertEqual(try roofs(db), [nil, nil])
+        // A layout the user made (three groups) is left alone.
+        let a = try db.addPanelGroup(name: "A", orientation: "S"); _ = try db.addPanelGroup(name: "B", orientation: "W")
+        _ = try db.addPanelGroup(name: "C", orientation: "E")
+        try db.assignPanels(["E1"], to: a.id)
+        try db.writer.write { try SunPulseDatabase.resetAutoGroups($0) }
+        XCTAssertEqual(try db.panelGroups().count, 3)
+        XCTAssertEqual(try roofs(db).first, String(a.id))
     }
 
-    func testPendingSplitWithCount() throws {
+    func testSiteSeedImportsOnceAndNeverOverrides() throws {
         let db = try SunPulseDatabase.inMemory()
-        let a = try db.addPanelGroup(name: "S"), b = try db.addPanelGroup(name: "W")
-        _ = try db.insertInverters(["E1", "E2", "E3"].map(inverter), at: t0)
-        try db.setSettings([SiteSettings.Key.pendingGroupSplit: "1"])
-        XCTAssertTrue(try db.applyPendingGroupSplit())
-        XCTAssertEqual(try roofs(db), [String(a.id), String(b.id), String(b.id)])
+        try db.setSettings([SiteSettings.Key.ratedKW: "7"])
+        let seed = SiteSeed(id: "drawings-1", settings: [SiteSettings.Key.latitude: "34.1", SiteSettings.Key.ratedKW: "8",
+                                                        "secret.passwordSet": "1"],
+                            groups: [.init(name: "AR-01", azimuth: 180, tilt: 18, expectedCount: 4),
+                                     .init(name: "AR-02", azimuth: 180, alternateAzimuth: 90, tilt: 18, expectedCount: 3)])
+        XCTAssertTrue(try db.importSiteSeed(seed))
+        let s = SiteSettings(try db.settings())
+        XCTAssertEqual(s.latitude, 34.1)
+        XCTAssertEqual(s.ratedKW, 7)            // the user's value wins
+        XCTAssertNil(s["secret.passwordSet"])   // never from a seed
+        let g = try db.panelGroups()
+        XCTAssertEqual(g.map(\.name), ["AR-01", "AR-02"])
+        XCTAssertEqual(g[1].alternateAzimuth, 90)
+        XCTAssertEqual(g[0].orientation, "S")
+        XCTAssertEqual(g[0].expectedCount, 4)
+        XCTAssertFalse(try db.importSiteSeed(seed)) // once per id
+        XCTAssertEqual(try db.panelGroups().count, 2)
+    }
+
+    func testCompass() {
+        XCTAssertEqual(PanelGroup.compass(0), "N"); XCTAssertEqual(PanelGroup.compass(90), "E")
+        XCTAssertEqual(PanelGroup.compass(185), "S"); XCTAssertEqual(PanelGroup.compass(270), "W")
+        XCTAssertEqual(PanelGroup.compass(350), "N"); XCTAssertEqual(PanelGroup.compass(-90), "W")
     }
 
     /// The gateway lists no microinverters at night; the device table keeps every panel seen by day.

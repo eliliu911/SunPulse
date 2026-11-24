@@ -12,11 +12,17 @@ public struct SitePower: Sendable, Equatable, Codable {
     public var loadKW: Double?
     public var pvSource: Source
     public var gridSource: Source?
+    /// When grid comes from the meters (refreshed every ~5 min): the production meter's PV in the
+    /// same snapshot, so grid, PV and load form one consistent picture (load = this + grid).
+    public var snapshotPVKW: Double?
+    /// Meter measurement time in the gateway's clock (compare with the live sample's device time).
+    public var gridMeasuredAt: Date?
 
     public init(time: Date, pvKW: Double, gridKW: Double?, loadKW: Double?,
-                pvSource: Source, gridSource: Source?) {
+                pvSource: Source, gridSource: Source?, snapshotPVKW: Double? = nil, gridMeasuredAt: Date? = nil) {
         self.time = time; self.pvKW = pvKW; self.gridKW = gridKW; self.loadKW = loadKW
         self.pvSource = pvSource; self.gridSource = gridSource
+        self.snapshotPVKW = snapshotPVKW; self.gridMeasuredAt = gridMeasuredAt
     }
 }
 
@@ -69,12 +75,25 @@ public enum Derivation {
         if let v = live?.netKW, v.isFinite { grid = v; gridSource = .livedata }
         else if let m = consumption, m.totalKW.isFinite { grid = m.totalKW; gridSource = .meter }
 
-        let load: Double?
+        // livedata site_load_p when the gateway has it. Otherwise load is only knowable from one
+        // consistent snapshot: production + net from the same meter reading — never live PV plus
+        // a net value up to 5 minutes old (that invents a load, e.g. 0 kW while PV drops).
+        var load: Double?
+        var snapshotPV: Double?
+        var measuredAt: Date?
         if let v = live?.loadKW, v.isFinite { load = v }
-        else { load = grid.map { max(0, pvClamped + $0) } }
+        else if gridSource == .meter, let c = consumption {
+            measuredAt = c.measuredAt
+            if let p = production, p.totalKW.isFinite, p.measuredAt == c.measuredAt {
+                snapshotPV = max(0, p.totalKW)
+                load = max(0, snapshotPV! + c.totalKW)
+            } else if pvSource == .meter {
+                load = grid.map { max(0, pvClamped + $0) }
+            }
+        } else { load = grid.map { max(0, pvClamped + $0) } }
 
         return SitePower(time: time, pvKW: pvClamped, gridKW: grid, loadKW: load,
-                         pvSource: pvSource, gridSource: gridSource)
+                         pvSource: pvSource, gridSource: gridSource, snapshotPVKW: snapshotPV, gridMeasuredAt: measuredAt)
     }
 
     /// PV lifetime from livedata `pv_en`, else the production meter's `netLtea3phsumKwh`;

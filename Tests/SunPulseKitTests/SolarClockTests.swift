@@ -72,17 +72,20 @@ final class DayPhaseTests: XCTestCase {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = tz
         f.dateFormat = "yyyy-MM-dd HH:mm"; return f.date(from: s)!
     }
-    func phase(_ s: String) -> DayPhase {
-        DayPhase.current(at: at(s), latitude: 51.5, longitude: -0.13, timeZone: tz, pvKW: 3, ratedKW: 6)
+    func phase(_ s: String, pv: Double = 3) -> DayPhase {
+        DayPhase.current(at: at(s), latitude: 51.5, longitude: -0.13, timeZone: tz, pvKW: pv, ratedKW: 6)
     }
 
     func testPhasesWithLocation() {
-        XCTAssertEqual(phase("2026-06-21 02:00"), .night)
+        XCTAssertEqual(phase("2026-06-21 02:00", pv: 0), .night)
         XCTAssertEqual(phase("2026-06-21 04:30"), .sunrise)
         XCTAssertEqual(phase("2026-06-21 05:05"), .sunrise)
         XCTAssertEqual(phase("2026-06-21 13:00"), .day)
         XCTAssertEqual(phase("2026-06-21 21:40"), .sunset)
-        XCTAssertEqual(phase("2026-06-21 23:00"), .night)
+        XCTAssertEqual(phase("2026-06-21 23:00", pv: 0), .night)
+        // Never a moon while the array produces (a location that is slightly off).
+        XCTAssertEqual(phase("2026-06-21 02:00", pv: 0.5), .sunrise)
+        XCTAssertEqual(phase("2026-06-21 23:00", pv: 0.5), .sunset)
         XCTAssertEqual(DayPhase.night.symbol, "moon.stars.fill")
     }
 

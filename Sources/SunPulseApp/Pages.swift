@@ -17,10 +17,12 @@ struct HistoryPage: View {
     }
 
     var body: some View {
-        let total = rows.reduce(APIEnergy(period: "", pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)) {
-            APIEnergy(period: "", pvKWh: $0.pvKWh + $1.pvKWh, importedKWh: $0.importedKWh + $1.importedKWh,
-                      exportedKWh: $0.exportedKWh + $1.exportedKWh, loadKWh: $0.loadKWh + $1.loadKWh)
-        }
+        let total = Self.sum(rows)
+        // Self-sufficiency only over complete days (a day that starts at 20:01 has no PV and would
+        // pull the ratio down); the table shows each day's own value, partial days flagged.
+        let complete = rows.filter { !$0.isPartial }
+        let ratioBase = complete.isEmpty ? total : Self.sum(complete)
+        let partialCount = rows.count - complete.count
         Page(header: nil) {
             Picker("", selection: $period) {
                 Text(L("history.day")).tag("day"); Text(L("history.month")).tag("month"); Text(L("history.year")).tag("year")
@@ -32,7 +34,11 @@ struct HistoryPage: View {
                 StatCard(title: L("history.total.home"), value: total.loadKWh.fixed(1), unit: "kWh", color: T.home)
                 StatCard(title: L("history.total.imported"), value: total.importedKWh.fixed(1), unit: "kWh", color: T.importC)
                 StatCard(title: L("history.total.exported"), value: total.exportedKWh.fixed(1), unit: "kWh",
-                         sub: L("gauge.selfSufficiency") + " " + (EnergyRatios.selfSufficiency(total)?.percent ?? "—"), color: T.export)
+                         sub: L("gauge.selfSufficiency") + " " + (EnergyRatios.selfSufficiency(ratioBase)?.percent ?? "—")
+                            + (partialCount > 0 && !complete.isEmpty ? " " + L("history.completeDaysOnly") : ""), color: T.export)
+            }
+            if period == "day", partialCount > 0 {
+                Text(String(format: L("history.partialNote"), partialCount)).font(.caption).foregroundStyle(T.text3)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -76,10 +82,23 @@ struct HistoryPage: View {
                     Divider().overlay(T.stroke).gridCellUnsizedAxes(.horizontal)
                     ForEach(rows.reversed()) { r in
                         GridRow {
-                            Text(r.period).gridColumnAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(r.period)
+                                if r.isPartial, let from = r.dataFrom {
+                                    Text(String(format: L("history.partialFrom"), Clock.hm(Date(timeIntervalSince1970: TimeInterval(from)))))
+                                        .font(.system(size: 9)).foregroundStyle(T.warn)
+                                } else if r.isPartial {
+                                    Text(L("history.partial")).font(.system(size: 9)).foregroundStyle(T.warn)
+                                }
+                                if let g = r.gapMinutes, g >= 15 {
+                                    Text(String(format: L("history.gapMinutes"), g)).font(.system(size: 9)).foregroundStyle(T.text3)
+                                }
+                            }
+                            .gridColumnAlignment(.leading)
                             Text(r.pvKWh.fixed(1)); Text(r.loadKWh.fixed(1)); Text(r.importedKWh.fixed(1)); Text(r.exportedKWh.fixed(1))
                             Text(EnergyRatios.netGrid(r).signedFixed1).foregroundStyle(EnergyRatios.netGrid(r) > 0 ? T.importC : T.export)
-                            Text(EnergyRatios.selfSufficiency(r)?.percent ?? "—")
+                            Text(EnergyRatios.selfSufficiency(r).map { $0.percent + (r.isPartial ? "*" : "") } ?? "—")
+                                .foregroundStyle(r.isPartial ? T.text3 : T.text)
                         }
                         .font(T.mono(11)).foregroundStyle(T.text)
                     }
@@ -91,6 +110,13 @@ struct HistoryPage: View {
             rows = await model.history(period)
             grow = 0
             withAnimation(.spring(duration: 0.7)) { grow = 1 }
+        }
+    }
+
+    static func sum(_ rows: [APIEnergy]) -> APIEnergy {
+        rows.reduce(APIEnergy(period: "", pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)) {
+            APIEnergy(period: "", pvKWh: $0.pvKWh + $1.pvKWh, importedKWh: $0.importedKWh + $1.importedKWh,
+                      exportedKWh: $0.exportedKWh + $1.exportedKWh, loadKWh: $0.loadKWh + $1.loadKWh)
         }
     }
 

@@ -114,21 +114,21 @@ public actor Collector {
         try db.insertMeters(try await source.meters(), at: now)
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
-        // Panels seen for the first time keep their place in the user's groups (one-time split
-        // migrated from the old two-roof layout).
-        if !inverters.isEmpty { try? db.applyPendingGroupSplit() }
         try evaluatePanels(inverters, now: now)
     }
 
-    /// panel.low_output: below the median by `panelLowPercent` for `panelAlertMinutes`.
+    /// panel.low_output: below the median of its peers (same orientation once assigned, else the
+    /// whole array) by `panelLowPercent`, for at least max(`panelAlertMinutes`, 60) minutes, and only
+    /// while the sun is ≥ 20° up and the array makes ≥ 15 % of its rating — at a low sun the
+    /// differences are orientation and shading. Outside those conditions open alerts are resolved.
     /// panel.silent: the panel is `offline` (daytime for 30 min and no report for 30 min).
     /// Panels the gateway stops listing at night stay in the inventory as `sleeping`.
     func evaluatePanels(_ inverters: [InverterReading], now: Date) throws {
-        let panels = try PanelInventory.rows(db: db, config: config, now: now)
+        let (panels, peers, judged) = try PanelInventory.evaluate(db: db, config: config, now: now)
         guard !panels.isEmpty else { return }
         let labels = PanelAnalysis.labels(serials: panels.map(\.serial))
-        let window = config.panelAlertMinutes * 60
-        let median = PanelInventory.median(panels)
+        let window = max(config.panelAlertMinutes, PanelAnalysis.minLowMinutes) * 60
+        let silentWindow = config.panelAlertMinutes * 60
         for p in panels {
             let label = labels[p.serial] ?? p.serial
             switch PanelState(rawValue: p.status ?? "") ?? .sleeping {
@@ -141,7 +141,7 @@ public actor Collector {
                 try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
                 let since = lowSince[p.serial] ?? now
                 lowSince[p.serial] = since
-                if now.timeIntervalSince(since) >= window, let median {
+                if now.timeIntervalSince(since) >= window, let median = peers[p.serial], median > 0 {
                     try db.raiseAlert(AlertEvent(
                         code: .panelLowOutput, level: .warning, deviceSerial: p.serial,
                         params: ["panel": label, "percent": String(Int((p.acKW / median * 100).rounded())),
@@ -154,7 +154,8 @@ public actor Collector {
             case .sleeping:
                 // Normal at night; a reporting panel resolves "silent", low judgement waits for daylight.
                 lowSince[p.serial] = nil
-                if now.timeIntervalSince1970 - Double(p.ts) < window {
+                if !judged { try db.resolveAlerts(code: .panelLowOutput, deviceSerial: p.serial, at: now) }
+                if now.timeIntervalSince1970 - Double(p.ts) < silentWindow {
                     try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
                 }
             }
@@ -175,6 +176,14 @@ public actor Collector {
     /// raw device samples 7 days) and a WAL checkpoint(TRUNCATE) daily.
     public func maintain() {
         let now = clock()
+        // Low-output alerts only hold under the judgement conditions (high sun, working array);
+        // the gateway lists no panels at night, so close them here rather than at the next poll.
+        let loc = config.location
+        let elevation = SolarClock.elevation(at: now, latitude: loc.latitude, longitude: loc.longitude)
+        let pv = (try? db.latestLive())?.map(\.pvKW) ?? nil
+        if !PanelAnalysis.lowJudgementAllowed(sunElevation: elevation, arrayKW: pv, ratedKW: config.daylightRatedKW) {
+            try? db.resolveAllAlerts(code: .panelLowOutput, at: now)
+        }
         if now.timeIntervalSince(lastRetention) >= 3600 {
             do { try db.applyRetention(now: now); lastRetention = now } catch { maintenanceError = "\(error)" }
         }
