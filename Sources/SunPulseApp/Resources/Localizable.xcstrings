@@ -7660,6 +7660,23 @@
           }
         }
       }
+    },
+    "gateway.clock.ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关时钟与本机一致；入库使用 Mac 时间。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway clock matches this Mac; readings are stored with Mac time."
+          }
+        }
+      }
     }
   }
 }

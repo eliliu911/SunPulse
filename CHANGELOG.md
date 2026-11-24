@@ -5,6 +5,16 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.6.1] - 2026-11-23
+
+### 简体中文
+- 历史页的晴天预期只显示有数据以来到今天的日子，不再出现在未来日期和开始记录之前。
+- 网关时钟卡只在时钟相差 30 秒以上时提示“不一致”，否则显示一致。
+
+### English
+- History's clear-sky expected values only cover days from the first data through today — no more dots on future days or before recording began.
+- The gateway clock card only says the clocks disagree when they differ by 30 s or more.
+
 ## [0.6.0] - 2026-11-23
 
 ### 简体中文

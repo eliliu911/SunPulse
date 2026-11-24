@@ -337,11 +337,24 @@ struct Sidebar: View {
     }
 }
 
+/// Dev / debug builds started with `-SunPulseScreenshotDemo YES`: the made-up demo site (its own
+/// "SunPulse Demo" folder) without the demo / update banners, for README screenshots. Always off in
+/// release builds, so the installed app can never hide the demo banner.
+enum ScreenshotDemo {
+    static var isOn: Bool {
+        #if DEBUG || SUNPULSE_DEV
+        UserDefaults.standard.bool(forKey: "SunPulseScreenshotDemo")
+        #else
+        false
+        #endif
+    }
+}
+
 /// Permanent orange strip whenever the numbers are not from the user's device.
 struct DemoBanner: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        if model.isDemoData {
+        if model.isDemoData && !ScreenshotDemo.isOn {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                 Text(L("demo.banner")).font(.system(size: 13, weight: .semibold))

@@ -85,7 +85,7 @@ struct GatewayPage: View {
                 }
                 GatewayCard(title: L("gateway.clock"), lines: [
                     (L("gateway.latency"), model.latencyHistory.last.map { "\(Int($0)) ms" })],
-                    note: L("gateway.clock.note")) {
+                    note: clockNote) {
                     clockFigure
                 } footer: {
                     Sparkline(values: model.latencyHistory, color: T.home).frame(height: 30)
@@ -136,6 +136,12 @@ struct GatewayPage: View {
     }
 
     /// Same 92 pt figure slot as the rings: the offset as the big value.
+    /// Only say the clocks disagree when they do (30 s or more); readings are stored with Mac time.
+    var clockNote: String? {
+        guard let off = model.live?.clockOffset else { return nil }
+        return abs(off) >= 30 ? L("gateway.clock.note") : L("gateway.clock.ok")
+    }
+
     var clockFigure: some View {
         let off = model.live?.clockOffset
         return VStack(spacing: 2) {

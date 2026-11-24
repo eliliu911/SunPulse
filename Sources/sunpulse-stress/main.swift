@@ -4,6 +4,7 @@
 //   swift run -c release sunpulse-stress [rounds=5000] [intervalMs=100] [dbPath]
 //   swift run sunpulse-stress --serve 18788   (demo API with daytime-like mock data, no faults;
 //                                              point the app at it: -apiAddress http://127.0.0.1:18788)
+//   swift run sunpulse-stress --screenshot 18788   (made-up site for README screenshots; see ScreenshotDemo.swift)
 import Darwin
 import Foundation
 import Hummingbird
@@ -152,6 +153,10 @@ final class FakeClock: @unchecked Sendable {
 let args = CommandLine.arguments
 #if DEBUG
 // Demo server: debug builds only, so a release binary can never serve mock data.
+if args.count > 2, args[1] == "--screenshot", let port = Int(args[2]) {
+    try await runScreenshotDemo(port: port)
+    exit(0)
+}
 if args.count > 2, args[1] == "--serve", let port = Int(args[2]) {
     MockPVS.demo = true
     let path = NSTemporaryDirectory() + "sunpulse-demo-\(getpid()).sqlite"

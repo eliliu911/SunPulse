@@ -64,7 +64,7 @@ struct UpdatedBanner: View {
 
     var body: some View {
         Group {
-            if let version {
+            if let version, !ScreenshotDemo.isOn {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                     Text(String(format: L("whatsNew.banner"), version)).font(.system(size: 12, weight: .semibold))

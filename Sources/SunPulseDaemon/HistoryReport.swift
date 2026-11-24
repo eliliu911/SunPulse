@@ -143,9 +143,13 @@ public struct HistoryReport: Codable, Sendable, Equatable {
             if c > 0 { k = max(k, d.pvKWh / c) }
         }
         guard k > 0 else { return [] }
+        // Only days that can be compared: from the first day with data up to today (no future days).
+        let firstDay = try db.energy(.day, from: db.dayString(from), to: db.dayString(to)).map(\.period).min()
+        guard let firstDay, let firstBounds = db.dayBounds(firstDay) else { return [] }
         var out: [ExpectedDay] = []
-        var d = from
-        while d < to {
+        var d = max(from, Date(timeIntervalSince1970: TimeInterval(firstBounds.0)))
+        let stop = min(to, cal.date(byAdding: .day, value: 1, to: today)!)
+        while d < stop {
             out.append(ExpectedDay(day: db.dayString(d), kWh: k * clearSky(d)))
             d = cal.date(byAdding: .day, value: 1, to: d)!
         }

@@ -582,5 +582,10 @@ final class HistoryReportTests: XCTestCase {
         XCTAssertEqual(api.totals.pvKWh, day.totals.pvKWh, accuracy: 1e-9)
         let w = try JSONDecoder().decode(APIHistory.self, from: JSONEncoder().encode(week))
         XCTAssertEqual(w.rows.count, 2)
+
+        // Clear-sky expected days: only from the first day with data through today, never future days.
+        _ = try db.addPanelGroup(name: "S", orientation: "S", azimuth: 180, tilt: 20, expectedCount: 10)
+        let month = try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .month, start: "2026-11-01", now: now)
+        XCTAssertEqual(month.expected.map(\.day), ["2026-11-22", "2026-11-23"])
     }
 }

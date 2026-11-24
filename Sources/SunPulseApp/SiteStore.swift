@@ -18,6 +18,7 @@ final class SiteStore {
     /// folder ("SunPulse Dev"), so testing cannot change the user's site settings.
     static var supportFolder: String {
         #if DEBUG || SUNPULSE_DEV
+        if ScreenshotDemo.isOn { return "SunPulse Demo" } // made-up site from `sunpulse-stress --screenshot`
         return "SunPulse Dev"
         #else
         return "SunPulse"
