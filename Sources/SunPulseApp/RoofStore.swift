@@ -23,23 +23,40 @@ extension SiteStore {
                 try? db.setRoofLayout(layout.replacing(stored)) // corrected seed (e.g. wall equipment order)
             }
         }
+        defer { applyPanelCorrections(); reload(force: true) }
         let seedURL = Self.supportURL.appendingPathComponent("panel-orientation.json")
         guard let layout = try? db.roofLayout(), let data = try? Data(contentsOf: seedURL),
-              let seed = try? JSONDecoder().decode(PanelOrientationSeed.self, from: data) else { reload(force: true); return }
+              let seed = try? JSONDecoder().decode(PanelOrientationSeed.self, from: data) else { return }
         let modified = ((try? fm.attributesOfItem(atPath: seedURL.path)[.modificationDate]) as? Date) ?? .distantPast
         let key = "roof.seedImported"
         let last = settings[key].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) } ?? .distantPast
         let existing = (try? db.panelOrientations()) ?? []
-        guard existing.isEmpty || modified > last else { reload(force: true); return }
+        // Whole seconds: the stored stamp has no fraction, so a fractional mtime would re-import every launch.
+        guard existing.isEmpty || modified.timeIntervalSince1970.rounded(.down) > last.timeIntervalSince1970 else { return }
         if existing.isEmpty {
             try? db.setPanelOrientations(seed.placements(layout: layout), source: seed.source)
         } else {
-            // Probabilities only; placements and confirmations stay as the user left them.
+            // Probabilities of unconfirmed panels only; placements, confirmations and the source of
+            // confirmed panels stay as the user left them.
             let p = Dictionary(seed.panels.map { ($0.serial, $0.p) }, uniquingKeysWith: { a, _ in a })
-            try? db.setPanelOrientations(existing.map { o in var o = o; if let v = p[o.serial] { o.probabilities = v }; return o },
+            try? db.setPanelOrientations(existing.filter { !$0.confirmed }.map { o in var o = o; if let v = p[o.serial] { o.probabilities = v }; return o },
                                          source: seed.source)
         }
         set(key, String(Int(modified.timeIntervalSince1970)))
+    }
+
+    /// User-confirmed corrections from `panel-corrections.json` (each applied once, after the seeds).
+    private func applyPanelCorrections() {
+        guard let db, let layout = try? db.roofLayout(),
+              let data = try? Data(contentsOf: Self.supportURL.appendingPathComponent(PanelCorrections.fileName)) else { return }
+        do {
+            let file = try JSONDecoder().decode(PanelCorrections.self, from: data)
+            for c in file.corrections {
+                if case .refused(let why) = try db.applyPanelCorrection(c, layout: layout) {
+                    NSLog("SunPulse: panel correction \(c.id) not applied: \(why)")
+                }
+            }
+        } catch { NSLog("SunPulse: panel corrections: \(error)") }
     }
 
     func saveOrientations(_ rows: [PanelOrientation]) {

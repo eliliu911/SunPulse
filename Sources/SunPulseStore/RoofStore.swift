@@ -44,4 +44,48 @@ extension SunPulseDatabase {
             }
         }
     }
+
+    public enum CorrectionOutcome: Equatable, Sendable { case applied, alreadyApplied, refused(String) }
+
+    /// Applies a user-confirmed correction once, in one transaction: moves and confirms the named
+    /// panels (by serial), records `source` on their rows, puts each into the panel group of its new
+    /// array, and records the correction (setting `roof.correction.<id>`) so later launches leave
+    /// the panels where the user may have moved them since. Running it again changes nothing.
+    @discardableResult
+    public func applyPanelCorrection(_ c: PanelCorrections.Correction, layout: RoofLayout, now: Date = Date()) throws -> CorrectionOutcome {
+        let key = "roof.correction.\(c.id)"
+        let ts = Int64(now.timeIntervalSince1970)
+        return try writer.write { db in
+            if try String.fetchOne(db, sql: "SELECT value FROM setting WHERE key = ?", arguments: [key]) != nil { return .alreadyApplied }
+            let rows = try Row.fetchAll(db, sql: "SELECT * FROM panel_orientation").map { r in
+                PanelOrientation(serial: r["serial"], probabilities: [r["p_south"], r["p_west"], r["p_east"], r["p_north"]],
+                                 array: r["array"], slot: r["slot"], confirmed: (r["confirmed"] as Int) != 0)
+            }
+            let out: [PanelOrientation]
+            switch c.applied(to: rows, layout: layout) {
+            case .success(let r): out = r
+            case .failure(let p): return .refused(p.summary)
+            }
+            let groups = try Row.fetchAll(db, sql: "SELECT id, name FROM panel_group ORDER BY position, id")
+            for m in c.panels {
+                guard let o = out.first(where: { $0.serial == m.serial }) else { continue }
+                let p = o.probabilities + Array(repeating: 0, count: max(0, 4 - o.probabilities.count))
+                try db.execute(sql: """
+                    UPDATE panel_orientation SET array = ?, slot = ?, confirmed = 1, p_south = ?, p_west = ?, p_east = ?,
+                        p_north = ?, source = ?, updated = ? WHERE serial = ?
+                    """, arguments: [o.array, o.slot, p[0], p[1], p[2], p[3], c.source, ts, o.serial])
+                if let g = groups.first(where: { ($0["name"] as String).hasPrefix(o.array) }) {
+                    try db.execute(sql: "UPDATE device SET roof = ? WHERE serial = ? AND type = 'inverter'",
+                                   arguments: [String(g["id"] as Int64), o.serial])
+                }
+            }
+            try db.execute(sql: "INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)",
+                           arguments: [key, c.source, ts])
+            try db.execute(sql: """
+                INSERT INTO setting (key, value, updated_at) VALUES ('_revision', '1', ?)
+                ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at
+                """, arguments: [ts])
+            return .applied
+        }
+    }
 }

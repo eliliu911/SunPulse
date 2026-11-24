@@ -181,3 +181,68 @@ extension Array {
     /// nil when out of range.
     public subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }
+
+/// Placements the user confirmed outside the app (`panel-corrections.json` in the support folder),
+/// e.g. after an analysis of the power curves. Each correction is applied once, located by serial;
+/// applying it again gives the same rows. No site data lives in code: the file names the panels.
+public struct PanelCorrections: Codable, Sendable {
+    public static let fileName = "panel-corrections.json"
+    public struct Move: Codable, Sendable, Equatable {
+        public var serial: String
+        public var array: String
+        public var slot: Int
+        /// New orientation probabilities [south, west, east, north]; kept when absent.
+        public var p: [Double]?
+        public init(serial: String, array: String, slot: Int, p: [Double]? = nil) {
+            self.serial = serial; self.array = array; self.slot = slot; self.p = p
+        }
+    }
+    public struct Correction: Codable, Sendable, Equatable {
+        /// Stable name, recorded once applied (setting `roof.correction.<id>`).
+        public var id: String
+        /// Recorded on the rows it moves, e.g. "用户确认 2026-11-24".
+        public var source: String
+        public var panels: [Move]
+        public init(id: String, source: String, panels: [Move]) { self.id = id; self.source = source; self.panels = panels }
+
+        public enum Problem: Error, Equatable {
+            case unknownSerial(String), unknownSlot(String, Int), slotTaken(String, Int), duplicate(String)
+            /// For logs: serials shortened to their last 4 characters.
+            public var summary: String {
+                switch self {
+                case .unknownSerial(let s): "unknown panel …\(s.suffix(4))"
+                case .duplicate(let s): "panel …\(s.suffix(4)) listed twice"
+                case .unknownSlot(let a, let i): "no slot \(i) in \(a)"
+                case .slotTaken(let a, let i): "slot \(i) in \(a) stays taken"
+                }
+            }
+        }
+
+        /// The rows after this correction: each named panel moves to its array / slot and is
+        /// confirmed. Refused (nothing changes) when a serial is unknown, the slot is not in the
+        /// layout, or the slot stays held by a panel this correction does not move.
+        public func applied(to rows: [PanelOrientation], layout: RoofLayout) -> Result<[PanelOrientation], Problem> {
+            var rows = rows
+            var moving = Set<String>(), targets = Set<String>()
+            for m in panels where !moving.insert(m.serial).inserted { return .failure(.duplicate(m.serial)) }
+            for m in panels {
+                guard rows.contains(where: { $0.serial == m.serial }) else { return .failure(.unknownSerial(m.serial)) }
+                guard let a = layout.arrays.first(where: { $0.group == m.array }), a.slots.indices.contains(m.slot) else {
+                    return .failure(.unknownSlot(m.array, m.slot))
+                }
+                guard targets.insert("\(m.array)#\(m.slot)").inserted,
+                      !rows.contains(where: { !moving.contains($0.serial) && $0.array == m.array && $0.slot == m.slot }) else {
+                    return .failure(.slotTaken(m.array, m.slot))
+                }
+            }
+            for m in panels {
+                let i = rows.firstIndex { $0.serial == m.serial }!
+                rows[i].array = m.array; rows[i].slot = m.slot; rows[i].confirmed = true
+                if let p = m.p { rows[i].probabilities = p }
+            }
+            return .success(rows)
+        }
+    }
+    public var corrections: [Correction]
+    public init(corrections: [Correction]) { self.corrections = corrections }
+}

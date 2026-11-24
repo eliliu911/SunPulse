@@ -22,4 +22,50 @@ final class RoofStoreTests: XCTestCase {
         XCTAssertEqual(try db.panelOrientations()[1].confirmed, true)
         XCTAssertEqual(try db.panelOrientations().count, 2)
     }
+
+    func testCorrectionAppliesOnceInOneTransaction() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                arrays: [.init(group: "AR-01", azimuth: 180, slots: [.init(1, 1)]),
+                                         .init(group: "AR-03", azimuth: 270, slots: [.init(5, 5)])])
+        try db.setRoofLayout(layout)
+        let south = try db.addPanelGroup(name: "AR-01 南", orientation: "S"), west = try db.addPanelGroup(name: "AR-03 西", orientation: "W")
+        try db.writer.write { d in
+            for s in ["SA", "WB"] { try SunPulseDatabase.touchDevice(d, serial: s, type: "inverter", kind: nil, model: nil, ts: 1) }
+        }
+        try db.setPanelOrientations([PanelOrientation(serial: "SA", probabilities: [0.5, 0.5, 0, 0], array: "AR-03", slot: 0),
+                                     PanelOrientation(serial: "WB", probabilities: [0.5, 0.5, 0, 0], array: "AR-01", slot: 0)],
+                                    source: "analysis")
+        let c = PanelCorrections.Correction(id: "t", source: "用户确认 2026-11-24", panels: [
+            .init(serial: "SA", array: "AR-01", slot: 0, p: [0.98, 0, 0, 0.02]), .init(serial: "WB", array: "AR-03", slot: 0)])
+        XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .applied)
+        let rows = try db.panelOrientations()
+        XCTAssertEqual(rows.map(\.array), ["AR-01", "AR-03"])
+        XCTAssertTrue(rows.allSatisfy(\.confirmed))
+        XCTAssertEqual(rows[0].probabilities, [0.98, 0, 0, 0.02])
+        let sources = try db.writer.read { try String.fetchAll($0, sql: "SELECT source FROM panel_orientation ORDER BY serial") }
+        XCTAssertEqual(sources, ["用户确认 2026-11-24", "用户确认 2026-11-24"])
+        XCTAssertEqual(try db.settings()["roof.correction.t"], "用户确认 2026-11-24")
+        let roof = try db.writer.read { try String.fetchAll($0, sql: "SELECT roof FROM device ORDER BY serial") }
+        XCTAssertEqual(roof, [String(south.id), String(west.id)])
+
+        // Once applied, a later move by the user is not undone on the next launch.
+        var moved = rows; moved[0].slot = 0; moved[0].array = "AR-03"; moved[1].array = "AR-01"
+        try db.setPanelOrientations(moved)
+        XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .alreadyApplied)
+        XCTAssertEqual(try db.panelOrientations().map(\.array), ["AR-03", "AR-01"])
+    }
+
+    func testRefusedCorrectionChangesNothing() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                arrays: [.init(group: "AR-01", azimuth: 180, slots: [.init(1, 1)])])
+        try db.setPanelOrientations([PanelOrientation(serial: "A", probabilities: [1, 0, 0, 0], array: "AR-01", slot: 0)])
+        let c = PanelCorrections.Correction(id: "bad", source: "x", panels: [.init(serial: "Q", array: "AR-01", slot: 0)])
+        XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .refused("unknown panel …Q"))
+        XCTAssertNil(try db.settings()["roof.correction.bad"])
+        XCTAssertFalse(try db.panelOrientations()[0].confirmed)
+    }
 }

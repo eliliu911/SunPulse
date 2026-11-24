@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.2] - 2026-11-24
+
+### 简体中文
+- 根据两天发电曲线评估并经用户确认，调整 4 块面板的位置与朝向：两块实际朝南的面板从西坡移到南向阵列，两块实际朝西的面板从南向阵列移到西坡，并标为已确认。热点判定、热成像和电流连线都按新的归属计算，原先因和西向面板比较而误报的两块南向面板不再算热点。
+- 用户确认的面板调整写在支持文件夹的 panel-corrections.json 里，按序列号定位，启动时在一个事务中应用一次并记录来源；之后在 App 里再移动面板不会被覆盖。序列号对不上、槽位不存在或会和其他面板重叠时整条调整不应用。
+- 修正：面板方位种子文件不再在每次启动时重复导入；更新概率时只改未确认的面板，已确认面板的来源记录保持不变。
+
+### English
+- Moved 4 panels to their real place and facing, as assessed from two days of power curves and confirmed by the user: two south-facing panels move from the west slope to a south array and two west-facing panels the other way, all marked confirmed. Hot spots, the thermal view and the current lines follow the new assignment, so the two south panels that were flagged for being compared with west panels are no longer hot spots.
+- User-confirmed panel changes live in panel-corrections.json in the support folder, located by serial and applied once at launch in one transaction with their source recorded; moving a panel in the app afterwards is not undone. A change whose serial, slot or target overlap does not check out is not applied at all.
+- Fixed: the panel orientation seed is no longer re-imported on every launch, and refreshing probabilities only touches unconfirmed panels, so confirmed panels keep their recorded source.
+
 ## [0.8.1] - 2026-11-24
 
 ### 简体中文

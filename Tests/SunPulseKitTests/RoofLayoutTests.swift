@@ -76,4 +76,67 @@ final class RoofLayoutTests: XCTestCase {
         XCTAssertEqual(merged.version, 2)
         XCTAssertEqual(merged.circuits?.first?.panels, ["A", "B"])
     }
+
+    // MARK: User-confirmed corrections
+
+    func rows() -> [PanelOrientation] {
+        [PanelOrientation(serial: "A", probabilities: [0.5, 0.5, 0, 0], array: "W", slot: 0),
+         PanelOrientation(serial: "B", probabilities: [0.4, 0.6, 0, 0], array: "W", slot: 1),
+         PanelOrientation(serial: "C", probabilities: [0.1, 0.9, 0, 0], array: "W", slot: 2),
+         PanelOrientation(serial: "D", probabilities: [0.5, 0.3, 0, 0.2], array: "S", slot: 0),
+         PanelOrientation(serial: "E", probabilities: [0.5, 0.3, 0, 0.2], array: "S", slot: 1)]
+    }
+
+    func swap() -> PanelCorrections.Correction {
+        .init(id: "swap", source: "用户确认", panels: [
+            .init(serial: "D", array: "W", slot: 0), .init(serial: "E", array: "W", slot: 1),
+            .init(serial: "A", array: "S", slot: 0, p: [0.98, 0, 0, 0.02]), .init(serial: "B", array: "S", slot: 1)])
+    }
+
+    func testCorrectionSwapsAndConfirmsBySerial() throws {
+        let out = try swap().applied(to: rows(), layout: layout()).get()
+        let by = Dictionary(uniqueKeysWithValues: out.map { ($0.serial, $0) })
+        XCTAssertEqual([by["A"]!.array, by["B"]!.array, by["D"]!.array, by["E"]!.array], ["S", "S", "W", "W"])
+        XCTAssertEqual([by["A"]!.slot, by["B"]!.slot, by["D"]!.slot, by["E"]!.slot], [0, 1, 0, 1])
+        XCTAssertTrue(["A", "B", "D", "E"].allSatisfy { by[$0]!.confirmed })
+        XCTAssertEqual(by["C"], rows()[2]) // others untouched
+        XCTAssertEqual(by["A"]!.probabilities, [0.98, 0, 0, 0.02])
+        XCTAssertEqual(by["B"]!.probabilities, [0.4, 0.6, 0, 0]) // kept when the file gives none
+        // Idempotent: applying again gives the same rows.
+        XCTAssertEqual(try swap().applied(to: out, layout: layout()).get(), out)
+    }
+
+    func testCorrectionRefusesUnsafeMoves() {
+        var c = swap(); c.panels.removeLast() // B stays on W#1, which E would also take
+        XCTAssertEqual(c.applied(to: rows(), layout: layout()), .failure(.slotTaken("W", 1)))
+        c = swap(); c.panels[0].serial = "Z"
+        XCTAssertEqual(c.applied(to: rows(), layout: layout()), .failure(.unknownSerial("Z")))
+        c = swap(); c.panels[0].slot = 9
+        XCTAssertEqual(c.applied(to: rows(), layout: layout()), .failure(.unknownSlot("W", 9)))
+        c = swap(); c.panels[1].serial = "D"
+        XCTAssertEqual(c.applied(to: rows(), layout: layout()), .failure(.duplicate("D")))
+        XCTAssertEqual(PanelCorrections.Correction.Problem.unknownSerial("ABCDEF123456").summary, "unknown panel …3456")
+    }
+
+    /// Hot spots follow the corrected facing: a south panel that sat in the west array is no longer
+    /// compared with the cooler west panels.
+    func testHotSpotsUseCorrectedFacing() throws {
+        let temps: [String: Double] = ["A": 45, "B": 45, "C": 30, "D": 30, "E": 30, "F": 30, "H": 30, "G": 45, "J": 45]
+        func facings(_ rows: [PanelOrientation]) -> [String: PanelOrientation.Facing] {
+            var f = Dictionary(uniqueKeysWithValues: rows.map { r in
+                (r.serial, PanelOrientation.Facing(azimuth: layout().arrays.first { $0.group == r.array }!.azimuth)!) })
+            f["F"] = .west; f["H"] = .west; f["G"] = .south; f["J"] = .south
+            return f
+        }
+        let before = HotSpots.find(temps: temps, facing: facings(rows()), delta: 8)
+        XCTAssertEqual(Set(before.hot.keys), ["A", "B"]) // south panels among the west ones
+        let after = HotSpots.find(temps: temps, facing: facings(try swap().applied(to: rows(), layout: layout()).get()), delta: 8)
+        XCTAssertTrue(after.hot.isEmpty)
+    }
+
+    func testCorrectionsFileDecodes() throws {
+        let json = #"{"corrections":[{"id":"x","source":"用户确认 2026-11-24","panels":[{"serial":"A","array":"S","slot":0}]}]}"#
+        let f = try JSONDecoder().decode(PanelCorrections.self, from: Data(json.utf8))
+        XCTAssertEqual(f.corrections[0].panels, [.init(serial: "A", array: "S", slot: 0)])
+    }
 }
