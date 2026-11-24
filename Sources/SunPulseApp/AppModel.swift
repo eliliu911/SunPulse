@@ -69,6 +69,7 @@ final class AppModel {
     var ratedIsEstimate: Bool { ratedSetting == nil }
     var refreshSeconds: Double { didSet { site.set(Key.refreshSeconds, SiteSettings.text(refreshSeconds)); restart() } }
     var panelLowPercent: Double { didSet { site.set(Key.panelLowPercent, SiteSettings.text(panelLowPercent)) } }
+    var hotspotDeltaC: Double { didSet { site.set(Key.hotspotDeltaC, SiteSettings.text(hotspotDeltaC)) } }
     /// Icon-only sidebar (View › 紧凑侧边栏, ⌃⌘S); stored in the settings table.
     var sidebarCompact = false {
         didSet { if sidebarCompact != oldValue { site.set(Key.sidebarCompact, sidebarCompact ? "1" : nil) } }
@@ -110,6 +111,7 @@ final class AppModel {
         ratedSetting = st.ratedKW
         refreshSeconds = st.refreshSeconds
         panelLowPercent = st.panelLowPercent
+        hotspotDeltaC = st.hotspotDeltaC
         sidebarCompact = st.bool(Key.sidebarCompact) ?? false
         latitude = st.latitude
         longitude = st.longitude
@@ -129,6 +131,7 @@ final class AppModel {
         if latitude != st.latitude { latitude = st.latitude }
         if longitude != st.longitude { longitude = st.longitude }
         if panelLowPercent != st.panelLowPercent { panelLowPercent = st.panelLowPercent }
+        if hotspotDeltaC != st.hotspotDeltaC { hotspotDeltaC = st.hotspotDeltaC }
         if refreshSeconds != st.refreshSeconds { refreshSeconds = st.refreshSeconds }
         let compact = st.bool(Key.sidebarCompact) ?? false
         if sidebarCompact != compact { sidebarCompact = compact }
@@ -357,6 +360,13 @@ final class AppModel {
     var nameplateW: Double? { site.settings.panelNameplateW }
 
     func refreshAll() async { await refreshFast(); lastSlow = .distantPast; await refreshSlow() }
+
+    /// Retry: have sunpulsed poll the gateway right away, then read the result.
+    func retryNow() async {
+        try? await client().pollNow()
+        try? await Task.sleep(nanoseconds: 2_500_000_000) // a live poll usually takes well under that
+        await refreshAll()
+    }
 
     func history(_ period: String) async -> [APIEnergy] {
         let cal = Calendar.current

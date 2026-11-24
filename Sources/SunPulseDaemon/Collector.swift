@@ -87,6 +87,11 @@ public actor Collector {
     /// Raise `gateway.flash_wear` at or above this percent.
     public var flashWearThreshold: Double = 80
 
+    /// Cuts the loops' waits short (the app's Retry button, via POST /api/v1/poll).
+    private nonisolated let alarm = Alarm()
+    /// Poll everything now instead of after the current (back-off) wait.
+    public nonisolated func pollNow() { alarm.wakeAll() }
+
     public init(source: PVSSource, db: SunPulseDatabase, config: DaemonConfig,
                 clock: @escaping @Sendable () -> Date = { Date() }) {
         self.source = source; self.db = db; self.box = ConfigBox(config); self.clock = clock
@@ -280,7 +285,7 @@ public actor Collector {
                 group.addTask {
                     while !Task.isCancelled {
                         let wait = await self.tick(kind)
-                        try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                        await self.alarm.sleep(wait)
                     }
                 }
             }
@@ -291,6 +296,35 @@ public actor Collector {
                 }
             }
         }
+    }
+}
+
+/// A sleep that `wakeAll()` ends early.
+final class Alarm: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    func sleep(_ seconds: TimeInterval) async {
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                lock.lock(); waiters[id] = c; lock.unlock()
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+                    self?.fire(id)
+                }
+            }
+        } onCancel: { fire(id) }
+    }
+
+    func wakeAll() {
+        lock.lock(); let all = Array(waiters.values); waiters.removeAll(); lock.unlock()
+        all.forEach { $0.resume() }
+    }
+
+    private func fire(_ id: UUID) {
+        lock.lock(); let c = waiters.removeValue(forKey: id); lock.unlock()
+        c?.resume()
     }
 }
 

@@ -22,6 +22,9 @@ struct FlowScene: Equatable {
     var ring: Ring?
     var light: Light?
     var halo: Halo?
+    /// Hot-spot panel outlines (thermal view), pulsing red.
+    var hot: [[CGPoint]] = []
+    var hotColor: CGColor?
 
     static let dash: [NSNumber] = [3, 9]
     static let period: CGFloat = 12
@@ -49,6 +52,7 @@ struct RoofFlowLayer: NSViewRepresentable {
             if let r = scene.ring { root.addSublayer(ring(r, now)) }
             for s in scene.segments { segment(s, now).forEach(root.addSublayer) }
             if let l = scene.light { root.addSublayer(light(l, now)) }
+            if let c = scene.hotColor { for q in scene.hot { root.addSublayer(hotspot(q, c, now)) } }
             CATransaction.commit()
         }
 
@@ -105,6 +109,31 @@ struct RoofFlowLayer: NSViewRepresentable {
             g.timeOffset = now.truncatingRemainder(dividingBy: 4)
             g.preferredFrameRateRange = Self.rate
             l.add(g, forKey: "scan")
+            return l
+        }
+
+        /// Hot spot: a red outline whose glow and width pulse (1.2 s).
+        private func hotspot(_ quad: [CGPoint], _ color: CGColor, _ now: CFTimeInterval) -> CALayer {
+            let l = CAShapeLayer()
+            // Just outside the panel, so it reads against the dark surround rather than the hot fill.
+            let cx = quad.map(\.x).reduce(0, +) / CGFloat(max(1, quad.count)), cy = quad.map(\.y).reduce(0, +) / CGFloat(max(1, quad.count))
+            let out = quad.map { q -> CGPoint in
+                let dx = q.x - cx, dy = q.y - cy, d = max(1, hypot(dx, dy))
+                return CGPoint(x: q.x + dx / d * 3, y: q.y + dy / d * 3)
+            }
+            let path = CGMutablePath(); path.addLines(between: out); path.closeSubpath()
+            l.path = path; l.fillColor = nil; l.strokeColor = color; l.lineWidth = 2.2; l.lineJoin = .round
+            l.shadowColor = color; l.shadowOpacity = 0.9; l.shadowRadius = 5; l.shadowOffset = .zero
+            let a = CABasicAnimation(keyPath: "opacity")
+            a.fromValue = 1.0; a.toValue = 0.45
+            let w = CABasicAnimation(keyPath: "lineWidth")
+            w.fromValue = 3.0; w.toValue = 1.6
+            let g = CAAnimationGroup()
+            g.animations = [a, w]; g.duration = 0.6; g.autoreverses = true; g.repeatCount = .infinity
+            g.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            g.timeOffset = now.truncatingRemainder(dividingBy: 1.2)
+            g.preferredFrameRateRange = Self.rate
+            l.add(g, forKey: "pulse")
             return l
         }
 

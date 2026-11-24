@@ -150,3 +150,39 @@ struct WrapLayout: Layout {
         return rows
     }
 }
+
+/// "热成像" switch: grey knob when off, magenta → orange gradient when on.
+struct ThermalToggle: View {
+    @Binding var on: Bool
+    var compact = false
+    static let gradient = LinearGradient(colors: [Color(red: 0.65, green: 0.17, blue: 0.38), Color(red: 0.93, green: 0.41, blue: 0.15)],
+                                         startPoint: .leading, endPoint: .trailing)
+    var body: some View {
+        Button { withAnimation(.easeInOut(duration: 0.18)) { on.toggle() } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "thermometer.medium").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(on ? AnyShapeStyle(Self.gradient) : AnyShapeStyle(T.text2))
+                if !compact {
+                    Text(L("roof.thermal")).font(.system(size: 11, weight: on ? .semibold : .medium))
+                        .foregroundStyle(on ? T.text : T.text2)
+                }
+                ZStack(alignment: on ? .trailing : .leading) {
+                    Capsule().fill(on ? AnyShapeStyle(Self.gradient) : AnyShapeStyle(T.track))
+                        .overlay(Capsule().strokeBorder(on ? .clear : T.stroke, lineWidth: 0.5))
+                    Circle().fill(on ? Color.white : T.idle).padding(2)
+                        .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
+                }
+                .frame(width: 26, height: 15)
+            }
+            .padding(.leading, 9).padding(.trailing, 4).frame(height: 26)
+            .background(Capsule().fill(T.track))
+            .overlay(Capsule().strokeBorder(T.stroke, lineWidth: 0.5))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(L("roof.thermal.help"))
+        .accessibilityLabel(L("roof.thermal"))
+        .accessibilityValue(on ? Text(L("a11y.on")) : Text(L("a11y.off")))
+        .fixedSize()
+    }
+}

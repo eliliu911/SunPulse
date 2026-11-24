@@ -140,6 +140,8 @@ public struct APIInverterPoint: Codable, Sendable, Equatable, Identifiable {
     public var id: Int64 { ts }
     public var ts: Int64
     public var kW: Double
+    /// Heat-sink temperature (°C); nil without a reading or from sunpulsed < 0.8.0.
+    public var heatsinkC: Double?
     public var date: Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
 }
 

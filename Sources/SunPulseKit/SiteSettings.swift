@@ -29,6 +29,8 @@ public struct SiteSettings: Equatable, Sendable {
         public static let apiPort = "api.port"
         public static let panelLowPercent = "panels.lowPercent"
         public static let panelAlertMinutes = "panels.alertMinutes"
+        /// Roof thermal view: a panel this many °C above the median at the same moment is a hot spot.
+        public static let hotspotDeltaC = "panels.hotspotDeltaC"
         public static let pendingGroupSplit = "groups.pendingSplit"
         public static let refreshSeconds = "app.refreshSeconds"
         public static let appearance = "app.appearance"
@@ -55,6 +57,7 @@ public struct SiteSettings: Equatable, Sendable {
         public static let apiPort = 8787
         public static let panelLowPercent = 40.0
         public static let panelAlertMinutes = 30.0
+        public static let hotspotDeltaC = 8.0
         public static let refreshSeconds = 10.0
         /// Older builds stored 6.0 kW as the default rating; that value is not a user choice.
         public static let legacyRatedKW = 6.0
@@ -81,6 +84,7 @@ public struct SiteSettings: Equatable, Sendable {
     public var apiPort: Int { int(Key.apiPort).flatMap { (1024...65535).contains($0) ? $0 : nil } ?? Defaults.apiPort }
     public var panelLowPercent: Double { double(Key.panelLowPercent) ?? Defaults.panelLowPercent }
     public var panelAlertMinutes: Double { double(Key.panelAlertMinutes) ?? Defaults.panelAlertMinutes }
+    public var hotspotDeltaC: Double { double(Key.hotspotDeltaC).map { min(max($0, 2), 30) } ?? Defaults.hotspotDeltaC }
     public var refreshSeconds: Double { double(Key.refreshSeconds) ?? Defaults.refreshSeconds }
     public var panelNameplateW: Double? { double(Key.panelNameplateW).flatMap { $0 > 0 ? $0 : nil } }
     public var timeZone: TimeZone? { self[Key.timeZone].flatMap(TimeZone.init(identifier:)) }

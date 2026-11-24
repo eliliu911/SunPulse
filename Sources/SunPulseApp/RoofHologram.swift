@@ -294,6 +294,39 @@ struct RoofFrame {
     var sun: (elevation: Double, azimuth: Double) = (0, 0)
     var night: Bool { sun.elevation < 0 }
     var gatewayOnline = false
+    /// Heat-sink temperature per panel (°C) at the displayed time; a missing key is "no data".
+    var tempC: [String: Double] = [:]
+    var thermal = ThermalScale(lo: 0, hi: 12)
+    /// Panels at least the hot-spot threshold above the median temperature at this moment.
+    var hotspots: [String: Double] = [:]   // serial → °C above the median
+}
+
+/// Iron colour ramp for the thermal view, over a range fitted to the current temperatures.
+struct ThermalScale: Equatable {
+    var lo: Double, hi: Double
+
+    /// Min − 1 °C … max + 1 °C, at least 12 °C wide (centred).
+    static func fit(_ temps: [Double]) -> ThermalScale {
+        guard let mn = temps.min(), let mx = temps.max() else { return ThermalScale(lo: 0, hi: 12) }
+        var lo = mn - 1, hi = mx + 1
+        if hi - lo < 12 { let mid = (lo + hi) / 2; lo = mid - 6; hi = mid + 6 }
+        return ThermalScale(lo: lo, hi: hi)
+    }
+
+    func fraction(_ c: Double) -> Double { max(0, min(1, (c - lo) / max(0.1, hi - lo))) }
+
+    static let stops: [(Double, UInt32)] = [(0, 0x1B0C41), (0.2, 0x4A0C6B), (0.45, 0xA52C60), (0.7, 0xED6925), (0.88, 0xFBB61A), (1, 0xFCFFA4)]
+
+    static func color(_ f: Double) -> Color {
+        let f = max(0, min(1, f))
+        let i = max(0, (stops.lastIndex { $0.0 <= f } ?? 0))
+        let j = min(stops.count - 1, i + 1)
+        let t = j == i ? 0 : (f - stops[i].0) / (stops[j].0 - stops[i].0)
+        func ch(_ v: UInt32, _ s: UInt32) -> Double { Double((v >> s) & 0xFF) / 255 }
+        let a = stops[i].1, b = stops[j].1
+        return Color(red: ch(a, 16) + (ch(b, 16) - ch(a, 16)) * t, green: ch(a, 8) + (ch(b, 8) - ch(a, 8)) * t,
+                     blue: ch(a, 0) + (ch(b, 0) - ch(a, 0)) * t)
+    }
 }
 
 // MARK: - Renderer
@@ -312,6 +345,8 @@ struct RoofRenderer {
     var sunTrack: [V3]
     var t: Double              // animation clock (seconds)
     var motion: Bool           // false with Reduce Motion
+    /// Thermal view: panels coloured by heat-sink temperature (overrides the colour mode).
+    var thermal = false
     /// `.all` while the camera moves; when idle the scene is split into a still `.base` layer
     /// (redrawn only when data changes) and a light `.dynamic` overlay (flow, scan ring, light).
     enum Layer { case all, base, dynamic }
@@ -349,6 +384,7 @@ struct RoofRenderer {
         drawCompass(&ctx)
         drawHouseBase(&ctx)
         drawSun(&ctx)
+        if thermal { drawHeatHalos(&ctx) }
         // Painter's algorithm: panels and wall boxes from far to near.
         var items: [(Double, Int)] = geo.panels.indices.map { (cam.project(geo.panels[$0].center, size).1, $0) }
         for (i, b) in geo.boxes.enumerated() { items.append((cam.project(b.center, size).1, -1 - i)) }
@@ -467,7 +503,29 @@ struct RoofRenderer {
         }
     }
 
+    /// Soft radial glow under each panel, larger and brighter the hotter it is (additive in dark mode).
+    func drawHeatHalos(_ ctx: inout GraphicsContext) {
+        let s = min(size.width, size.height) / 21 * cam.zoom
+        ctx.drawLayer { l in
+            if pal.dark { l.blendMode = .plusLighter }
+            for panel in geo.panels {
+                guard let c = frame.tempC[panel.serial] else { continue }
+                let f = frame.thermal.fraction(c)
+                let r = s * (0.9 + 1.6 * f)
+                let at = p(panel.center)
+                let col = ThermalScale.color(f)
+                let a = (pal.dark ? 0.16 : 0.10) + (pal.dark ? 0.34 : 0.22) * f
+                l.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r * 0.8, width: 2 * r, height: 1.6 * r)),
+                       with: .radialGradient(Gradient(colors: [col.opacity(a), col.opacity(0)]), center: at, startRadius: 0, endRadius: r))
+            }
+        }
+    }
+
     func value(_ serial: String, _ o: PanelOrientation?) -> (Color, String) {
+        if thermal {
+            guard let c = frame.tempC[serial] else { return (pal.text.opacity(0.35), L("roof.thermal.noData")) }
+            return (ThermalScale.color(frame.thermal.fraction(c)), "\(Int(c.rounded()))°C")
+        }
         switch mode {
         case .power:
             let kw = frame.kW[serial] ?? 0
@@ -488,8 +546,25 @@ struct RoofRenderer {
         let (color, text) = value(panel.serial, o)
         let quad = polyline(panel.corners, closed: true)
         let a = p(panel.corners[0]), b = p(panel.corners[2])
-        ctx.fill(quad, with: .linearGradient(Gradient(colors: [color.opacity(pal.dark ? 0.62 : 0.7), color.opacity(pal.dark ? 0.22 : 0.35)]),
-                                             startPoint: a, endPoint: b))
+        let temp = thermal ? frame.tempC[panel.serial] : nil
+        let heat = temp.map { frame.thermal.fraction($0) }
+        if thermal && temp == nil {
+            // No reading: grey diagonal hatching.
+            ctx.fill(quad, with: .color(pal.text.opacity(0.08)))
+            var hatch = Path()
+            let box = quad.boundingRect
+            var x = box.minX - box.height
+            while x < box.maxX { hatch.move(to: CGPoint(x: x, y: box.maxY)); hatch.addLine(to: CGPoint(x: x + box.height, y: box.minY)); x += 5 }
+            var c = ctx; c.clip(to: quad)
+            c.stroke(hatch, with: .color(pal.text.opacity(0.28)), lineWidth: 0.7)
+        } else if let heat {
+            // Opacity rises with the temperature.
+            ctx.fill(quad, with: .linearGradient(Gradient(colors: [color.opacity(0.45 + 0.5 * heat), color.opacity(0.22 + 0.45 * heat)]),
+                                                 startPoint: a, endPoint: b))
+        } else {
+            ctx.fill(quad, with: .linearGradient(Gradient(colors: [color.opacity(pal.dark ? 0.62 : 0.7), color.opacity(pal.dark ? 0.22 : 0.35)]),
+                                                 startPoint: a, endPoint: b))
+        }
         var cells = Path()
         for (u, v) in panel.cellLines { cells.move(to: p(u)); cells.addLine(to: p(v)) }
         ctx.stroke(cells, with: .color(pal.cyan.opacity(0.18)), lineWidth: 0.5)
@@ -505,10 +580,16 @@ struct RoofRenderer {
         ctx.fill(Path(ellipseIn: CGRect(x: tp.x - 2, y: tp.y - 2, width: 4, height: 4)), with: .color(pal.cyanBright))
         let c = p(panel.center)
         let fs = max(7, min(11, 8.5 * cam.zoom))
+        // On bright heat colours the label turns dark.
+        let ink = (heat ?? 0) > 0.72 ? Color(red: 0.12, green: 0.05, blue: 0.2) : pal.text
         ctx.draw(Text(labels[panel.serial] ?? String(panel.serial.suffix(4))).font(.system(size: fs, weight: .bold, design: .monospaced))
-            .foregroundColor(pal.text), at: CGPoint(x: c.x, y: c.y - fs * 0.55))
-        ctx.draw(Text(text).font(.system(size: fs - 1, design: .monospaced)).foregroundColor(pal.text.opacity(0.8)),
+            .foregroundColor(ink), at: CGPoint(x: c.x, y: c.y - fs * 0.55))
+        ctx.draw(Text(text).font(.system(size: fs - 1, weight: thermal ? .semibold : .regular, design: .monospaced)).foregroundColor(ink.opacity(0.85)),
                  at: CGPoint(x: c.x, y: c.y + fs * 0.6))
+        // Hot spot: red outline (it pulses in the animation layer; still here when that is off).
+        if thermal, frame.hotspots[panel.serial] != nil, layer == .all || !motion {
+            ctx.stroke(quad, with: .color(pal.red.opacity(0.9)), lineWidth: 2.4)
+        }
     }
 
     func drawBox(_ ctx: inout GraphicsContext, _ box: RoofGeometry.Box) {
@@ -702,6 +783,10 @@ struct RoofRenderer {
             let face = box.alongY ? V3(x: box.center.x - box.halfOut - 0.01, y: box.center.y, z: box.zHigh - 0.15)
                                   : V3(x: box.center.x, y: box.center.y - box.halfOut - 0.01, z: box.zHigh - 0.15)
             scene.light = .init(point: p(face), color: (on ? pal.green : pal.red).cg, blinks: on)
+        }
+        if thermal {
+            scene.hot = geo.panels.filter { frame.hotspots[$0.serial] != nil }.map { $0.corners.map(p) }
+            scene.hotColor = pal.red.cg
         }
         guard !frame.night else { return scene }
         let period = Double(FlowScene.period)

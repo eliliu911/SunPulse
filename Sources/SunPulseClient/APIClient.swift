@@ -101,11 +101,15 @@ public struct SunPulseAPIClient: Sendable {
          URLQueryItem(name: "step", value: String(step))]
     }
 
-    func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> T {
+    /// Asks sunpulsed to poll the gateway now (sunpulsed ≥ 0.8.0; older ones answer 404).
+    public func pollNow() async throws { let _: Bool = try await get("poll", method: "POST") }
+
+    func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = [], method: String = "GET") async throws -> T {
         guard let token, !token.isEmpty else { throw APIClientError.missingToken }
         var c = URLComponents(url: baseURL.appendingPathComponent("api/v1/\(path)"), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { c.queryItems = query }
         var req = URLRequest(url: c.url!)
+        req.httpMethod = method
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         let data: Data, resp: URLResponse

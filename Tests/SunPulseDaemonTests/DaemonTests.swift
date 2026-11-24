@@ -589,3 +589,40 @@ final class HistoryReportTests: XCTestCase {
         XCTAssertEqual(month.expected.map(\.day), ["2026-11-22", "2026-11-23"])
     }
 }
+
+final class ThermalAndPollTests: XCTestCase {
+    let token = "test-token"
+
+    func testInverterHistoryCarriesHeatsinkAndPollWakes() async throws {
+        let src = FakeSource(), clock = TestClock()
+        let db = try SunPulseDatabase.inMemory(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let c = Collector(source: src, db: db, config: DaemonConfig(host: "https://pvs.test"), clock: { clock.date })
+        src.lock.withLock { src.panels = ["E00000000000001": 0.2]; src.now = clock.date }
+        await c.tick(.devices)
+        let router = SunPulseAPI.router(db: db, collector: c, token: token, now: { clock.date.addingTimeInterval(1) })
+        let app = Application(router: router)
+        let from = Int(clock.date.timeIntervalSince1970) - 3600, to = from + 7200
+        try await app.test(.router) { client in
+            try await client.execute(uri: "/api/v1/history/inverter?serial=E00000000000001&from=\(from)&to=\(to)", method: .get,
+                                     headers: [.authorization: "Bearer \(self.token)"]) { r in
+                let rows = try XCTUnwrap((try JSONSerialization.jsonObject(with: Data(buffer: r.body)) as? [String: Any])?["data"] as? [[String: Any]])
+                XCTAssertEqual(rows.count, 1)
+                XCTAssertEqual(rows.first?["heatsinkC"] as? Double, 30)
+            }
+            try await client.execute(uri: "/api/v1/poll", method: .post, headers: [.authorization: "Bearer \(self.token)"]) { r in
+                XCTAssertEqual(r.status, .ok)
+            }
+            try await client.execute(uri: "/api/v1/poll", method: .post) { XCTAssertEqual($0.status, .unauthorized) }
+        }
+    }
+
+    func testAlarmWakesEarly() async {
+        let alarm = Alarm()
+        let start = Date()
+        async let slept: Void = alarm.sleep(60)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        alarm.wakeAll()
+        await slept
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
+}

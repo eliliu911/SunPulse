@@ -364,6 +364,12 @@ struct SettingsPage: View {
                     Text("\(Int(model.panelLowPercent))%").font(T.mono(12)).frame(width: 40)
                 }
                 Text(L("settings.panelLow.note")).font(.caption).foregroundStyle(T.text3)
+                HStack {
+                    Text(L("settings.hotspot"))
+                    Slider(value: $model.hotspotDeltaC, in: 4...20, step: 1)
+                    Text("\(Int(model.hotspotDeltaC)) °C").font(T.mono(12)).frame(width: 48)
+                }
+                Text(L("settings.hotspot.note")).font(.caption).foregroundStyle(T.text3)
             }
             PanelGroupsSection()
             Section(L("settings.about")) {

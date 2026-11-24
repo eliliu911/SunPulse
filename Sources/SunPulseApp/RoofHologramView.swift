@@ -23,6 +23,16 @@ struct RoofHologramCard: View {
     @State private var camera = RoofCameraBox()
     @State private var viewMode: ViewMode = .perspective
     @AppStorage("roof.colorMode") private var modeRaw = RoofColorMode.power.rawValue
+    /// Thermal view on top of the colour mode (remembered).
+    @AppStorage("roof.thermal") private var thermal = false
+    /// Dev builds only: `-SunPulseRoofDaysBack 1` replays yesterday (for screenshots).
+    private var dayOffset: Int {
+        #if DEBUG || SUNPULSE_DEV
+        -max(0, UserDefaults.standard.integer(forKey: "SunPulseRoofDaysBack"))
+        #else
+        0
+        #endif
+    }
     @State private var dragLast: CGPoint?
     @State private var zoomStart: Double?
     @State private var fast = false
@@ -95,19 +105,22 @@ struct RoofHologramCard: View {
             HStack(spacing: 10) {
                 CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
                 CapsuleSegments(items: views, selection: viewBinding)
-                CapsuleSegments(items: modes, selection: $modeRaw)
+                CapsuleSegments(items: modes, selection: $modeRaw).opacity(thermal ? 0.5 : 1)
+                ThermalToggle(on: $thermal)
             }
             HStack(spacing: 10) {
                 CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
                 CapsuleSegments(items: views, selection: viewBinding, compact: true)
-                CapsuleSegments(items: modes, selection: $modeRaw, compact: true)
+                CapsuleSegments(items: modes, selection: $modeRaw, compact: true).opacity(thermal ? 0.5 : 1)
+                ThermalToggle(on: $thermal, compact: true)
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) { CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats }
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
                     CapsuleSegments(items: views, selection: viewBinding)
-                    CapsuleSegments(items: modes, selection: $modeRaw)
+                    CapsuleSegments(items: modes, selection: $modeRaw).opacity(thermal ? 0.5 : 1)
+                    ThermalToggle(on: $thermal)
                 }
             }
         }
@@ -132,6 +145,7 @@ struct RoofHologramCard: View {
                                  orientations: orientations, labels: labels, confidence: { model.confidence($0) },
                                  selected: selected, sunTrack: track, t: t.timeIntervalSinceReferenceDate, motion: !reduceMotion)
             r.layer = layer
+            r.thermal = thermal
             return r
         }
         return GeometryReader { box in
@@ -164,7 +178,8 @@ struct RoofHologramCard: View {
                                endRadius: min(box.size.width, box.size.height) * 0.62)
             )
             .overlay(alignment: .topLeading) { infoBar(frame, pal) }
-            .overlay(alignment: .bottomLeading) { legend(pal) }
+            .overlay(alignment: .bottomLeading) { if thermal { thermalLegend(frame, pal) } else { legend(pal) } }
+            .overlay { if thermal && frame.tempC.isEmpty { thermalEmpty(frame, pal) } }
             .contentShape(Rectangle())
             .gesture(dragGesture(box.size).simultaneously(with: zoomGesture))
             .simultaneousGesture(SpatialTapGesture().onEnded { v in
@@ -190,6 +205,48 @@ struct RoofHologramCard: View {
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
         .glassPlate()
+    }
+
+    /// Thermal legend: ramp with min / max, mean, hottest panel, hot spots, and what the value is.
+    func thermalLegend(_ frame: RoofFrame, _ pal: HoloPalette) -> some View {
+        let temps = frame.tempC
+        let hottest = temps.max { $0.value < $1.value }
+        let label = { (s: String) in model.panelSummary.panels.first { $0.id == s }?.label ?? "…" + s.suffix(4) }
+        return VStack(alignment: .leading, spacing: 4) {
+            if !temps.isEmpty { HStack(spacing: 6) {
+                Text(frame.thermal.lo.fixed(0) + "°").foregroundStyle(pal.text.opacity(0.8))
+                LinearGradient(stops: ThermalScale.stops.map { .init(color: ThermalScale.color($0.0), location: $0.0) },
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 110, height: 7).clipShape(Capsule())
+                Text(frame.thermal.hi.fixed(0) + "°C").foregroundStyle(pal.text.opacity(0.8))
+            } }
+            if !temps.isEmpty, let h = hottest {
+                Text(String(format: L("roof.thermal.stats"), (temps.values.reduce(0, +) / Double(temps.count)).fixed(1), label(h.key), h.value.fixed(0)))
+                    .foregroundStyle(pal.text.opacity(0.85))
+            }
+            if !frame.hotspots.isEmpty {
+                let list = frame.hotspots.sorted { $0.value > $1.value }.map { label($0.key) + " +" + $0.value.fixed(0) + "°" }
+                Text("⚠ " + String(format: L("roof.thermal.hotspots"), list.joined(separator: ", ")))
+                    .font(.system(size: 9.5, weight: .semibold)).foregroundStyle(pal.red)
+            }
+            Text(L("roof.thermal.note")).foregroundStyle(pal.text.opacity(0.55))
+        }
+        .font(.system(size: 9.5))
+        .monospacedDigit()
+        .padding(8)
+        .glassPlate()
+    }
+
+    /// Thermal view without readings (night, or nothing recorded at this time).
+    func thermalEmpty(_ frame: RoofFrame, _ pal: HoloPalette) -> some View {
+        VStack(spacing: 4) {
+            Label(frame.night ? L("roof.thermal.night") : L("roof.thermal.none"), systemImage: "thermometer.medium.slash")
+                .font(.system(size: 12, weight: .semibold)).foregroundStyle(pal.text)
+            Text(L("roof.thermal.scrubHint")).font(.system(size: 10)).foregroundStyle(pal.text.opacity(0.7))
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .glassPlate()
+        .allowsHitTesting(false)
     }
 
     func legend(_ pal: HoloPalette) -> some View {
@@ -345,6 +402,7 @@ struct RoofHologramCard: View {
             for (serial, pts) in curves {
                 f.kW[serial] = Self.interpolate(pts, at: t)
                 f.kWh[serial] = Self.integrate(pts, until: t)
+                if let c = Self.nearestTemp(pts, at: t) { f.tempC[serial] = c }
             }
             finish(&f, loc)
             return f
@@ -354,6 +412,7 @@ struct RoofHologramCard: View {
         for p in s.panels {
             f.kW[p.id] = p.isReporting ? p.inverter.acKW : 0
             f.kWh[p.id] = p.inverter.todayKWh ?? 0
+            if let c = p.inverter.heatsinkC { f.tempC[p.id] = c }
         }
         f.gatewayOnline = model.connection == .online
         finish(&f, loc)
@@ -364,6 +423,12 @@ struct RoofHologramCard: View {
         f.sun = ArrayModel.sun(at: f.time, latitude: loc.latitude, longitude: loc.longitude)
         if f.night { for k in f.kW.keys { f.kW[k] = 0 } }
         f.totalKW = f.kW.values.reduce(0, +)
+        // Inverters do not report at night: no temperature then.
+        if f.night { f.tempC = [:] }
+        f.thermal = ThermalScale.fit(Array(f.tempC.values))
+        if f.tempC.count >= 5, let med = PanelAnalysis.median(Array(f.tempC.values)) {
+            for (s, c) in f.tempC where c - med >= model.hotspotDeltaC { f.hotspots[s] = c - med }
+        }
         for o in model.orientations { f.arrayKW[o.array, default: 0] += f.kW[o.serial] ?? 0 }
     }
 
@@ -375,6 +440,13 @@ struct RoofHologramCard: View {
         guard b.ts - a.ts <= 900 else { return 0 } // a gap: no data, not a guess
         let k = Double(ts - a.ts) / Double(max(1, b.ts - a.ts))
         return a.kW + (b.kW - a.kW) * k
+    }
+
+    /// The temperature recorded nearest to `t` (within 15 minutes; otherwise no data).
+    static func nearestTemp(_ pts: [APIInverterPoint], at t: Date) -> Double? {
+        let ts = Int64(t.timeIntervalSince1970)
+        return pts.lazy.filter { $0.heatsinkC != nil && abs($0.ts - ts) <= 900 }
+            .min { abs($0.ts - ts) < abs($1.ts - ts) }?.heatsinkC
     }
 
     static func integrate(_ pts: [APIInverterPoint], until t: Date) -> Double {
@@ -393,7 +465,9 @@ struct RoofHologramCard: View {
     func loadCurves() async {
         let serials = model.panelSummary.panels.map(\.id)
         guard !serials.isEmpty else { return }
-        let c = model.client(), start = LocalDay.start(Date()), end = Date().addingTimeInterval(60)
+        let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
+        let start = LocalDay.start(day)
+        let c = model.client(), end = dayOffset == 0 ? Date().addingTimeInterval(60) : start.addingTimeInterval(86_400)
         let result = await withTaskGroup(of: (String, [APIInverterPoint]).self) { g in
             for s in serials { g.addTask { (s, (try? await c.inverterHistory(serial: s, from: start, to: end)) ?? []) } }
             var out: [String: [APIInverterPoint]] = [:]
@@ -525,11 +599,13 @@ struct RoofHologramCard: View {
         let d = UserDefaults.standard
         if let v = d.string(forKey: "SunPulseRoofView").flatMap(ViewMode.init(rawValue:)) { setView(v); camera.current = camera.target }
         if let m = d.string(forKey: "SunPulseRoofMode"), RoofColorMode(rawValue: m) != nil { modeRaw = m }
+        if d.object(forKey: "SunPulseRoofThermal") != nil { thermal = d.bool(forKey: "SunPulseRoofThermal") }
         if let hm = d.string(forKey: "SunPulseRoofReplay") {
             let parts = hm.split(separator: ":").compactMap { Double($0) }
             if parts.count == 2 {
                 var c = Calendar(identifier: .gregorian); c.timeZone = model.siteTimeZone
-                let t = c.startOfDay(for: Date()).addingTimeInterval(parts[0] * 3600 + parts[1] * 60)
+                let day = c.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
+                let t = c.startOfDay(for: day).addingTimeInterval(parts[0] * 3600 + parts[1] * 60)
                 if t < Date() { if curves.isEmpty { pendingReplay = t } else { replay = t } }
             }
         }
@@ -665,15 +741,39 @@ struct PanelOrientationSection: View {
                 }
                 area.fill(LinearGradient(colors: [T.solar.opacity(0.35), T.solar.opacity(0)], startPoint: .top, endPoint: .bottom))
                 line.stroke(T.solar, lineWidth: 1.3)
+                // Heat-sink temperature on its own (right) scale.
+                let temps = today.compactMap { p in p.heatsinkC.map { (p.date, $0) } }
+                if let lo = temps.map(\.1).min(), let hi = temps.map(\.1).max() {
+                    let span = max(4, hi - lo)
+                    let tl = Path { p in
+                        p.addLines(temps.map { CGPoint(x: g.size.width * ($0.0.timeIntervalSinceReferenceDate - start) / 86_400,
+                                                       y: g.size.height * (1 - ($0.1 - lo) / span)) })
+                    }
+                    tl.stroke(Self.tempColor, style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+                    VStack(alignment: .trailing) {
+                        Text("\(Int((lo + span).rounded()))°"); Spacer(); Text("\(Int(lo.rounded()))°")
+                    }
+                    .font(T.mono(8)).foregroundStyle(Self.tempColor)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .offset(x: 16)
+                }
                 Rectangle().fill(T.stroke).frame(height: 0.5).offset(y: g.size.height - 0.5)
             }
             .frame(height: 46)
+            .padding(.trailing, 18)
+            HStack(spacing: 10) {
+                Label("W", systemImage: "line.diagonal").foregroundStyle(T.solar)
+                Label("°C", systemImage: "line.diagonal").foregroundStyle(Self.tempColor)
+            }
+            .font(.system(size: 9))
         }
     }
 
     static func arrayTitle(_ array: String, _ f: PanelOrientation.Facing?) -> String {
         array + (f.map { " · " + $0.title } ?? "")
     }
+
+    static let tempColor = Color(red: 0.93, green: 0.41, blue: 0.15)
 }
 
 extension View {

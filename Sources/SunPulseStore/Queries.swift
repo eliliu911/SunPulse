@@ -90,6 +90,9 @@ public struct PanelHistory: Codable, Sendable, Equatable {
 public struct InverterPoint: Codable, Sendable, Equatable {
     public var ts: Int64
     public var kW: Double
+    /// Microinverter heat-sink temperature (°C), averaged over the bucket; nil without a reading.
+    public var heatsinkC: Double?
+    public init(ts: Int64, kW: Double, heatsinkC: Double? = nil) { self.ts = ts; self.kW = kW; self.heatsinkC = heatsinkC }
 }
 
 public struct GatewayRow: Codable, Sendable, Equatable {
@@ -236,10 +239,10 @@ extension SunPulseDatabase {
         let step = max(60, step)
         return try writer.read { db in
             try Row.fetchAll(db, sql: """
-                SELECT (ts / ?) * ? AS bucket, AVG(ac_kw) AS kw FROM inverter_sample
+                SELECT (ts / ?) * ? AS bucket, AVG(ac_kw) AS kw, AVG(heatsink_c) AS c FROM inverter_sample
                 WHERE serial = ? AND ts >= ? AND ts < ? GROUP BY bucket ORDER BY bucket
                 """, arguments: [step, step, serial, Self.ts(from), Self.ts(to)]).map {
-                InverterPoint(ts: $0["bucket"], kW: $0["kw"])
+                InverterPoint(ts: $0["bucket"], kW: $0["kw"], heatsinkC: $0["c"])
             }
         }
     }

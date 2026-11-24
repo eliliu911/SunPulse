@@ -84,6 +84,11 @@ public enum SunPulseAPI {
             Envelope(data: await collector?.currentStatus())
         }
         api.get("live") { _, _ in Envelope(data: try db.latestLive()) }
+        // Retry: poll the gateway now instead of after the current back-off wait. Reads only.
+        api.post("poll") { _, _ -> Envelope<Bool> in
+            collector?.pollNow()
+            return Envelope(data: collector != nil)
+        }
         api.get("meters") { _, _ -> Envelope<[MeterRow]> in
             let extras = await collector?.meterExtras ?? [:]
             return Envelope(data: try db.latestMeters().map { m in

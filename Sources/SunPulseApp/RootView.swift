@@ -408,7 +408,7 @@ struct ConnectionBanner: View {
                     }
                     .buttonStyle(.borderedProminent).disabled(service.busy)
                 }
-                Button(L("action.retry")) { Task { await model.refreshAll() } }
+                Button(L("action.retry")) { Task { await model.retryNow() } }
             }
             .padding(12)
             .background(color.opacity(0.12))

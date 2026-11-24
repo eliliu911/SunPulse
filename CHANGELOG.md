@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.0] - 2026-11-24
+
+### 简体中文
+- 屋顶全息图新增“热成像”开关：按每块面板的微逆散热片温度着色（铁红色带，范围按当前最低、最高温自动调整），越热的面板越不透明，下方有柔和的热晕；面板上显示温度，没有读数的面板画成灰色斜纹并标“无数据”。开关独立于三种着色模式，状态会记住。
+- 回看时间轴时取各面板在该时刻最近的温度（超过 15 分钟视为无数据）；夜间没有温度数据时会提示拖动时间轴回看白天。
+- 热点：比同一时刻所有面板中位数高出阈值（默认 8°C，可在设置里调整）的面板外圈红色脉动描边，图例列出热点面板和高出的度数。图例还显示色带范围、均温和最热的面板，并注明这是微逆散热片温度，不是电池片表面温度。
+- 检查器的方位卡片里，当日曲线叠加了温度（右轴）。
+- “重试”按钮现在会让后台立即读一次 PVS6，不用等到下一次自动重试。
+
+### English
+- New Thermal switch on the roof view: panels are coloured by their microinverter's heat-sink temperature (an iron ramp fitted to the current coolest and hottest panel); hotter panels are more opaque with a soft heat glow beneath, each shows its temperature, and panels without a reading are grey-hatched and marked "No data". The switch is independent of the three colour modes and is remembered.
+- When replaying the timeline, each panel uses the temperature recorded nearest that moment (older than 15 minutes counts as no data); at night, when there are no readings, a note suggests dragging the timeline back to the day.
+- Hot spots: a panel at least the threshold (8 °C by default, adjustable in Settings) above the median of all panels at the same moment gets a pulsing red outline, and the legend lists them with how much hotter they are. The legend also shows the ramp's range, the mean and the hottest panel, and notes that this is heat-sink temperature, not cell surface temperature.
+- The Orientation card in the inspector overlays today's temperature on its curve (right axis).
+- Retry now makes the background service read the PVS6 right away instead of waiting for the next automatic retry.
+
 ## [0.7.2] - 2026-11-24
 
 ### 简体中文
