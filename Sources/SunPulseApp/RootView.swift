@@ -90,6 +90,7 @@ struct RootView: View {
                     .clipped()
                 VStack(spacing: 0) {
                     UpdateBanner()
+                    UpdatedBanner()
                     DemoBanner()
                     ConnectionBanner()
                     Group {

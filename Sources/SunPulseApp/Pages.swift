@@ -323,6 +323,7 @@ struct SettingsPage: View {
 
     var body: some View {
         @Bindable var model = model
+        ScrollViewReader { proxy in
         Form {
             Section { } header: { PageHeader(subtitle: nil) }
             DeviceSettingsSection()
@@ -370,6 +371,7 @@ struct SettingsPage: View {
                     Text(L("settings.versionMismatch")).font(.caption).foregroundStyle(T.warn)
                 }
                 LabeledContent(L("settings.license"), value: "MIT · © 2026 eliliu911")
+                WhatsNewRows().id("whatsNew")
             }
         }
         .formStyle(.grouped)
@@ -377,6 +379,19 @@ struct SettingsPage: View {
         .contentMargins(.bottom, 24, for: .scrollContent)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
-        .onAppear { loginItem = model.launchAtLogin }
+        .onAppear {
+            loginItem = model.launchAtLogin
+            if model.scrollToAbout { scrollToAbout(proxy) }
+        }
+        .onChange(of: model.scrollToAbout) { _, v in if v { scrollToAbout(proxy) } }
+        }
+    }
+
+    private func scrollToAbout(_ proxy: ScrollViewProxy) {
+        model.scrollToAbout = false
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            withAnimation { proxy.scrollTo("whatsNew", anchor: .top) }
+        }
     }
 }

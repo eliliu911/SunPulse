@@ -217,8 +217,11 @@ struct PanelHeatmapCard: View {
 
 struct PanelsPage: View {
     @Environment(AppModel.self) private var model
-    enum Filter: Hashable { case all, attention, group(Int64?) }
-    @State private var filter: Filter = .all
+    enum Status: Hashable { case all, attention }
+    /// A group chip: a group id, or "unassigned".
+    enum GroupChip: Hashable { case group(Int64), unassigned }
+    @State private var status: Status = .all
+    @State private var chip: GroupChip?
     @State private var search = ""
     @State private var sort = [KeyPathComparator(\Row.label)]
 
@@ -274,14 +277,53 @@ struct PanelsPage: View {
 
     func rows(_ s: PanelSummary) -> [Row] {
         s.panels.filter { p in
-            switch filter {
+            switch status {
             case .all: true
             case .attention: p.status == .low || p.status == .offline
+            }
+        }
+        .filter { p in
+            switch chip {
+            case nil: true
             case .group(let id): p.groupID == id
+            case .unassigned: p.groupID.map { id in !model.panelGroups.contains { $0.id == id } } ?? true
             }
         }
         .filter { search.isEmpty || $0.label.localizedCaseInsensitiveContains(search) || $0.inverter.serial.localizedCaseInsensitiveContains(search) }
         .map { Row(info: $0, nameplate: model.nameplateW) }.sorted(using: sort)
+    }
+
+    /// 全部 | 需关注, then one chip per group (with counts, "未分组" for the rest), search on the right.
+    func filterRow(_ s: PanelSummary) -> some View {
+        let groups = model.panelGroups
+        let known = Set(groups.map(\.id))
+        let unassigned = s.panels.filter { $0.groupID.map { !known.contains($0) } ?? true }.count
+        return HStack(alignment: .top, spacing: 12) {
+            Picker("", selection: $status) {
+                Text(L("panels.filter.all")).tag(Status.all)
+                Text(L("panels.filter.attention")).tag(Status.attention)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            if !groups.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(groups) { g in
+                        FilterChip(title: g.name, count: s.panels.filter { $0.groupID == g.id }.count,
+                                   selected: chip == .group(g.id)) { chip = chip == .group(g.id) ? nil : .group(g.id) }
+                    }
+                    if unassigned > 0 {
+                        FilterChip(title: L("panels.group.unassigned"), count: unassigned,
+                                   selected: chip == .unassigned) { chip = chip == .unassigned ? nil : .unassigned }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Spacer()
+            }
+            TextField(L("panels.search"), text: $search).textFieldStyle(.roundedBorder).frame(width: 180)
+        }
+        .onChange(of: groups.map(\.id)) { _, ids in
+            if case .group(let id) = chip, !ids.contains(id) { chip = nil }
+        }
     }
 
     func table(_ s: PanelSummary) -> some View {
@@ -289,16 +331,7 @@ struct PanelsPage: View {
         let maxW = max(1, s.panels.filter(\.isReporting).map { $0.inverter.acKW * 1000 }.max() ?? 1)
         let data = rows(s)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("", selection: $filter) {
-                    Text(L("panels.filter.all")).tag(Filter.all)
-                    Text(L("panels.filter.attention")).tag(Filter.attention)
-                    ForEach(model.panelGroups) { g in Text(g.name).tag(Filter.group(g.id)) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
-                Spacer()
-                TextField(L("panels.search"), text: $search).textFieldStyle(.roundedBorder).frame(width: 200)
-            }
+            filterRow(s)
             Table(data, selection: $model.selectedPanel, sortOrder: $sort) {
                 TableColumn(L("panels.col.panel"), value: \.label) { r in Text(r.label).font(T.mono(11, .semibold)) }.width(56)
                 TableColumn(L("panels.col.location"), value: \.groupKey) { r in Text(groupName(r.info.groupID, model.panelGroups)).foregroundStyle(T.text2) }.width(80)
@@ -471,6 +504,53 @@ struct PanelInspector: View {
                     Text(String(format: L("panels.lastReportAt"), Clock.hm(panel.lastReport))).font(.system(size: 9)).foregroundStyle(T.text3)
                 }
             }
+        }
+    }
+}
+
+/// Capsule filter chip: "AR-03 西 · 12", filled when selected.
+struct FilterChip: View {
+    var title: String
+    var count: Int
+    var selected: Bool
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title).font(.system(size: 11, weight: selected ? .semibold : .regular))
+                Text("\(count)").font(T.mono(10)).foregroundStyle(selected ? Color.white.opacity(0.85) : T.text3)
+            }
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .foregroundStyle(selected ? Color.white : T.text2)
+            .background(Capsule().fill(selected ? T.home : T.track))
+            .overlay(Capsule().stroke(selected ? Color.clear : T.stroke, lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Left-aligned wrapping row.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxX: CGFloat = 0
+        for v in subviews {
+            let sz = v.sizeThatFits(.unspecified)
+            if x > 0, x + sz.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            x += sz.width + spacing; rowH = max(rowH, sz.height); maxX = max(maxX, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? maxX, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
+        for v in subviews {
+            let sz = v.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + sz.width > bounds.maxX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
+            x += sz.width + spacing; rowH = max(rowH, sz.height)
         }
     }
 }

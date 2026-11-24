@@ -1,0 +1,84 @@
+# Changelog / 更新内容
+
+Every release that ships gets a new version (`VERSION`) and an entry here, newest first:
+`## [x.y.z] - YYYY-MM-DD` (local release date), then a `### 简体中文` and an `### English` list.
+`scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
+without one. The app shows the latest entries in Settings › About.
+
+## [0.5.0] - 2026-11-23
+
+First shipped as build 202611231610 (shown as 0.3.0); re-released as 0.5.0.
+
+### 简体中文
+- 日出日落只按位置计算：新增离线城市搜索（中英文）、时区选择、“使用当前位置（一次）”和手动经纬度，并实时预览今天的日出日落；未设置时按时区估算并提示。
+- 每小时和历史电量正确处理数据缺失：缺失时段标为“数据缺失”、断档电量单独列出，不完整的日期标“部分数据”，自给率只按完整日计算。
+- 能量流使用同一时刻的电表读数，并显示电网读数的时间。
+- 按安装图纸建立阵列（朝向、倾角、块数），面板页根据晴天曲线给出面板归属建议，由你确认后才会应用。
+- 低发电告警只在太阳够高、阵列正常发电时判断，并只与同朝向面板比较，减少误报。
+- 面板表格显示当前功率占铭牌功率的比例。
+- 设置 › 关于显示更新内容；更新安装后提示一次。
+- 修复面板页分组筛选样式错位：改为“全部 | 需关注”加分组标签（含块数和“未分组”）。
+
+### English
+- Sunrise and sunset come from your location only: offline city search, time zone, “use current location (once)” and manual coordinates, with a live preview; estimated from the time zone (and flagged) until set.
+- Hourly and history energy handle missing data: missing hours are marked, gap energy is listed separately, partial days are flagged and self-sufficiency uses complete days only.
+- The energy flow uses one consistent meter snapshot and shows how old the grid reading is.
+- Arrays from the installation drawings (orientation, tilt, panel count); the Panels page suggests which panel belongs where from a clear day’s curves — applied only when you accept.
+- Low-output alerts only with a high sun and a working array, compared within the same orientation — far fewer false alarms.
+- The panel table shows output as a share of the panel nameplate.
+- Settings › About shows what’s new; a one-time note after an update.
+- Fixed the misaligned group filter on the Panels page: “All | Attention” plus group chips with panel counts (and “Unassigned”).
+
+## [0.4.2] - 2026-11-23
+
+Build 202611231105 (shown as 0.3.0 at the time).
+
+### 简体中文
+- 证书固定不再因一次偶发的指纹不符而一直失败，网关恢复后自动重连。
+- 证书不符时发出告警。
+- 有未处理告警时菜单栏图标显示小红点。
+
+### English
+- A one-off certificate mismatch no longer blocks the pinned connection for good; it reconnects once the gateway is back.
+- Alert when the gateway certificate does not match.
+- Red dot on the menu bar icon while alerts are open.
+
+## [0.4.1] - 2026-11-22
+
+Build 202611222334 (shown as 0.3.0 at the time).
+
+### 简体中文
+- 设置 › 设备中始终显示证书一行（固定 / 更换证书）。
+
+### English
+- Settings › Device always shows the certificate row (pin / replace).
+
+## [0.4.0] - 2026-11-22
+
+Build 202611222320 (shown as 0.3.0 at the time).
+
+### 简体中文
+- 站点设置统一存进数据库，App 和后台共用；首次运行有引导页。
+- 外观菜单（自动 / 浅色 / 深色），统一的窗口样式。
+- 菜单栏显示内容预设。
+- 侧边栏可切换为紧凑模式。
+- 额定功率设为 7.848 kW。
+- 新版本可在 App 空闲时自动安装。
+- 夜间月亮图标、App 内更新、后台服务开机自动运行、只读设备清单诊断。
+
+### English
+- Site settings live in the database, shared by the app and the background service; first-run onboarding.
+- Appearance menu (auto / light / dark) and one consistent window style.
+- Menu bar content presets.
+- Compact sidebar.
+- Rated power set to 7.848 kW.
+- New builds can install themselves while the app is idle.
+- Night moon icon, in-app update, background service at login, read-only device inventory diagnostic.
+
+## [0.3.0] - 2026-11-22
+
+### 简体中文
+- 首个版本：后台采集 sunpulsed（PVS6 只读）、本地 API、总览 / 面板 / 历史 / 告警页面和菜单栏。
+
+### English
+- First release: the sunpulsed collector (read-only PVS6), local API, Overview / Panels / History / Alerts and the menu bar.

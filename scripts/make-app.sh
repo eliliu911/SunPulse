@@ -24,6 +24,21 @@ done
 
 VERSION="$(tr -d ' \n' < VERSION)"
 BUILD="$(date +%Y%m%d%H%M)"
+
+# Every release build that can ship carries a new version with a changelog entry
+# (scripts/bump-version.sh patch|minor). Dev builds are exempt.
+if (( ! DEV )); then
+    LAST_TAG="$(git tag --list 'v*' --sort=-v:refname 2>/dev/null | head -1)"
+    if [[ -n "$LAST_TAG" && "${LAST_TAG#v}" == "$VERSION" ]]; then
+        echo "VERSION $VERSION is already released ($LAST_TAG): run scripts/bump-version.sh patch|minor" >&2; exit 1
+    fi
+    if ! grep -q "^## \[$VERSION\] - [0-9]\{4\}-[0-9][0-9]-[0-9][0-9]" CHANGELOG.md; then
+        echo "CHANGELOG.md has no dated entry for $VERSION (## [$VERSION] - YYYY-MM-DD)" >&2; exit 1
+    fi
+    if awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f && /^- *$/ {bad=1} END {exit !bad}' CHANGELOG.md; then
+        echo "CHANGELOG.md entry for $VERSION still has empty bullets" >&2; exit 1
+    fi
+fi
 scripts/gen-version.sh
 [[ -f Resources/AppIcon/AppIcon.icns ]] || scripts/make-icon.sh
 
@@ -43,6 +58,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/SunPulseApp" "$APP/Contents/MacOS/SunPulse"
 cp Resources/AppIcon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# What's new (Settings › About, update note).
+cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
 # SwiftPM resource bundles (String Catalogs) are looked up in Contents/Resources.
 for b in "$BIN"/SunPulse_*.bundle; do cp -R "$b" "$APP/Contents/Resources/"; done
 # Top-level lproj folders let macOS list the app's languages (per-app language in System Settings).

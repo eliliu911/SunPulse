@@ -12,6 +12,10 @@
 | `sunpulsed`：采集后台 + 本地 API（Hummingbird 2） | 已完成，尚未对真机长时间运行 |
 | SwiftUI App 与菜单栏 | 之后 |
 
+## 版本与更新内容
+
+每个发往正式环境的版本都要提高版本号（`VERSION` → `CFBundleShortVersionString`，构建号是时间戳），并在 `CHANGELOG.md` 写一条带日期的中英文说明。修复用 `scripts/bump-version.sh patch`，新功能用 `scripts/bump-version.sh minor`（更新 `VERSION` 并插入待填写的条目）。`scripts/make-app.sh` 在正式构建时会拒绝：`VERSION` 与最新的 `v*` 标签相同、`CHANGELOG.md` 没有该版本的条目、或条目仍是空的。发布后在对应提交上打本地附注标签 `vX.Y.Z`。App 在「设置 › 关于 › 更新内容」显示最近几个版本，更新安装后提示一次「已更新到 X.Y.Z · 查看更新内容」。
+
 ## 构建与测试
 
 需要 macOS 14+ 和 Xcode 16+（GRDB 7 需要 Swift 6 编译器）。首次构建会由 SwiftPM 下载 GRDB.swift 和 Hummingbird 及其依赖。

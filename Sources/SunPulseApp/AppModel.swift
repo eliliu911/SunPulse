@@ -35,6 +35,8 @@ final class AppModel {
     var todayHours: [HourEnergy] = []
     /// Data gaps today (energy known only in total) — hourly bars mark these hours as missing.
     var todayGaps: [APIEnergyGap] = []
+    /// Set by the update note: Settings scrolls to About › What's new.
+    var scrollToAbout = false
     /// Suggested panel → array assignment (refreshed every 10 minutes; nil = older sunpulsed).
     var assignment: APIAssignment?
     @ObservationIgnored private var lastAssignment = Date.distantPast
