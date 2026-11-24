@@ -87,6 +87,20 @@ final class RoofLayoutTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(RoofLayout.Equipment.self, from: Data(json.utf8)).note?["en"], ["60 A"])
     }
 
+    func testMoveConfirmsFacingNotSlot() throws {
+        var r = rows(); r[3].slotConfirmed = true
+        let out = try XCTUnwrap(PanelOrientation.moving(r, serial: "D", to: "W", facing: .west))
+        let d = out.first { $0.serial == "D" }!
+        XCTAssertTrue(d.confirmed); XCTAssertFalse(d.slotConfirmed)
+        XCTAssertTrue(out.allSatisfy { !$0.slotConfirmed })
+    }
+
+    func testOrientationDecodesWithoutSlotFlag() throws {
+        let json = #"{"serial":"A","probabilities":[1,0,0,0],"array":"S","slot":0,"confirmed":true}"#
+        let o = try JSONDecoder().decode(PanelOrientation.self, from: Data(json.utf8))
+        XCTAssertTrue(o.confirmed); XCTAssertFalse(o.slotConfirmed)
+    }
+
     // MARK: User-confirmed corrections
 
     func rows() -> [PanelOrientation] {
@@ -108,7 +122,8 @@ final class RoofLayoutTests: XCTestCase {
         let by = Dictionary(uniqueKeysWithValues: out.map { ($0.serial, $0) })
         XCTAssertEqual([by["A"]!.array, by["B"]!.array, by["D"]!.array, by["E"]!.array], ["S", "S", "W", "W"])
         XCTAssertEqual([by["A"]!.slot, by["B"]!.slot, by["D"]!.slot, by["E"]!.slot], [0, 1, 0, 1])
-        XCTAssertTrue(["A", "B", "D", "E"].allSatisfy { by[$0]!.confirmed })
+        XCTAssertTrue(["A", "B", "D", "E"].allSatisfy { by[$0]!.confirmed && by[$0]!.slotConfirmed })
+        XCTAssertFalse(by["C"]!.slotConfirmed)
         XCTAssertEqual(by["C"], rows()[2]) // others untouched
         XCTAssertEqual(by["A"]!.probabilities, [0.98, 0, 0, 0.02])
         XCTAssertEqual(by["B"]!.probabilities, [0.4, 0.6, 0, 0]) // kept when the file gives none

@@ -664,6 +664,13 @@ struct PanelOrientationSection: View {
                         }
                     }
                 }
+                // Position within the facing: same-facing arrays and the order on a slope look alike to the sun.
+                HStack(spacing: 6) {
+                    Text(L("roof.position")).font(.system(size: 10.5)).foregroundStyle(T.text2)
+                    Spacer()
+                    Text(o.slotConfirmed ? L("roof.position.confirmed") : L("roof.position.placeholder"))
+                        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(o.slotConfirmed ? T.export : T.text3)
+                }
                 metrics
                 if let d = liveHotspot {
                     Label(String(format: L("roof.thermal.hotspot"), panel?.label ?? "", d.fixed(0)), systemImage: "exclamationmark.triangle.fill")

@@ -85,7 +85,8 @@ extension AppModel {
         HotSpots.find(temps: temps, facing: panelFacings, delta: hotspotDeltaC)
     }
 
-    /// Probability that the panel is in its current array's orientation.
+    /// Facing confidence: probability that the panel faces the way its current array does. Says
+    /// nothing about which of the same-facing arrays or which slot (see `slotConfirmed`).
     func confidence(_ o: PanelOrientation) -> Double { facing(ofArray: o.array).map { o.probability($0) } ?? 0 }
 
     private func commit(_ rows: [PanelOrientation]) {
@@ -116,6 +117,6 @@ extension AppModel {
     func clearConfirmations() {
         let confirmed = orientations.filter(\.confirmed).map(\.serial)
         site.assign(confirmed, to: nil)
-        commit(orientations.map { o in var o = o; o.confirmed = false; return o })
+        commit(orientations.map { o in var o = o; o.confirmed = false; o.slotConfirmed = false; return o })
     }
 }

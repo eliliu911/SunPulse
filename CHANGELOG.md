@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.4] - 2026-11-24
+
+### 简体中文
+- 全息图的百分比改名为“朝向信度”：它是面板朝向（南/西/东/北）的概率，发电曲线能分辨。检查器里新增“阵列内位置”一行，单独显示槽位是“已确认”还是“占位 · 需阴影线索”——同朝向的两个阵列、同一坡上的先后顺序，太阳照起来一样，只能靠阴影线索或用户确认。
+- 确认朝向（包括“确认全部高信度朝向”和“移到…”）只确认阵列，不再顺带把占位的槽位当作已确认；用户在调整文件里确认过的具体位置算作槽位已确认（数据库升级时自动补记）。
+- 面板朝向概率改用两天（11-23 下午 + 11-24 上午）的离线评估：按日电量比、上下午比和达峰时间计算，北向三块不再只有 60% 左右。
+
+### English
+- The roof view's percentage is now called “facing confidence”: the probability of the panel's facing (S / W / E / N), which the power curve can tell. The inspector gains a separate “Position in array” row — “Confirmed” or “Placeholder · needs shading clues” — because arrays facing the same way, and the order on one slope, look alike to the sun; only shading clues or the user can settle them.
+- Confirming a facing (including “Confirm all high-confidence facings” and “Move to…”) confirms the array only and no longer treats the placeholder slot as confirmed; exact placements the user confirmed in the corrections file count as slot-confirmed (backfilled by the database upgrade).
+- Facing probabilities now come from the two-day offline assessment (11-23 afternoon + 11-24 morning), from day energy, morning / afternoon balance and peak time, so the three north panels no longer sit around 60%.
+
 ## [0.8.3] - 2026-11-24
 
 ### 简体中文

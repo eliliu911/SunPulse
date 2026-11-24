@@ -7701,13 +7701,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "接受全部高信度建议（%d）"
+            "value": "确认全部高信度朝向（%d）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accept all high-confidence (%d)"
+            "value": "Confirm all high-confidence facings (%d)"
           }
         }
       }
@@ -8330,13 +8330,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "阵列内的位置是占位，待阴影数据。"
+            "value": "百分比是朝向信度（发电曲线能分辨）。同朝向的两个阵列、同一坡上的先后顺序，太阳照起来一样，只能靠阴影线索或你来确认；确认朝向不会确认槽位。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Positions within an array are placeholders until shading data decides them."
+            "value": "Percentages are facing confidence (the power curve can tell). Arrays facing the same way, and the order on one slope, look alike to the sun: only shading clues or you can settle them. Confirming a facing does not confirm the slot."
           }
         }
       }
@@ -8449,13 +8449,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "归属信度"
+            "value": "朝向信度"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assignment confidence"
+            "value": "Facing confidence"
           }
         }
       }
@@ -9051,6 +9051,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "measured on satellite imagery"
+          }
+        }
+      }
+    },
+    "roof.position": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阵列内位置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position in array"
+          }
+        }
+      }
+    },
+    "roof.position.confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed"
+          }
+        }
+      }
+    },
+    "roof.position.placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占位 · 需阴影线索"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placeholder · needs shading clues"
           }
         }
       }

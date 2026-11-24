@@ -212,6 +212,15 @@ public final class SunPulseDatabase: Sendable {
                 );
                 """)
         }
+        m.registerMigration("v8") { db in
+            // Facing / array confirmed (curves can tell) vs slot confirmed (only shading or the user can).
+            // Placements the user confirmed in a correction file were exact: their slots count as confirmed.
+            try db.execute(sql: """
+                ALTER TABLE panel_orientation ADD COLUMN slot_confirmed INTEGER NOT NULL DEFAULT 0;
+                UPDATE panel_orientation SET slot_confirmed = 1 WHERE confirmed = 1
+                    AND source IN (SELECT value FROM setting WHERE key LIKE 'roof.correction.%');
+                """)
+        }
         return m
     }
 

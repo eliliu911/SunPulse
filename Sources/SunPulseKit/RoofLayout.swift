@@ -118,9 +118,22 @@ public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
     /// Array (panel group name prefix, e.g. "AR-03") and slot index in that array's layout.
     public var array: String
     public var slot: Int
+    /// The user confirmed the panel's facing / array (the power curve can tell facings apart).
     public var confirmed: Bool
-    public init(serial: String, probabilities: [Double], array: String, slot: Int, confirmed: Bool = false) {
+    /// The user also confirmed which slot it is in. Arrays facing the same way, and the order of
+    /// panels on one slope, look the same to the sun: only shading clues or the user can tell.
+    public var slotConfirmed: Bool
+    public init(serial: String, probabilities: [Double], array: String, slot: Int, confirmed: Bool = false, slotConfirmed: Bool = false) {
         self.serial = serial; self.probabilities = probabilities; self.array = array; self.slot = slot; self.confirmed = confirmed
+        self.slotConfirmed = slotConfirmed
+    }
+    private enum CodingKeys: String, CodingKey { case serial, probabilities, array, slot, confirmed, slotConfirmed }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        serial = try c.decode(String.self, forKey: .serial); probabilities = try c.decode([Double].self, forKey: .probabilities)
+        array = try c.decode(String.self, forKey: .array); slot = try c.decode(Int.self, forKey: .slot)
+        confirmed = try c.decode(Bool.self, forKey: .confirmed)
+        slotConfirmed = try c.decodeIfPresent(Bool.self, forKey: .slotConfirmed) ?? false
     }
 
     public enum Facing: Int, CaseIterable, Sendable { case south, west, east, north
@@ -145,6 +158,8 @@ public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
         let (a, s) = (rows[i].array, rows[i].slot)
         rows[i].array = rows[j].array; rows[i].slot = rows[j].slot; rows[i].confirmed = true
         rows[j].array = a; rows[j].slot = s
+        // The array is the user's word; which slot each ends up in is not.
+        rows[i].slotConfirmed = false; rows[j].slotConfirmed = false
         return rows
     }
 }
@@ -246,7 +261,7 @@ public struct PanelCorrections: Codable, Sendable {
             }
             for m in panels {
                 let i = rows.firstIndex { $0.serial == m.serial }!
-                rows[i].array = m.array; rows[i].slot = m.slot; rows[i].confirmed = true
+                rows[i].array = m.array; rows[i].slot = m.slot; rows[i].confirmed = true; rows[i].slotConfirmed = true
                 if let p = m.p { rows[i].probabilities = p }
             }
             return .success(rows)

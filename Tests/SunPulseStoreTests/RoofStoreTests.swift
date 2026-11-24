@@ -20,6 +20,10 @@ final class RoofStoreTests: XCTestCase {
         rows[1].confirmed = true
         try db.setPanelOrientations(rows) // upsert keeps the source
         XCTAssertEqual(try db.panelOrientations()[1].confirmed, true)
+        XCTAssertEqual(try db.panelOrientations()[1].slotConfirmed, false) // facing only
+        rows[1].slotConfirmed = true
+        try db.setPanelOrientations(rows)
+        XCTAssertEqual(try db.panelOrientations()[1].slotConfirmed, true)
         XCTAssertEqual(try db.panelOrientations().count, 2)
     }
 
@@ -43,6 +47,7 @@ final class RoofStoreTests: XCTestCase {
         let rows = try db.panelOrientations()
         XCTAssertEqual(rows.map(\.array), ["AR-01", "AR-03"])
         XCTAssertTrue(rows.allSatisfy(\.confirmed))
+        XCTAssertTrue(rows.allSatisfy(\.slotConfirmed))
         XCTAssertEqual(rows[0].probabilities, [0.98, 0, 0, 0.02])
         let sources = try db.writer.read { try String.fetchAll($0, sql: "SELECT source FROM panel_orientation ORDER BY serial") }
         XCTAssertEqual(sources, ["用户确认 2026-11-24", "用户确认 2026-11-24"])
