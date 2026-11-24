@@ -53,16 +53,26 @@ public enum PanelAnalysis {
         return a >= ratedKW * minArrayShare
     }
 
-    /// Median per comparison group: the panel's own group when it has at least `minGroup` panels
-    /// (same orientation), else the whole array.
-    public static func peerMedians(_ panels: [(serial: String, group: String?, kW: Double)], minGroup: Int = 4) -> [String: Double] {
-        let all = median(panels.map(\.kW))
+    /// Fewest panels of one facing that make a fair comparison (same rule as hot spots).
+    public static let minFacingPeers = 3
+
+    /// Median each panel is compared against for "low output".
+    /// - With no comparison keys at all (no roof layout, no groups) every panel is compared with the
+    ///   whole array, as before.
+    /// - Otherwise only within the same key (facing): a panel whose facing has fewer than `minGroup`
+    ///   reporting panels, or that has no key, gets no median, so it is never judged low (offline
+    ///   still applies). Mixing facings would flag the east and north panels every afternoon.
+    public static func peerMedians(_ panels: [(serial: String, group: String?, kW: Double)],
+                                   minGroup: Int = minFacingPeers) -> [String: Double] {
+        var out: [String: Double] = [:]
+        guard panels.contains(where: { $0.group != nil }) else {
+            if let all = median(panels.map(\.kW)) { for p in panels { out[p.serial] = all } }
+            return out
+        }
         var byGroup: [String: [Double]] = [:]
         for p in panels { if let g = p.group { byGroup[g, default: []].append(p.kW) } }
-        var out: [String: Double] = [:]
         for p in panels {
             if let g = p.group, let vs = byGroup[g], vs.count >= minGroup, let m = median(vs) { out[p.serial] = m }
-            else if let all { out[p.serial] = all }
         }
         return out
     }

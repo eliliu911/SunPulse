@@ -111,12 +111,21 @@ final class PanelGatingTests: XCTestCase {
 
     func testPeerMediansByGroup() {
         let panels: [(serial: String, group: String?, kW: Double)] =
-            (1...4).map { ("S\($0)", "az180", 0.25) } + (1...3).map { ("N\($0)", "az0", 0.08) } + [("U1", nil, 0.2)]
+            (1...4).map { ("S\($0)", "f0", 0.25) } + (1...3).map { ("N\($0)", "f3", 0.08) }
+            + (1...2).map { ("E\($0)", "f2", 0.05) } + [("U1", nil, 0.2)]
         let m = PanelAnalysis.peerMedians(panels)
         XCTAssertEqual(m["S1"], 0.25)
-        XCTAssertEqual(m["N1"], PanelAnalysis.median(panels.map(\.kW))) // 3 < 4: whole array
-        XCTAssertEqual(m["U1"], PanelAnalysis.median(panels.map(\.kW)))
-        XCTAssertEqual(PanelAnalysis.peerMedians(panels, minGroup: 3)["N1"], 0.08)
+        XCTAssertEqual(m["N1"], 0.08)          // 3 of the same facing: compared among themselves
+        XCTAssertNil(m["E1"])                  // only 2 east: never against the south panels
+        XCTAssertNil(m["U1"])                  // no facing: not compared
+        XCTAssertFalse(PanelAnalysis.isLow(0.05, median: m["E1"], belowPercent: 40))
+        XCTAssertFalse(PanelAnalysis.isLow(0.08, median: m["N2"], belowPercent: 40))
+        XCTAssertNil(PanelAnalysis.peerMedians(panels, minGroup: 4)["N1"])
+    }
+
+    func testPeerMediansWithoutAnyFacingUseWholeArray() {
+        let panels: [(serial: String, group: String?, kW: Double)] = [("A", nil, 0.2), ("B", nil, 0.3), ("C", nil, 0.1)]
+        XCTAssertEqual(PanelAnalysis.peerMedians(panels)["C"], 0.2)
     }
 }
 

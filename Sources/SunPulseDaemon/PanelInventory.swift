@@ -40,14 +40,20 @@ public enum PanelInventory {
         try evaluate(db: db, config: config, now: now).rows
     }
 
-    /// serial → comparison key: the array's azimuth (arrays facing the same way compare together),
-    /// else the group, else nil (whole array).
+    /// serial → comparison key: the facing of the panel's array in the roof layout (south / west /
+    /// east / north; arrays facing the same way compare together). Panels not placed on the layout
+    /// fall back to their group's azimuth, else the group, else nil.
     static func orientationKeys(db: SunPulseDatabase) throws -> [String: String] {
         let groups = Dictionary(uniqueKeysWithValues: try db.panelGroups().map { ($0.id, $0) })
         var out: [String: String] = [:]
         for (serial, gid) in try db.panelAssignments() {
             guard let gid, let g = groups[gid] else { continue }
-            out[serial] = g.azimuth.map { "az\(Int($0.rounded()))" } ?? "g\(gid)"
+            out[serial] = g.azimuth.flatMap { PanelOrientation.Facing(azimuth: $0) }.map { "f\($0.rawValue)" } ?? "g\(gid)"
+        }
+        if let layout = try db.roofLayout() {
+            let facing = Dictionary(layout.arrays.compactMap { a in PanelOrientation.Facing(azimuth: a.azimuth).map { (a.group, $0) } },
+                                    uniquingKeysWith: { a, _ in a })
+            for o in try db.panelOrientations() { if let f = facing[o.array] { out[o.serial] = "f\(f.rawValue)" } }
         }
         return out
     }

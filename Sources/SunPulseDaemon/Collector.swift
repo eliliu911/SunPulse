@@ -133,8 +133,8 @@ public actor Collector {
         try evaluatePanels(inverters, now: now)
     }
 
-    /// panel.low_output: below the median of its peers (same orientation once assigned, else the
-    /// whole array) by `panelLowPercent`, for at least max(`panelAlertMinutes`, 60) minutes, and only
+    /// panel.low_output: below the median of the panels with the same facing (at least 3 of them;
+    /// a smaller facing is never judged low) by `panelLowPercent`, for at least max(`panelAlertMinutes`, 60) minutes, and only
     /// while the sun is ≥ 20° up and the array makes ≥ 15 % of its rating — at a low sun the
     /// differences are orientation and shading. Outside those conditions open alerts are resolved.
     /// panel.silent: the panel is `offline` (daytime for 30 min and no report for 30 min).

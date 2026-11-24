@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.5] - 2026-11-24
+
+### 简体中文
+- 总览页的“面板热力图”改成屋顶俯视图（北朝上，正投影）：24 块面板按屋顶布局里的真实槽位摆放，横竖按朝向，随房屋旋转角一起转；屋顶轮廓和屋脊用淡线画出。每块仍显示编号和功率，0–320 W 着色、图例、偏低/离线红点、顶部统计（在线 · 中位数 · σ）和夜间按今日电量着色都保留，点击面板打开面板页的详情。每个阵列旁标出编号和朝向。
+- 宽窗口里俯视图右边列出各朝向的块数和中位数（夜间为今日电量）；窄窗口里改为上下排列并整体缩小。高度按屋顶比例自适应，没有大片空白。不在屋顶布局里的面板单独列在下方。
+- 修复：“偏低”改为只和同朝向的面板比较，和热点判定同一套规则。以前没有分组的面板拿整个阵列的中位数比，下午东向、北向的面板（如 P04、P23、P08、P09、P24）总被标成偏低。现在朝向取自屋顶布局里面板所在阵列；同朝向少于 3 块（东向 2 块）时不判偏低，只判离线。告警和面板检查器的“相对中位数”也改用同朝向中位数。
+
+### English
+- The Overview's panel heatmap is now a top-down plan of the roof (north up, orthographic): the 24 panels sit in their real slots from the roof layout, landscape or portrait by facing, turned by the house rotation, with a faint roof outline and ridges. Each panel still shows its label and watts; the 0–320 W colours and legend, the red low / offline dots, the stats line (online · median · σ) and the night view coloured by today's energy all stay, and clicking a panel opens its details on the Panels page. Each array is labelled with its name and facing.
+- In a wide window a column beside the plan lists each facing's panel count and median (today's energy at night); in a narrow window they stack and the plan scales down. The height follows the roof's proportions, so there is no large empty area. Panels not on the roof layout are listed below.
+- Fix: “Low” now compares a panel only with panels of the same facing, the same rule as hot spots. Panels without a group used to be compared with the whole array's median, so in the afternoon the east and north panels (e.g. P04, P23, P08, P09, P24) were always flagged low. The facing now comes from the panel's array in the roof layout; a facing with fewer than 3 panels (the 2 east panels) is never judged low, only offline. Alerts and the inspector's “vs. median” use the same-facing median as well.
+
 ## [0.8.4] - 2026-11-24
 
 ### 简体中文

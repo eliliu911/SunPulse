@@ -274,6 +274,39 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(low.deviceSerial, "E00000000000008")
     }
 
+    /// With a roof layout, panels compare within the facing of their array — no group assignment
+    /// needed. A facing with fewer than 3 panels (east here) is never judged low.
+    func testLowOutputComparesWithinRoofLayoutFacing() async throws {
+        let (c, src, db, clock) = try make()
+        func sn(_ i: Int) -> String { String(format: "E%014d", i) }
+        var panels: [String: Double] = [:]
+        for i in 1...6 { panels[sn(i)] = 0.25 }      // south
+        for i in 7...9 { panels[sn(i)] = 0.08 }      // north: low against south, normal for north
+        for i in 10...11 { panels[sn(i)] = 0.05 }    // east (2): never judged low
+        src.lock.withLock { src.pvKW = 2.4; src.panels = panels }
+        await cycle(c, src, clock)
+        let slots = { (n: Int) in (0..<n).map { RoofLayout.Point(Double($0) * 40, 0) } }
+        try db.setRoofLayout(RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                        panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                        arrays: [.init(group: "AR-01", azimuth: 180, slots: slots(6)),
+                                                 .init(group: "AR-05", azimuth: 0, slots: slots(3)),
+                                                 .init(group: "AR-04", azimuth: 90, slots: slots(2))]))
+        try db.setPanelOrientations((1...11).map { i in
+            let (a, slot) = i <= 6 ? ("AR-01", i - 1) : i <= 9 ? ("AR-05", i - 7) : ("AR-04", i - 10)
+            return PanelOrientation(serial: sn(i), probabilities: [0.25, 0.25, 0.25, 0.25], array: a, slot: slot)
+        })
+        XCTAssertEqual(try PanelInventory.orientationKeys(db: db)[sn(8)], "f3")
+        for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        let rows = try PanelInventory.rows(db: db, config: c.config, now: clock.date)
+        XCTAssertFalse(rows.contains { $0.status == "low" })
+        // A north panel far below its north peers is still reported; an east one at 0 W is not "low".
+        src.lock.withLock { src.panels[sn(9)] = 0.02; src.panels[sn(11)] = 0.0 }
+        for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
+        let lows = try db.alerts(openOnly: true).filter { $0.code == "panel.low_output" }
+        XCTAssertEqual(lows.map(\.deviceSerial), [sn(9)])
+    }
+
     func testNightKeepsInventoryAsSleeping() async throws {
         let (c, src, db, clock) = try make()
         src.lock.withLock { src.pvKW = 3.0; src.panels = ["E00000000000001": 0.25, "E00000000000002": 0.26] }

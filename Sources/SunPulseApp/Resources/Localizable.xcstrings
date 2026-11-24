@@ -2723,13 +2723,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "低于阵列中位数 %d%% 以上并持续 30 分钟"
+            "value": "低于同朝向中位数 %d%% 以上并持续 30 分钟"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "More than %d%% below the array median for 30 minutes"
+            "value": "More than %d%% below the same-facing median for 30 minutes"
           }
         }
       }
@@ -9102,6 +9102,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Placeholder · needs shading clues"
+          }
+        }
+      }
+    },
+    "panels.top.unplaced": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未在屋顶图上"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on the roof plan"
+          }
+        }
+      }
+    },
+    "panels.top.facingRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %d 块"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %d panels"
+          }
+        }
+      }
+    },
+    "panels.top.median": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中位数 %@ W"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "median %@ W"
+          }
+        }
+      }
+    },
+    "panels.top.today": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 %@ kWh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kWh today"
+          }
+        }
+      }
+    },
+    "panels.top.notJudged": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "少于 3 块，不判偏低，只判离线"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fewer than 3: never judged low, only offline"
+          }
+        }
+      }
+    },
+    "panels.top.lowRule": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“偏低”只和同朝向的面板比较（同朝向至少 3 块）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Low” compares a panel only with panels of the same facing (at least 3)."
+          }
+        }
+      }
+    },
+    "panels.vsFacingMedian": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相对同朝向中位数"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs. same-facing median"
           }
         }
       }

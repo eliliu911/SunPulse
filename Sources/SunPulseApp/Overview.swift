@@ -9,6 +9,7 @@ struct OverviewPage: View {
     var body: some View {
         let s = model.snapshot
         Page(header: header) {
+            if Self.heatmapFirst { PanelHeatmapCard(compact: true) }
             LocationPrompt()
             TimelineCard()
             KPIRow(snapshot: s)
@@ -23,8 +24,17 @@ struct OverviewPage: View {
             } right: {
                 PowerTodayCard(time: s.time)
             }
-            PanelHeatmapCard(compact: true)
+            if !Self.heatmapFirst { PanelHeatmapCard(compact: true) }
         }
+    }
+
+    /// Dev builds: `-SunPulseHeatmapFirst YES` puts the heatmap card on top (for screenshots).
+    static var heatmapFirst: Bool {
+        #if DEBUG || SUNPULSE_DEV
+        UserDefaults.standard.bool(forKey: "SunPulseHeatmapFirst")
+        #else
+        false
+        #endif
     }
 
     var header: String {

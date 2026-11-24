@@ -99,6 +99,8 @@ struct PanelHeatmap: View {
     var groups: [PanelGroup] = []
     var selected: String?
     var tileWidth: CGFloat = 34
+    /// Replaces the group titles (one section of leftovers, e.g. panels not on the roof plan).
+    var sectionTitle: String? = nil
     var onTap: (PanelInfo) -> Void
     @Environment(\.colorScheme) private var scheme
 
@@ -108,7 +110,7 @@ struct PanelHeatmap: View {
                 let panels = sec.panels
                 if !panels.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(sec.title + " · \(panels.count)").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(T.text3)
+                        Text((sectionTitle ?? sec.title) + " · \(panels.count)").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(T.text3)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth), spacing: 5)], alignment: .leading, spacing: 5) {
                             ForEach(panels) { tile($0) }
                         }
@@ -172,7 +174,7 @@ struct PanelHeatmapCard: View {
     var compact: Bool
 
     var body: some View {
-        let s = model.panelSummary
+        let s = Self.preview(model.panelSummary)
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 CardTitle(text: L("panels.heatmap"))
@@ -195,15 +197,60 @@ struct PanelHeatmapCard: View {
                     Text(L("panels.none")).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.text)
                 }
                 .frame(maxWidth: .infinity, minHeight: compact ? 120 : 220)
+            } else if let layout = model.roofLayout, !model.orientations.isEmpty {
+                plan(RoofPlan(layout: layout, orientations: model.orientations, azimuthOffset: model.roofAzimuthOffset), s)
             } else {
-                PanelHeatmap(summary: s, groups: model.panelGroups, selected: model.selectedPanel, tileWidth: compact ? 30 : 40) { p in
-                    model.selectedPanel = p.id
-                    if compact { model.section = .panels }
-                }
+                PanelHeatmap(summary: s, groups: model.panelGroups, selected: model.selectedPanel, tileWidth: compact ? 30 : 40, onTap: open)
                 HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
             }
         }
         .card()
+    }
+
+    /// Dev builds: `-SunPulseHeatmapSleeping YES` shows the night state with today's real energy.
+    static func preview(_ s: PanelSummary) -> PanelSummary {
+        #if DEBUG || SUNPULSE_DEV
+        guard UserDefaults.standard.bool(forKey: "SunPulseHeatmapSleeping") else { return s }
+        var r = s
+        for i in r.panels.indices { r.panels[i].status = .sleeping; r.panels[i].relative = nil }
+        r.isSleeping = true; r.online = 0; r.medianKW = nil; r.sigmaKW = nil
+        return r
+        #else
+        return s
+        #endif
+    }
+
+    func open(_ p: PanelInfo) {
+        model.selectedPanel = p.id
+        if compact { model.section = .panels }
+    }
+
+    /// The roof plan with the per-facing column beside it when there is room, else stacked. The
+    /// plan keeps the roof's proportions, so the card is only as tall as the drawing needs.
+    @ViewBuilder func plan(_ plan: RoofPlan, _ s: PanelSummary) -> some View {
+        let h: CGFloat = compact ? 420 : 480
+        let top = PanelTopView(plan: plan, summary: s, selected: model.selectedPanel, onTap: open)
+        let placed = Set(plan.panels.map(\.serial))
+        let rest = s.panels.filter { !placed.contains($0.id) }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 18) {
+                top.frame(width: h * plan.aspect, height: h)
+                VStack(alignment: .leading, spacing: 14) {
+                    FacingSummaryList(summary: s)
+                    Spacer(minLength: 0)
+                    HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
+                }
+                .frame(minWidth: 250, maxWidth: .infinity, maxHeight: h, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                top.aspectRatio(plan.aspect, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: h)
+                HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
+            }
+        }
+        if !rest.isEmpty {
+            PanelHeatmap(summary: { var r = s; r.panels = rest; return r }(), selected: model.selectedPanel,
+                         tileWidth: compact ? 30 : 40, sectionTitle: L("panels.top.unplaced"), onTap: open)
+        }
     }
 
     func stats(_ s: PanelSummary) -> String {
@@ -421,8 +468,8 @@ struct PanelInspector: View {
                 HStack(alignment: .firstTextBaseline) {
                     BigNumber(value: panel.wattsText, unit: "W", size: 30, color: panel.isReporting ? T.solar : T.text3)
                     Spacer()
-                    if let r = panel.relative {
-                        Text(r.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())) + " " + L("panels.vsMedian"))
+                    if let (r, same) = model.facingRelative(panel, summary) {
+                        Text(r.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())) + " " + LD(same ? "panels.vsFacingMedian" : "panels.vsMedian"))
                             .font(T.mono(11, .medium)).foregroundStyle(r < -0.25 ? T.alert : r < -0.10 ? T.warn : T.export)
                     } else {
                         HStack(spacing: 5) { Circle().fill(panel.status.color).frame(width: 7, height: 7); Text(panel.status.title) }
