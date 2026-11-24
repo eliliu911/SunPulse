@@ -19,15 +19,17 @@ struct RoofHologramCard: View {
     @State private var camera = RoofCameraBox()
     @State private var viewMode: ViewMode = .perspective
     @AppStorage("roof.colorMode") private var modeRaw = RoofColorMode.power.rawValue
-    @State private var dragStart: RoofCamera?
+    @State private var dragLast: CGPoint?
     @State private var zoomStart: Double?
     @State private var fast = false
     @State private var calmTask: Task<Void, Never>?
     @State private var hovering = false
+    @State private var scrollGate = ScrollGate()
     @State private var scrollMonitor: Any?
     @State private var curves: [String: [APIInverterPoint]] = [:]
     @State private var replay: Date?
     @State private var playing = false
+    @AppStorage("roof.playSpeed") private var speed = 1
     @State private var player: Task<Void, Never>?
 
     private var mode: RoofColorMode { RoofColorMode(rawValue: modeRaw) ?? .power }
@@ -125,6 +127,7 @@ struct RoofHologramCard: View {
             return r
         }
         return GeometryReader { box in
+            let _ = scrollGate.frame = box.frame(in: .global)
             ZStack {
                 if animating {
                     TimelineView(.animation(minimumInterval: 1.0 / 60, paused: false)) { tl in
@@ -154,23 +157,23 @@ struct RoofHologramCard: View {
                     }
                 }
             }
+            // No frame of its own: the card shows through, with only a faint glow at the centre.
             .background(
-                RadialGradient(colors: pal.background, center: .init(x: 0.5, y: 0.45), startRadius: 10,
-                               endRadius: max(box.size.width, box.size.height) * 0.75)
+                RadialGradient(colors: [pal.cyan.opacity(pal.dark ? 0.10 : 0.07), pal.cyan.opacity(0)],
+                               center: .init(x: 0.5, y: 0.53), startRadius: 0,
+                               endRadius: min(box.size.width, box.size.height) * 0.62)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(pal.cyan.opacity(0.25)))
             .overlay(alignment: .topLeading) { infoBar(frame, pal) }
             .overlay(alignment: .bottomLeading) { legend(pal) }
             .contentShape(Rectangle())
-            .gesture(dragGesture.simultaneously(with: zoomGesture))
+            .gesture(dragGesture(box.size).simultaneously(with: zoomGesture))
             .simultaneousGesture(SpatialTapGesture().onEnded { v in
                 let r = RoofRenderer(geo: geo, cam: camera.current, size: box.size, pal: pal, frame: frame, mode: mode,
                                      orientations: orientations, labels: labels, confidence: { model.confidence($0) },
                                      selected: nil, sunTrack: [], t: 0, motion: false)
                 if let hit = r.hit(v.location) { model.selectedPanel = hit } else { model.selectedPanel = nil }
             })
-            .onHover { hovering = $0; installScrollMonitor() }
+            .onHover { h in hovering = h; installScrollMonitor() }
         }
     }
 
@@ -185,8 +188,7 @@ struct RoofHologramCard: View {
                 .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(pal.cyan.opacity(0.18))) }
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 7).fill(pal.background[1].opacity(0.75)))
-        .padding(10)
+        .glassPlate()
     }
 
     func legend(_ pal: HoloPalette) -> some View {
@@ -213,8 +215,7 @@ struct RoofHologramCard: View {
         }
         .font(.system(size: 9.5))
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 7).fill(pal.background[1].opacity(0.7)))
-        .padding(10)
+        .glassPlate()
     }
 
     // MARK: Side column: circuits, arrays, bulk actions
@@ -285,54 +286,20 @@ struct RoofHologramCard: View {
     // MARK: Timeline
 
     var timeline: some View {
-        let tz = model.siteTimeZone
-        let start = LocalDay.start(Date()), now = Date()
-        let span = max(60, now.timeIntervalSince(start))
-        let sun = model.sunWindow
-        return HStack(spacing: 10) {
-            Button { togglePlay() } label: { Label(playing ? L("roof.pause") : L("roof.play"), systemImage: playing ? "pause.fill" : "play.fill") }
-                .controlSize(.small)
-            GeometryReader { g in
-                let w = g.size.width
-                let x = CGFloat(((replay ?? now).timeIntervalSince(start)) / span) * w
-                ZStack(alignment: .leading) {
-                    Capsule().fill(T.track).frame(height: 4)
-                    ForEach([sun.rise, sun.set], id: \.self) { d in
-                        if d > start && d < now {
-                            let sx = CGFloat(d.timeIntervalSince(start) / span) * w
-                            Image(systemName: d == sun.rise ? "sunrise.fill" : "sunset.fill").font(.system(size: 9))
-                                .foregroundStyle(T.solar).position(x: sx, y: 2)
-                            Rectangle().fill(T.solar.opacity(0.6)).frame(width: 1, height: 10).position(x: sx, y: 13)
-                        }
-                    }
-                    Capsule().fill(T.solar.opacity(0.5)).frame(width: max(0, x), height: 4).offset(y: 6)
-                    Circle().fill(T.solar).frame(width: 12, height: 12).position(x: x, y: 8)
-                }
-                .frame(height: 16).frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    stopPlay()
-                    let f = max(0, min(1, v.location.x / w))
-                    let t = start.addingTimeInterval(span * f)
-                    replay = t >= now.addingTimeInterval(-90) ? nil : t
-                })
-            }
-            .frame(height: 22)
-            Text(replay.map { Self.hm($0, tz) } ?? L("roof.live")).font(T.mono(11, .medium)).foregroundStyle(replay == nil ? T.export : T.text)
-                .frame(width: 46, alignment: .trailing)
-            Button(L("roof.now")) { stopPlay(); replay = nil }.controlSize(.small).disabled(replay == nil)
-        }
+        RoofScrubber(replay: $replay, playing: playing, speed: $speed, togglePlay: togglePlay, stopPlay: stopPlay)
     }
 
+    /// Plays today forward: 1× is a whole day in about 60 s. Stops at "now" (back to live).
     func togglePlay() {
         if playing { stopPlay(); return }
         let start = LocalDay.start(Date())
         if replay == nil { replay = model.sunWindow.rise > start ? model.sunWindow.rise : start }
         playing = true
         player = Task { @MainActor in
+            let tick = 1.0 / 30
             while !Task.isCancelled, let t = replay {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                let next = t.addingTimeInterval(150)
+                try? await Task.sleep(nanoseconds: UInt64(tick * 1e9))
+                let next = t.addingTimeInterval(86_400 / 60 * Double(speed) * tick)
                 if next >= Date() { replay = nil; break }
                 replay = next
             }
@@ -457,15 +424,36 @@ struct RoofHologramCard: View {
         }
     }
 
-    var dragGesture: some Gesture {
+    func dragGesture(_ size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 3).onChanged { v in
-            if dragStart == nil { dragStart = camera.target; if camera.orbit { camera.orbit = false; viewMode = .perspective } }
-            guard let s = dragStart else { return }
-            camera.target.yaw = s.yaw - Double(v.translation.width) * 0.008
-            camera.target.pitch = min(RoofCamera.pitchRange.upperBound, max(RoofCamera.pitchRange.lowerBound, s.pitch + Double(v.translation.height) * 0.006))
-            kick()
+            let last = dragLast ?? v.startLocation
+            grab(from: last, to: v.location, size: size)
+            dragLast = v.location
         }
-        .onEnded { _ in dragStart = nil }
+        .onEnded { _ in dragLast = nil }
+    }
+
+    /// Grab-style turn: the roof under the pointer follows it around the scene centre, so the
+    /// feel is the same anywhere on the canvas. Vertical movement tips the view (down = more top-down).
+    func grab(from p0: CGPoint, to p1: CGPoint, size: CGSize) {
+        if camera.orbit { camera.orbit = false; viewMode = .perspective }
+        let cam = camera.target
+        let s = min(size.width, size.height) / 21 * cam.zoom
+        func ground(_ p: CGPoint) -> (Double, Double) {
+            (Double(p.x - size.width / 2) / s, Double(0.53 * size.height - p.y) / (s * max(0.35, sin(cam.pitch))))
+        }
+        let (x0, y0) = ground(p0), (x1, y1) = ground(p1)
+        var dyaw: Double
+        if hypot(x0, y0) < 1.5 {
+            dyaw = -Double(p1.x - p0.x) * 0.008 * (y0 >= 0 ? 1 : -1)
+        } else {
+            dyaw = atan2(y1, x1) - atan2(y0, x0)
+            while dyaw > .pi { dyaw -= 2 * .pi }
+            while dyaw <= -.pi { dyaw += 2 * .pi }
+        }
+        camera.target.yaw = cam.yaw + dyaw
+        camera.target.pitch = min(RoofCamera.pitchRange.upperBound, max(RoofCamera.pitchRange.lowerBound, cam.pitch + Double(p1.y - p0.y) * 0.006))
+        kick()
     }
 
     var zoomGesture: some Gesture {
@@ -481,12 +469,23 @@ struct RoofHologramCard: View {
         kick()
     }
 
+    /// Over the roof view, scrolling (mouse wheel or two-finger trackpad) only zooms, about the
+    /// view centre, and the page does not scroll with it; elsewhere the page scrolls as usual.
+    /// Rotation is by dragging only.
     func installScrollMonitor() {
         guard scrollMonitor == nil else { return }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-            guard hovering else { return e }
-            let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY * 0.004 : e.scrollingDeltaY * 0.06
-            setZoom(camera.target.zoom * (1 + dy))
+            // Hit-test the event itself (hover state can lag when the page moves under the pointer).
+            let over: Bool = {
+                guard hovering, let f = scrollGate.frame, let h = e.window?.contentView?.bounds.height else { return false }
+                return f.contains(CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y))
+            }()
+            if e.phase.contains(.began) || e.phase.contains(.mayBegin) { scrollGate.ownsGesture = over }
+            if !e.momentumPhase.isEmpty { return scrollGate.ownsGesture ? nil : e } // inertia: whoever began it
+            guard over else { return e }
+            // About 10 % per wheel notch; trackpad deltas are in points, so a smaller factor.
+            let k = e.hasPreciseScrollingDeltas ? 0.01 : 0.1
+            setZoom(camera.target.zoom * exp(-Double(e.scrollingDeltaY) * k))
             return nil
         }
     }
@@ -586,4 +585,23 @@ struct PanelOrientationSection: View {
     static func color(_ f: PanelOrientation.Facing) -> Color {
         switch f { case .south: T.solar; case .west: Color(red: 0.31, green: 0.89, blue: 1); case .east: Color(red: 0.63, green: 0.52, blue: 1); case .north: T.export }
     }
+}
+
+extension View {
+    /// Overlay plate on the roof view: the card's colours (translucent), a hairline border and the card's inner radius.
+    func glassPlate() -> some View {
+        // A tinted plate rather than a live blur: a material over the animated layer would be
+        // re-blurred every frame.
+        background(RoundedRectangle(cornerRadius: T.innerRadius, style: .continuous).fill(T.bgBottom.opacity(0.72)))
+            .background(RoundedRectangle(cornerRadius: T.innerRadius, style: .continuous).fill(T.cardTint))
+            .overlay(RoundedRectangle(cornerRadius: T.innerRadius, style: .continuous).strokeBorder(T.stroke, lineWidth: 0.5))
+            .padding(10)
+    }
+}
+
+final class ScrollGate {
+    /// The current trackpad scroll began over the roof view (its momentum is ours too).
+    var ownsGesture = false
+    /// The roof view's frame in window coordinates.
+    var frame: CGRect?
 }

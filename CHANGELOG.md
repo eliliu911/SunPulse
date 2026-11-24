@@ -5,6 +5,24 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.7.1] - 2026-11-23
+
+### 简体中文
+- 屋顶全息图不再像卡片里又套了一个框：去掉了画布自己的边框和深色底，只在中心留一层淡淡的光晕；图例和时间标签改用和卡片同色系的半透明小牌，配细描边。
+- 底部时间轴换成时间刷：背景是今天总功率的面积曲线（已播放的部分亮显，之后的部分变暗），标出夜间、日出日落时刻和每小时刻度。播放头上方显示时刻和总功率；鼠标悬停只显示读数（时间、kW、太阳高度），点击才跳转；“现在”有绿色标记。
+- 左侧有播放/暂停、1×/4×/16× 速度（1× 约 60 秒放完一天）和前后 15 分钟按钮；键盘：空格播放或暂停，←/→ 走 5 分钟，按住 Shift 走 1 小时。回看时右侧显示“回看 hh:mm”和“回到实时”。
+- 旋转改为抓取式，画布上下半部拖动方向一致：指针下的屋面跟着指针绕中心转；往下拖视角更接近俯视。按住触控板拖动按同样规则旋转。
+- 滚轮只用于缩放：鼠标滚轮和触控板双指滚动都只缩放（以画布中心为基准），指针在图上时页面不跟着滚动；触控板捏合也能缩放。
+- 西墙设备按实际顺序排列（从北到南：主配电盘、子配电盘、交流断路器、PVS6），主干按实际走线；设备标签改为引线标注，排成一列，避免重叠。已有的屋顶布局会按新版种子文件自动更新。
+
+### English
+- The roof hologram no longer looks like a box inside the card: the canvas lost its own border and dark fill and keeps only a faint glow at the centre; the legend and time label sit on small translucent plates in the card's colours with a hairline border.
+- The timeline is now a scrubber: today's total power as an area (bright up to the playhead, dimmed after it), night bands, sunrise and sunset times and hour ticks. A bubble above the playhead shows the time and total power; hovering shows a read-out (time, kW, sun elevation) without moving it, and a click jumps; "now" has a green mark.
+- On the left: play / pause, 1× / 4× / 16× speed (1× plays a day in about 60 s) and ±15 min buttons. Keyboard: Space plays or pauses, ←/→ step 5 min, with Shift 1 h. While reviewing, the right side shows "Reviewing hh:mm" and "Back to live".
+- Rotation is now grab-style, so dragging feels the same in the upper and lower half of the view: the roof under the pointer follows it around the centre; drag down for a more top-down view. Click-dragging on the trackpad follows the same rule.
+- The scroll wheel only zooms: mouse wheel and two-finger trackpad scrolling zoom about the centre of the view (never rotate), and the page does not scroll while the pointer is over it; pinch zooms too.
+- West-wall equipment is in its real order (north to south: main panel, sub-panel, AC disconnect, PVS6) and the trunk follows the real wiring; equipment labels are now leader-line callouts in one column, so they never overlap. Existing roof layouts are updated from the newer seed file.
+
 ## [0.7.0] - 2026-11-23
 
 ### 简体中文

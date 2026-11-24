@@ -8,15 +8,20 @@ extension SiteStore {
     static var supportURL: URL { configURL.deletingLastPathComponent() }
 
     /// First run: the layout and the initial probabilities come from local files (never from code, so
-    /// no site data lives in the repository). A newer `panel-orientation.json` (e.g. from the evening
+    /// no site data lives in the repository); a `roof-layout.json` with a higher `version` replaces
+    /// the stored layout, keeping the user's string membership. A newer `panel-orientation.json` (e.g. from the evening
     /// analysis) refreshes the probabilities of unconfirmed panels without moving confirmed ones.
     func importRoofSeedsIfNeeded() {
         guard let db else { return }
         let fm = FileManager.default
         let layoutURL = Self.supportURL.appendingPathComponent("roof-layout.json")
-        if (try? db.roofLayout()) == nil, let data = try? Data(contentsOf: layoutURL),
-           let layout = try? JSONDecoder().decode(RoofLayout.self, from: data) {
-            try? db.setRoofLayout(layout)
+        if let data = try? Data(contentsOf: layoutURL), let layout = try? JSONDecoder().decode(RoofLayout.self, from: data) {
+            let stored = try? db.roofLayout()
+            if stored == nil {
+                try? db.setRoofLayout(layout)
+            } else if let stored, (layout.version ?? 0) > (stored.version ?? 0) {
+                try? db.setRoofLayout(layout.replacing(stored)) // corrected seed (e.g. wall equipment order)
+            }
         }
         let seedURL = Self.supportURL.appendingPathComponent("panel-orientation.json")
         guard let layout = try? db.roofLayout(), let data = try? Data(contentsOf: seedURL),

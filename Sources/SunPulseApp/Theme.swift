@@ -33,6 +33,8 @@ enum T {
     static let bgBottom = dyn(0x0A0E17, 0xE2E7F0)
     static let stroke = dyn(0x8CA5DC, 0x1E2846, 0.12, 0.10)
     /// Sidebar: a little deeper than the content background, over material.
+    /// Corner radius for plates and tracks inside a card.
+    static let innerRadius: CGFloat = 10
     static let cardTint = dyn(0x0E1420, 0xFFFFFF, 0.35, 0.78)
     static let track = dyn(0x8CA5DC, 0x1E2846, 0.10, 0.08)
     static let panelOff = dyn(0x141B2B, 0xD6DCE8)

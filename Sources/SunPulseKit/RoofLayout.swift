@@ -66,6 +66,11 @@ public struct RoofLayout: Codable, Sendable, Equatable {
     public var circuits: [Circuit]?
     /// Main-panel AC voltage, for amps = W / V on the circuit card.
     public var acVolts: Double?
+    /// Heights (m) at which the trunk runs between consecutive wall boxes (sub-panel → disconnect →
+    /// main panel); default 0.2 m below the lower box.
+    public var trunkLevels: [Double]?
+    /// Seed revision: a `roof-layout.json` with a higher version replaces the stored layout.
+    public var version: Int?
 
     public init(origin: Point, pixelsPerMeter: Double, outline: [Point], ridges: [Segment], eaveHeight: Double, ridgeHeight: Double,
                 panelBaseHeight: Double, panelLength: Double, panelWidth: Double, tilt: Double, arrays: [ArraySlots],
@@ -76,6 +81,18 @@ public struct RoofLayout: Codable, Sendable, Equatable {
         self.panelLength = panelLength; self.panelWidth = panelWidth; self.tilt = tilt; self.arrays = arrays
         self.junctionBox = junctionBox; self.conduitHeight = conduitHeight; self.equipment = equipment
         self.circuits = circuits; self.acVolts = acVolts
+    }
+
+    /// A newer seed replacing `old`: keeps what the user decided (string membership).
+    public func replacing(_ old: RoofLayout) -> RoofLayout {
+        var new = self
+        if let oldCircuits = old.circuits, var circuits = new.circuits {
+            for i in circuits.indices {
+                if let kept = oldCircuits.first(where: { $0.name == circuits[i].name })?.panels { circuits[i].panels = kept }
+            }
+            new.circuits = circuits
+        }
+        return new
     }
 
     /// World metres (x east, y north) for a photo pixel.

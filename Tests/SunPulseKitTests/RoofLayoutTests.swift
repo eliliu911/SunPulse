@@ -68,4 +68,12 @@ final class RoofLayoutTests: XCTestCase {
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("[100,100]"))
         XCTAssertEqual(try JSONDecoder().decode(RoofLayout.self, from: data), layout())
     }
+
+    func testNewerSeedKeepsConfirmedStringMembership() {
+        var old = layout(); old.circuits = [.init(name: "1", arrays: ["W"], conduits: [], panels: ["A", "B"], inferred: false)]
+        var new = layout(); new.version = 2
+        let merged = new.replacing(old)
+        XCTAssertEqual(merged.version, 2)
+        XCTAssertEqual(merged.circuits?.first?.panels, ["A", "B"])
+    }
 }

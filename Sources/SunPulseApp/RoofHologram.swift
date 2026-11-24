@@ -171,7 +171,7 @@ struct RoofGeometry {
             if !centers.isEmpty { arrayCenters[arr.group] = sum * (1 / Double(centers.count)) }
         }
         buildCircuits(layout)
-        buildTrunk()
+        buildTrunk(layout.trunkLevels)
     }
 
     static func dist(_ a: V3, _ b: V3) -> Double { hypot(a.x - b.x, a.y - b.y) }
@@ -209,17 +209,22 @@ struct RoofGeometry {
         }
     }
 
-    private mutating func buildTrunk() {
+    /// Junction box → wall → into the sub-panel's top and out of its bottom → along the wall at the
+    /// first level to under the disconnect, into its bottom → back down to the next level and along to
+    /// under the main panel, into its bottom → out and down to the ground, away from the house.
+    private mutating func buildTrunk(_ levels: [Double]?) {
         guard let j = junctionBox else { return }
         let chain = ["subPanel", "acDisconnect", "mainPanel"].compactMap { box($0) }
         guard let first = chain.first else { return }
-        trunk = [j, V3(x: first.center.x, y: j.y, z: eave), first.at(first.zHigh)]
-        for b in chain { trunk.append(b.at(b.zLow + (b.zHigh - b.zLow) * 0.5)) }
+        trunk = [j, V3(x: first.center.x, y: j.y, z: eave), first.at(first.zHigh), first.at(first.zLow)]
+        for i in 1..<chain.count {
+            let a = chain[i - 1], b = chain[i]
+            let level = levels?[safe: i - 1] ?? (min(a.zLow, b.zLow) - 0.2)
+            trunk += [a.at(level), b.at(level), b.at(b.zLow)]
+        }
         let last = chain.last!
-        trunk.append(last.at(last.zLow))
-        trunk.append(last.at(0))
-        let out: V3 = last.alongY ? V3(x: last.center.x - 2.6, y: last.center.y, z: 0) : V3(x: last.center.x, y: last.center.y - 2.6, z: 0)
-        trunk.append(out)
+        let out: V3 = last.alongY ? V3(x: last.wall == "east" ? 1 : -1, y: 0, z: 0) : V3(x: 0, y: last.wall == "north" ? 1 : -1, z: 0)
+        trunk += [last.at(0) + out * 0.6, last.at(0) + out * 2.6]
     }
 }
 
@@ -310,6 +315,9 @@ struct RoofRenderer {
     var layer: Layer = .all
 
     static let R = 10.5
+    /// Space taken by the overlay plates (time at top-left, legend at bottom-left), incl. their inset.
+    static let infoPlate = CGSize(width: 290, height: 48)
+    static let legendPlate = CGSize(width: 350, height: 100)
     static let nameplateKW = 0.327
 
     func p(_ v: V3) -> CGPoint { cam.pt(v, size) }
@@ -417,8 +425,12 @@ struct RoofRenderer {
             // Moon: opposite the sun, fixed height, so the night view has a clear cue.
             let m = V3(x: 13 * cos(0.6) * sin(az + .pi), y: 13 * cos(0.6) * cos(az + .pi), z: 13 * sin(0.6))
             let c = p(m)
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(pal.text.opacity(0.85)))
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 13, width: 22, height: 22)), with: .color(pal.background[1]))
+            // Crescent: the second disc is cut out, so the card behind shows through.
+            ctx.drawLayer { l in
+                l.fill(Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(pal.text.opacity(0.85)))
+                l.blendMode = .destinationOut
+                l.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 13, width: 22, height: 22)), with: .color(.black))
+            }
             return
         }
         let s = V3(x: 13 * cos(el) * sin(az), y: 13 * cos(el) * cos(az), z: 13 * sin(el))
@@ -514,28 +526,78 @@ struct RoofRenderer {
         default: V3(x: -1, y: 0, z: 0) }
     }
 
+    /// Wall box labels as a leader-line column to the left of the boxes (on screen): sorted by the
+    /// anchors' screen y, stacked 5 pt apart, kept inside the canvas — they never overlap, at any angle.
     func drawBoxLabels(_ ctx: inout GraphicsContext) {
-        for b in geo.boxes {
-            let out = outward(b)
-            if b.kind == "pvs6" {
-                let anchor = p(b.center + out * b.halfOut)
-                let at = p(b.center + out * 3.2 + V3(x: 0, y: 0, z: b.zHigh - b.center.z + 0.4))
-                var lead = Path(); lead.move(to: anchor); lead.addLine(to: at)
-                ctx.stroke(lead, with: .color(pal.purple.opacity(0.7)), lineWidth: 0.8)
-                ctx.draw(Text(L("roof.pvs6")).font(.system(size: 11, weight: .semibold)).foregroundColor(pal.purple),
-                         at: CGPoint(x: at.x, y: at.y - 14))
-                ctx.draw(Text(String(format: L("roof.pvs6.monitor"), frame.totalKW.fixed(2))).font(.system(size: 9.5, design: .monospaced))
-                    .foregroundColor(pal.text.opacity(0.8)), at: at)
-            } else if cam.zoom >= 1.5 { // smaller views: the legend names the chain instead
-                let at = p(b.center + out * 1.1 + V3(x: 0, y: 0, z: b.zHigh - b.center.z))
-                ctx.draw(Text(LD("roof.box." + b.kind)).font(.system(size: 8.5, design: .monospaced))
-                    .foregroundColor(pal.goldBright.opacity(0.85)), at: at, anchor: out.x < 0 ? .trailing : .leading)
+        struct Item { var anchor: CGPoint; var lines: [Text]; var color: Color; var size: CGSize }
+        var items: [Item] = geo.boxes.map { b in
+            let isPVS = b.kind == "pvs6"
+            let lines: [Text] = isPVS
+                ? [Text(L("roof.pvs6")).font(.system(size: 10.5, weight: .semibold)).foregroundColor(pal.purple),
+                   Text(String(format: L("roof.pvs6.monitor"), frame.totalKW.fixed(2))).font(.system(size: 9, design: .monospaced))
+                       .foregroundColor(pal.text.opacity(0.85))]
+                : [Text(LD("roof.box." + b.kind)).font(.system(size: 9.5, weight: .medium)).foregroundColor(pal.goldBright)]
+            let w = lines.map { ctx.resolve($0).measure(in: CGSize(width: 400, height: 40)).width }.max() ?? 40
+            return Item(anchor: p(b.center + outward(b) * b.halfOut), lines: lines, color: isPVS ? pal.purple : pal.goldBright,
+                        size: CGSize(width: w + 14, height: isPVS ? 30 : 17))
+        }
+        drawJunctionBox(&ctx)
+        guard !items.isEmpty else { drawTrunkLabel(&ctx, avoiding: []); return }
+        items.sort { $0.anchor.y < $1.anchor.y }
+        let widest = items.map(\.size.width).max() ?? 0
+        let colRight = max(widest + 4, (items.map(\.anchor.x).min() ?? 0) - 38)
+        // Keep the column on the canvas and clear of the overlays (time plate top-left, legend bottom-left).
+        let colLeft = colRight - widest
+        let top: CGFloat = colLeft < Self.infoPlate.width ? Self.infoPlate.height : 4
+        let bottom: CGFloat = size.height - (colLeft < Self.legendPlate.width ? Self.legendPlate.height : 4)
+        var ys: [CGFloat] = []
+        var next: CGFloat = top
+        for it in items {
+            let y = max(next, it.anchor.y - it.size.height / 2)
+            ys.append(y); next = y + it.size.height + 5
+        }
+        let overflow = (ys.last ?? 0) + (items.last?.size.height ?? 0) - bottom
+        if overflow > 0 { ys = ys.map { max(top, $0 - overflow) } }
+        var column: [CGRect] = []
+        for (it, y) in zip(items, ys) {
+            let rect = CGRect(x: colRight - it.size.width, y: y, width: it.size.width, height: it.size.height)
+            column.append(rect)
+            var lead = Path(); lead.move(to: CGPoint(x: rect.maxX, y: rect.midY)); lead.addLine(to: it.anchor)
+            ctx.stroke(lead, with: .color(it.color.opacity(0.7)), lineWidth: 0.8)
+            ctx.fill(Path(ellipseIn: CGRect(x: it.anchor.x - 2, y: it.anchor.y - 2, width: 4, height: 4)), with: .color(it.color))
+            let plate = Path(roundedRect: rect, cornerRadius: 5)
+            ctx.fill(plate, with: .color(pal.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.7)))
+            ctx.stroke(plate, with: .color(it.color.opacity(0.8)), lineWidth: 0.8)
+            if it.lines.count == 1 {
+                ctx.draw(it.lines[0], at: CGPoint(x: rect.midX, y: rect.midY))
+            } else {
+                ctx.draw(it.lines[0], at: CGPoint(x: rect.midX, y: rect.minY + 9))
+                ctx.draw(it.lines[1], at: CGPoint(x: rect.midX, y: rect.minY + 21))
             }
         }
-        if let last = geo.trunk.last {
-            ctx.draw(Text(L("roof.trunk.out")).font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                .foregroundColor(pal.goldBright), at: p(last), anchor: .trailing)
+        drawTrunkLabel(&ctx, avoiding: column)
+    }
+
+    /// "→ House / grid" at the end of the trunk, a little north; moved clear of the label column.
+    func drawTrunkLabel(_ ctx: inout GraphicsContext, avoiding column: [CGRect]) {
+        guard let last = geo.trunk.last else { return }
+        let text = ctx.resolve(Text(L("roof.trunk.out")).font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            .foregroundColor(pal.goldBright))
+        let sz = text.measure(in: CGSize(width: 300, height: 30))
+        let at = p(last + V3(x: 0, y: 1.2, z: 0))
+        var rect = CGRect(x: at.x - sz.width, y: at.y - sz.height / 2, width: sz.width, height: sz.height)
+        let legend = CGRect(x: 0, y: size.height - Self.legendPlate.height, width: Self.legendPlate.width, height: Self.legendPlate.height)
+        if legend.intersects(rect) { rect.origin.y = legend.minY - sz.height - 4 }
+        if let hit = column.first(where: { $0.insetBy(dx: -3, dy: -3).intersects(rect) }) {
+            // Above the column if there is room, else below it.
+            let top = (column.map(\.minY).min() ?? hit.minY) - sz.height - 4
+            rect.origin.y = top >= 2 ? top : (column.map(\.maxY).max() ?? hit.maxY) + 4
+            rect.origin.x = min(rect.origin.x, hit.maxX - sz.width)
         }
+        ctx.draw(text, in: rect)
+    }
+
+    func drawJunctionBox(_ ctx: inout GraphicsContext) {
         if let j = geo.junctionBox {
             let c = p(j)
             ctx.fill(Path(CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(pal.goldBright.opacity(0.85)))
