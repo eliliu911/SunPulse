@@ -77,6 +77,16 @@ final class RoofLayoutTests: XCTestCase {
         XCTAssertEqual(merged.circuits?.first?.panels, ["A", "B"])
     }
 
+    func testEquipmentNoteLanguage() throws {
+        let note = ["zh-Hans": ["60A 无熔断"], "en": ["60 A non-fused"]]
+        XCTAssertEqual(RoofLayout.noteLines(note, language: "zh-Hans"), ["60A 无熔断"])
+        XCTAssertEqual(RoofLayout.noteLines(note, language: "zh-Hant-TW"), ["60A 无熔断"])
+        XCTAssertEqual(RoofLayout.noteLines(note, language: "de"), ["60 A non-fused"])
+        XCTAssertEqual(RoofLayout.noteLines(nil, language: "en"), [])
+        let json = #"{"kind":"acDisconnect","at":[1,2],"zLow":1,"zHigh":1.5,"note":{"en":["60 A"]}}"#
+        XCTAssertEqual(try JSONDecoder().decode(RoofLayout.Equipment.self, from: Data(json.utf8)).note?["en"], ["60 A"])
+    }
+
     // MARK: User-confirmed corrections
 
     func rows() -> [PanelOrientation] {

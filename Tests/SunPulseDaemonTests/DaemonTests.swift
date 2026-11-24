@@ -524,6 +524,15 @@ final class EffectiveConfigTests: XCTestCase {
         XCTAssertEqual(DaemonConfig.effective(bootstrap: nil, settings: SiteSettings(), observedMaxKW: 5.2).ratedKW, 5.5)
     }
 
+    func testRoofOffsetAndPreciseLocationFromSettings() {
+        let s = SiteSettings([SiteSettings.Key.latitude: "34.1173", SiteSettings.Key.longitude: "-117.5393",
+                              SiteSettings.Key.roofAzimuthOffset: "2"])
+        let c = DaemonConfig.effective(bootstrap: nil, settings: s, observedMaxKW: nil)
+        XCTAssertEqual(c.latitude, 34.1173); XCTAssertEqual(c.longitude, -117.5393)
+        XCTAssertEqual(c.roofAzimuthOffset, 2)
+        XCTAssertEqual(DaemonConfig.effective(bootstrap: nil, settings: SiteSettings(), observedMaxKW: nil).roofAzimuthOffset, 0)
+    }
+
     func testRestartOnlyForSessionChanges() {
         let a = DaemonConfig(host: "https://pvs.example")
         var b = a; b.liveInterval = 30; b.ratedKW = 7.848

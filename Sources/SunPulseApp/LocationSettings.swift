@@ -90,6 +90,7 @@ struct LocationSettingsSection: View {
         let source: String? = switch st[SiteSettings.Key.locationSource] {
         case "drawings": L("location.source.drawings")
         case "gps": L("location.source.gps")
+        case "satellite": L("location.source.satellite")
         case "city": nil
         case "manual": L("location.source.manual")
         default: nil

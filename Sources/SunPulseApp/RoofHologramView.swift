@@ -52,7 +52,7 @@ struct RoofHologramCard: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let layout = model.roofLayout, !model.orientations.isEmpty {
-                let geo = RoofGeometry(layout: layout, orientations: model.orientations)
+                let geo = RoofGeometry(layout: layout, orientations: model.orientations, azimuthOffset: model.roofAzimuthOffset)
                 // Side by side when there is room; with the inspector open the side column moves below.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 12) {

@@ -34,6 +34,8 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     /// Optional site location for sunrise / sunset (degrees, 2 decimals). Set by the app.
     public var latitude: Double?
     public var longitude: Double?
+    /// Degrees added to every array azimuth (the house's measured rotation); from the settings table.
+    public var roofAzimuthOffset: Double = 0
 
     public init(host: String) { self.host = host }
 
@@ -101,6 +103,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         c.ratedKW = SiteSettings.effectiveRatedKW(setting: s.ratedKW, observedMaxKW: observedMaxKW).kW
         c.latitude = s.latitude
         c.longitude = s.longitude
+        c.roofAzimuthOffset = s.roofAzimuthOffset
         return c
     }
 

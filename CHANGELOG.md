@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.3] - 2026-11-24
+
+### 简体中文
+- 按开发商设计图重新核对屋顶全息图走线：支路 2 从 AR-01 顶部那块往西，先接到 AR-03 最南端，再沿西坡往北到 J-Box（原来是沿西墙檐口直接往北）；其余屋面线管、J-Box → 子配电盘 → 交流断路器 → 主配电盘 → 电网/家用的电流方向与设计图一致。墙上设备的排列顺序和电气顺序不同，连线按电气顺序画。
+- PVS6 只从子配电盘取电并监控：到子配电盘画成一条细实线（15A 供电/通信），到主配电盘的互感器是细虚线，没有发电电流流经它。
+- 墙上设备说明加上设计图里的额定值：子配电盘 125A 主接线柱、PV 20A×2、监控 15A，AC.1 线缆；交流断路器 60A 无熔断、AC.2 线缆；主配电盘 225A 母排、200A 主断、PV 40A。额定值写在本机布局文件里，不在代码中。
+- 站点位置改为卫星图量得的屋顶中心（数据库保留 4 位小数，设置页仍显示 2 位），并新增“房屋旋转角”设置：全息图整体按它旋转，阵列实际方位角 = 设计方位 + 旋转角，用于太阳位置、日出日落、晴天发电估算和面板归属分析。本次量得旋转角约 0°。
+
+### English
+- Rechecked the roof view's wiring against the plan set: string 2 now runs west from AR-01's top panel to the south end of AR-03 and then north along the west slope to the J-Box (it used to run straight up the west eave). The other roof conduits and the current direction J-Box → sub-panel → AC disconnect → main panel → grid / house already matched. Wall boxes are wired in electrical order, not in the order they hang on the wall.
+- The PVS6 only takes power from the sub-panel and monitors: a thin solid line to the sub-panel (15 A supply / comms) and a thin dashed line to the main panel's CTs; no generated current flows through it.
+- Wall-box callouts show the ratings from the drawings: sub-panel 125 A main lugs, PV 20 A ×2, monitor 15 A, AC.1 run; AC disconnect 60 A non-fused, AC.2 run; main panel 225 A bus, 200 A main, PV 40 A. The ratings live in the local layout file, not in code.
+- The site location is now the roof centre measured on satellite imagery (stored to 4 decimals; Settings still shows 2), and a new house-rotation setting turns the whole roof view; each array's real azimuth = drawn azimuth + rotation, used for the sun position, sunrise / sunset, the clear-day estimate and the panel assignment analysis. The rotation measured this time is about 0°.
+
 ## [0.8.2] - 2026-11-24
 
 ### 简体中文

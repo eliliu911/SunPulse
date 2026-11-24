@@ -24,9 +24,12 @@ public struct SiteSeed: Codable, Sendable, Equatable {
     public var id: String
     public var settings: [String: String]
     public var groups: [Group]?
+    /// Values the user confirmed (e.g. measured on satellite imagery): applied even over a value
+    /// already set, once per seed `id` like the rest.
+    public var overrides: [String: String]?
 
-    public init(id: String, settings: [String: String], groups: [Group]? = nil) {
-        self.id = id; self.settings = settings; self.groups = groups
+    public init(id: String, settings: [String: String], groups: [Group]? = nil, overrides: [String: String]? = nil) {
+        self.id = id; self.settings = settings; self.groups = groups; self.overrides = overrides
     }
 }
 
@@ -48,6 +51,7 @@ extension SunPulseDatabase {
         for (k, v) in seed.settings where current[k] == nil && !k.hasPrefix("secret.") && !v.isEmpty {
             changes[k] = v
         }
+        for (k, v) in seed.overrides ?? [:] where !k.hasPrefix("secret.") && !v.isEmpty { changes[k] = v }
         if let groups = seed.groups, !groups.isEmpty, try panelGroups().isEmpty {
             for g in groups {
                 try addPanelGroup(name: g.name, orientation: g.azimuth.map(PanelGroup.compass), azimuth: g.azimuth,

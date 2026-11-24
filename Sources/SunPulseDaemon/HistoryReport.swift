@@ -113,7 +113,7 @@ public struct HistoryReport: Codable, Sendable, Equatable {
                              cal: Calendar, now: Date) throws -> [ExpectedDay] {
         let arrays = try db.panelGroups().compactMap { g -> (az: Double, tilt: Double, n: Double)? in
             guard let az = g.azimuth, let tilt = g.tilt, let n = g.expectedCount, n > 0 else { return nil }
-            return (az, tilt, Double(n))
+            return (az + config.roofAzimuthOffset, tilt, Double(n))
         }
         guard !arrays.isEmpty else { return [] }
         let loc = config.location

@@ -69,6 +69,8 @@ final class AppModel {
     var ratedIsEstimate: Bool { ratedSetting == nil }
     var refreshSeconds: Double { didSet { site.set(Key.refreshSeconds, SiteSettings.text(refreshSeconds)); restart() } }
     var panelLowPercent: Double { didSet { site.set(Key.panelLowPercent, SiteSettings.text(panelLowPercent)) } }
+    /// The house's measured rotation (Settings table, from a site seed); the roof view turns by it.
+    var roofAzimuthOffset: Double = 0
     var hotspotDeltaC: Double { didSet { site.set(Key.hotspotDeltaC, SiteSettings.text(hotspotDeltaC)) } }
     /// Icon-only sidebar (View › 紧凑侧边栏, ⌃⌘S); stored in the settings table.
     var sidebarCompact = false {
@@ -112,6 +114,7 @@ final class AppModel {
         refreshSeconds = st.refreshSeconds
         panelLowPercent = st.panelLowPercent
         hotspotDeltaC = st.hotspotDeltaC
+        roofAzimuthOffset = st.roofAzimuthOffset
         sidebarCompact = st.bool(Key.sidebarCompact) ?? false
         latitude = st.latitude
         longitude = st.longitude
@@ -132,6 +135,7 @@ final class AppModel {
         if longitude != st.longitude { longitude = st.longitude }
         if panelLowPercent != st.panelLowPercent { panelLowPercent = st.panelLowPercent }
         if hotspotDeltaC != st.hotspotDeltaC { hotspotDeltaC = st.hotspotDeltaC }
+        if roofAzimuthOffset != st.roofAzimuthOffset { roofAzimuthOffset = st.roofAzimuthOffset }
         if refreshSeconds != st.refreshSeconds { refreshSeconds = st.refreshSeconds }
         let compact = st.bool(Key.sidebarCompact) ?? false
         if sidebarCompact != compact { sidebarCompact = compact }
@@ -156,12 +160,13 @@ final class AppModel {
         return (latitude, longitude)
     }
 
-    static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+    /// Stored to 4 decimals (about 10 m), enough for the sun; Settings shows 2.
+    static func round4(_ v: Double) -> Double { (v * 10_000).rounded() / 10_000 }
 
     /// Coordinates from the city list / current location / manual entry, with where they came from.
     func setLocation(latitude lat: Double?, longitude lon: Double?, source: String, city: String? = nil) {
-        latitude = lat.map(Self.round2)
-        longitude = lon.map(Self.round2)
+        latitude = lat.map(Self.round4)
+        longitude = lon.map(Self.round4)
         site.set([Key.locationSource: (lat == nil && lon == nil) ? nil : source, Key.locationCity: city])
     }
 
@@ -182,8 +187,8 @@ final class AppModel {
 
     private func storeCoordinate(_ path: ReferenceWritableKeyPath<AppModel, Double?>, _ key: String, _ v: Double?, limit: Double) {
         if let v, (!v.isFinite || abs(v) > limit) { self[keyPath: path] = nil; return }
-        if let v, Self.round2(v) != v { self[keyPath: path] = Self.round2(v); return } // re-enters with the rounded value
-        let text = v.map(SiteSettings.text)
+        if let v, Self.round4(v) != v { self[keyPath: path] = Self.round4(v); return } // re-enters with the rounded value
+        let text = v.map(SiteSettings.coordinateText)
         guard site.settings[key] != text else { return } // unchanged: never rewrite (or clear) the stored value
         site.set(key, text)
     }

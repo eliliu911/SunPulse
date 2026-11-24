@@ -7786,13 +7786,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设计图：两条支路、各 12 块，PVS6 只做监控。哪块属于哪条支路是按块数推断的，图上没有写。电流按 W ÷ 240 V 估算。"
+            "value": "设计图：两条支路、各 12 块，J-Box 之前是厂家 Q Cable 加 #6 裸铜地线；PVS6 只做监控，不在发电电流路径上。哪块属于哪条支路图上没写，是按块数推断的。电流按 W ÷ 240 V 估算。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From the plan set: two strings of 12 panels; the PVS6 only monitors. Which panel is on which string is inferred from the counts (not on the drawings). Amps = W ÷ 240 V."
+            "value": "Drawings: two strings of 12 panels, manufacturer Q Cable plus a #6 bare copper ground up to the J-Box; the PVS6 only monitors and is not in the power path. Which panel is on which string is not on the drawings and is inferred from the counts. Amps are W ÷ 240 V."
           }
         }
       }
@@ -9034,6 +9034,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@-facing: too few panels, not judged"
+          }
+        }
+      }
+    },
+    "location.source.satellite": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自卫星图测量"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "measured on satellite imagery"
           }
         }
       }

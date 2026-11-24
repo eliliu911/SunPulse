@@ -85,6 +85,36 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(try db.panelGroups().count, 2)
     }
 
+    func testSeedOverridesReplaceSetValuesOnce() throws {
+        let db = try SunPulseDatabase.inMemory()
+        try db.setSettings([SiteSettings.Key.latitude: "34.12", SiteSettings.Key.longitude: "-117.54", SiteSettings.Key.ratedKW: "7"])
+        let seed = SiteSeed(id: "satellite-1", settings: [SiteSettings.Key.ratedKW: "8"],
+                            overrides: [SiteSettings.Key.latitude: "34.1173", SiteSettings.Key.longitude: "-117.5393",
+                                        SiteSettings.Key.roofAzimuthOffset: "0.5", "secret.passwordSet": "1"])
+        XCTAssertTrue(try db.importSiteSeed(seed))
+        let s = SiteSettings(try db.settings())
+        XCTAssertEqual(s.latitude, 34.1173); XCTAssertEqual(s.longitude, -117.5393)
+        XCTAssertEqual(s.roofAzimuthOffset, 0.5)
+        XCTAssertEqual(s.ratedKW, 7)            // plain settings still never override
+        XCTAssertNil(s["secret.passwordSet"])   // never from a seed
+        try db.setSettings([SiteSettings.Key.latitude: "34.2"])
+        XCTAssertFalse(try db.importSiteSeed(seed)) // once per id: a later change by the user stays
+        XCTAssertEqual(SiteSettings(try db.settings()).latitude, 34.2)
+    }
+
+    func testCoordinateTextKeepsFourDecimals() {
+        XCTAssertEqual(SiteSettings.coordinateText(34.1173), "34.1173")
+        XCTAssertEqual(SiteSettings.coordinateText(-117.5393), "-117.5393")
+        XCTAssertEqual(SiteSettings.coordinateText(34.12), "34.12")
+    }
+
+    func testRoofAzimuthOffsetDefaultsAndClamps() {
+        XCTAssertEqual(SiteSettings().roofAzimuthOffset, 0)
+        XCTAssertEqual(SiteSettings([SiteSettings.Key.roofAzimuthOffset: "-3.5"]).roofAzimuthOffset, -3.5)
+        XCTAssertEqual(SiteSettings([SiteSettings.Key.roofAzimuthOffset: "90"]).roofAzimuthOffset, 45)
+        XCTAssertEqual(SiteSettings([SiteSettings.Key.roofAzimuthOffset: "x"]).roofAzimuthOffset, 0)
+    }
+
     func testCompass() {
         XCTAssertEqual(PanelGroup.compass(0), "N"); XCTAssertEqual(PanelGroup.compass(90), "E")
         XCTAssertEqual(PanelGroup.compass(185), "S"); XCTAssertEqual(PanelGroup.compass(270), "W")

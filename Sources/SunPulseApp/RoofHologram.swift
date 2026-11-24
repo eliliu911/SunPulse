@@ -77,6 +77,8 @@ struct RoofGeometry {
         var halfAlong: Double, halfOut: Double
         var alongY: Bool        // wall runs north–south
         var wall: String?
+        /// Ratings for the callout, in the UI language.
+        var note: [String] = []
         var faces: [[V3]] {
             func v(_ a: Double, _ o: Double, _ z: Double) -> V3 {
                 alongY ? V3(x: center.x + o, y: center.y + a, z: z) : V3(x: center.x + a, y: center.y + o, z: z)
@@ -120,22 +122,29 @@ struct RoofGeometry {
 
     init() {}
 
-    init(layout: RoofLayout, orientations: [PanelOrientation]) {
+    /// `azimuthOffset`: the house's measured rotation (degrees clockwise). The layout is drawn with
+    /// cardinal arrays; the whole roof turns about its origin so the compass and the sun stay true.
+    init(layout: RoofLayout, orientations: [PanelOrientation], azimuthOffset: Double = 0) {
+        let rad = azimuthOffset * .pi / 180, (cs, sn) = (cos(rad), sin(rad))
+        // Clockwise on the map: north (0, 1) → (sin δ, cos δ).
+        func R(_ v: V3) -> V3 { V3(x: v.x * cs + v.y * sn, y: -v.x * sn + v.y * cs, z: v.z) }
         eave = layout.eaveHeight
         acVolts = layout.acVolts ?? 240
-        outline = layout.outline.map { let w = layout.world($0); return V3(x: w.x, y: w.y, z: layout.eaveHeight) }
+        outline = layout.outline.map { let w = layout.world($0); return R(V3(x: w.x, y: w.y, z: layout.eaveHeight)) }
         ridges = layout.ridges.map {
             let a = layout.world($0.from), b = layout.world($0.to)
-            return (V3(x: a.x, y: a.y, z: layout.ridgeHeight), V3(x: b.x, y: b.y, z: layout.ridgeHeight))
+            return (R(V3(x: a.x, y: a.y, z: layout.ridgeHeight)), R(V3(x: b.x, y: b.y, z: layout.ridgeHeight)))
         }
         for e in layout.equipment ?? [] {
             let w = layout.world(e.at)
             let alongY = e.wall.map { $0 == "west" || $0 == "east" } ?? true
-            boxes.append(Box(kind: e.kind, center: V3(x: w.x + (e.dx ?? 0), y: w.y + (e.dy ?? 0), z: (e.zLow + e.zHigh) / 2),
+            // Boxes move with the wall; their faces stay square to the axes (a few degrees at most).
+            boxes.append(Box(kind: e.kind, center: R(V3(x: w.x + (e.dx ?? 0), y: w.y + (e.dy ?? 0), z: (e.zLow + e.zHigh) / 2)),
                              zLow: e.zLow, zHigh: e.zHigh, halfAlong: e.halfWidth ?? 0.3, halfOut: e.halfDepth ?? 0.1,
-                             alongY: alongY, wall: e.wall))
+                             alongY: alongY, wall: e.wall,
+                             note: RoofLayout.noteLines(e.note, language: Bundle.module.preferredLocalizations.first ?? "zh-Hans")))
         }
-        if let j = layout.junctionBox { let w = layout.world(j.at); junctionBox = V3(x: w.x, y: w.y, z: j.z) }
+        if let j = layout.junctionBox { let w = layout.world(j.at); junctionBox = R(V3(x: w.x, y: w.y, z: j.z)) }
         let tanT = tan(layout.tilt * .pi / 180), sinT = sin(layout.tilt * .pi / 180), cosT = cos(layout.tilt * .pi / 180)
         let bySlot = Dictionary(orientations.map { ("\($0.array)#\($0.slot)", $0.serial) }, uniquingKeysWith: { a, _ in a })
         for arr in layout.arrays {
@@ -164,13 +173,13 @@ struct RoofGeometry {
                 for k in 1..<4 { let t = Double(k) / 4; cells.append((corners[0].lerp(corners[3], t), corners[1].lerp(corners[2], t))) }
                 let n = V3(x: sinT * f.x, y: sinT * f.y, z: cosT)
                 if let serial = bySlot["\(arr.group)#\(i)"] {
-                    panels.append(Panel(serial: serial, array: arr.group, facing: facing, corners: corners, center: center,
-                                        tip: center + n * 1.1, cellLines: cells))
+                    panels.append(Panel(serial: serial, array: arr.group, facing: facing, corners: corners.map(R), center: R(center),
+                                        tip: R(center + n * 1.1), cellLines: cells.map { (R($0.0), R($0.1)) }))
                 }
             }
-            if !centers.isEmpty { arrayCenters[arr.group] = sum * (1 / Double(centers.count)) }
+            if !centers.isEmpty { arrayCenters[arr.group] = R(sum * (1 / Double(centers.count))) }
         }
-        buildCircuits(layout)
+        buildCircuits(layout, R)
         buildTrunk(layout.trunkLevels)
     }
 
@@ -179,14 +188,14 @@ struct RoofGeometry {
     /// Each string: inside an array, start at the panel nearest the incoming conduit (or, for the
     /// first array, the one farthest from where the string leaves), then nearest neighbour; arrays
     /// are joined by the roof conduits, and the string ends in the junction box.
-    private mutating func buildCircuits(_ layout: RoofLayout) {
+    private mutating func buildCircuits(_ layout: RoofLayout, _ R: (V3) -> V3) {
         let cz = layout.conduitHeight ?? (layout.panelBaseHeight + 0.15)
         for c in layout.circuits ?? [] {
             let members = panels.filter { p in c.panels.map { $0.contains(p.serial) } ?? c.arrays.contains(p.array) }
             var verts: [V3] = [], adds: [String?] = []
             var entry: V3?
             for (i, arr) in c.arrays.enumerated() {
-                let conduit = (c.conduits[safe: i] ?? []).map { let w = layout.world($0); return V3(x: w.x, y: w.y, z: cz) }
+                let conduit = (c.conduits[safe: i] ?? []).map { let w = layout.world($0); return R(V3(x: w.x, y: w.y, z: cz)) }
                 var rest = members.filter { $0.array == arr }
                 let exit = conduit.first ?? (i == c.arrays.count - 1 ? junctionBox : nil)
                     ?? c.arrays[safe: i + 1].flatMap { arrayCenters[$0] }
@@ -633,14 +642,15 @@ struct RoofRenderer {
         struct Item { var anchor: CGPoint; var lines: [Text]; var color: Color; var size: CGSize }
         var items: [Item] = geo.boxes.map { b in
             let isPVS = b.kind == "pvs6"
-            let lines: [Text] = isPVS
+            let lines: [Text] = (isPVS
                 ? [Text(L("roof.pvs6")).font(.system(size: 10.5, weight: .semibold)).foregroundColor(pal.purple),
                    Text(String(format: L("roof.pvs6.monitor"), frame.totalKW.fixed(2))).font(.system(size: 9, design: .monospaced))
                        .foregroundColor(pal.text.opacity(0.85))]
-                : [Text(LD("roof.box." + b.kind)).font(.system(size: 9.5, weight: .medium)).foregroundColor(pal.goldBright)]
+                : [Text(LD("roof.box." + b.kind)).font(.system(size: 9.5, weight: .medium)).foregroundColor(pal.goldBright)])
+                + b.note.map { Text($0).font(.system(size: 8.5, design: .monospaced)).foregroundColor(pal.text.opacity(0.75)) }
             let w = lines.map { ctx.resolve($0).measure(in: CGSize(width: 400, height: 40)).width }.max() ?? 40
             return Item(anchor: p(b.center + outward(b) * b.halfOut), lines: lines, color: isPVS ? pal.purple : pal.goldBright,
-                        size: CGSize(width: w + 14, height: isPVS ? 30 : 17))
+                        size: CGSize(width: w + 20, height: CGFloat(lines.count) * 12 + 6))
         }
         drawJunctionBox(&ctx)
         guard !items.isEmpty else { drawTrunkLabel(&ctx, avoiding: []); return }
@@ -669,12 +679,7 @@ struct RoofRenderer {
             let plate = Path(roundedRect: rect, cornerRadius: 5)
             ctx.fill(plate, with: .color(pal.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.7)))
             ctx.stroke(plate, with: .color(it.color.opacity(0.8)), lineWidth: 0.8)
-            if it.lines.count == 1 {
-                ctx.draw(it.lines[0], at: CGPoint(x: rect.midX, y: rect.midY))
-            } else {
-                ctx.draw(it.lines[0], at: CGPoint(x: rect.midX, y: rect.minY + 9))
-                ctx.draw(it.lines[1], at: CGPoint(x: rect.midX, y: rect.minY + 21))
-            }
+            for (k, line) in it.lines.enumerated() { ctx.draw(line, at: CGPoint(x: rect.midX, y: rect.minY + 9 + CGFloat(k) * 12)) }
         }
         drawTrunkLabel(&ctx, avoiding: column)
     }
@@ -707,14 +712,15 @@ struct RoofRenderer {
         }
     }
 
-    /// PVS6 only monitors: thin purple dashes to the sub-panel (its breaker) and the main panel (CTs).
+    /// PVS6 is not in the power path: it takes power (its 15 A breaker) and talks over a thin line
+    /// from the sub-panel — solid — and reads the main panel's CTs — dashed. No current flows here.
     func drawMonitorLinks(_ ctx: inout GraphicsContext) {
         guard let pvs = geo.pvs6 else { return }
-        for kind in ["subPanel", "mainPanel"] {
+        for (kind, dash) in [("subPanel", [CGFloat]()), ("mainPanel", [3, 3])] {
             guard let b = geo.box(kind) else { continue }
             let o = outward(pvs) * (pvs.halfOut + 0.05)
             var path = Path(); path.move(to: p(pvs.center + o)); path.addLine(to: p(b.center + o))
-            ctx.stroke(path, with: .color(pal.purple.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            ctx.stroke(path, with: .color(pal.purple.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: dash))
         }
     }
 

@@ -25,7 +25,8 @@ public enum PanelAssignment {
         let groups = try db.panelGroups()
         let arrays = groups.compactMap { g -> ArrayModel.Array? in
             guard let az = g.azimuth, let n = g.expectedCount, n > 0 else { return nil }
-            return ArrayModel.Array(id: g.id, name: g.name, azimuth: az, alternateAzimuth: g.alternateAzimuth,
+            let offset = config.roofAzimuthOffset
+            return ArrayModel.Array(id: g.id, name: g.name, azimuth: az + offset, alternateAzimuth: g.alternateAzimuth.map { $0 + offset },
                                     tilt: g.tilt ?? 20, count: n)
         }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = tz

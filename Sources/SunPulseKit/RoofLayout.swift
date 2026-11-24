@@ -35,6 +35,8 @@ public struct RoofLayout: Codable, Sendable, Equatable {
         public var halfWidth: Double?
         public var halfDepth: Double?
         public var wall: String?
+        /// Ratings from the drawings for the callout, per language ("zh-Hans", "en"): one string per line.
+        public var note: [String: [String]]?
     }
     public struct JunctionBox: Codable, Sendable, Equatable { public var at: Point; public var z: Double }
     /// A string of panels: arrays in wiring order; `conduits[i]` runs from `arrays[i]` to the next
@@ -93,6 +95,13 @@ public struct RoofLayout: Codable, Sendable, Equatable {
             new.circuits = circuits
         }
         return new
+    }
+
+    /// Callout lines in `language` ("zh-Hans", "en"), falling back to English, then any.
+    public static func noteLines(_ note: [String: [String]]?, language: String) -> [String] {
+        guard let note else { return [] }
+        let lang = language.hasPrefix("zh") ? "zh-Hans" : "en"
+        return note[lang] ?? note["en"] ?? note.values.first ?? []
     }
 
     /// World metres (x east, y north) for a photo pixel.

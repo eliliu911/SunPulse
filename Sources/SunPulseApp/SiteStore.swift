@@ -145,8 +145,8 @@ final class SiteStore {
         var out: [String: String?] = [K.importedApp: "1"]
         func keep(_ key: String, _ value: String?) { if settings[key] == nil, let value { out[key] = value } }
         keep(K.ratedKW, SiteSettings.importedRatedKW(d.object(forKey: "ratedKW") as? Double).map(SiteSettings.text))
-        keep(K.latitude, (d.object(forKey: "latitude") as? Double).map(SiteSettings.text))
-        keep(K.longitude, (d.object(forKey: "longitude") as? Double).map(SiteSettings.text))
+        keep(K.latitude, (d.object(forKey: "latitude") as? Double).map(SiteSettings.coordinateText))
+        keep(K.longitude, (d.object(forKey: "longitude") as? Double).map(SiteSettings.coordinateText))
         keep(K.refreshSeconds, (d.object(forKey: "refreshSeconds") as? Double).map(SiteSettings.text))
         keep(K.panelLowPercent, (d.object(forKey: "panelLowPercent") as? Double).map(SiteSettings.text))
         keep(K.appearance, d.string(forKey: Appearance.storageKey))

@@ -16,6 +16,8 @@ public struct SiteSettings: Equatable, Sendable {
         public static let timeZone = "site.timeZone"
         /// Where the coordinates came from: drawings | city | gps | manual (shown next to them).
         public static let locationSource = "site.locationSource"
+        /// The house's rotation from the drawn (cardinal) layout, degrees clockwise (e.g. measured on satellite imagery).
+        public static let roofAzimuthOffset = "roof.azimuthOffsetDeg"
         /// City picked in Settings › 位置 (display name), when the source is "city".
         public static let locationCity = "site.locationCity"
         /// Panel nameplate in W (per panel), for "% of nameplate".
@@ -77,6 +79,8 @@ public struct SiteSettings: Equatable, Sendable {
     public var ratedKW: Double? { double(Key.ratedKW).flatMap { $0 > 0 ? $0 : nil } }
     public var latitude: Double? { double(Key.latitude).flatMap { abs($0) <= 90 ? $0 : nil } }
     public var longitude: Double? { double(Key.longitude).flatMap { abs($0) <= 180 ? $0 : nil } }
+    /// Added to every array's drawn azimuth (180 / 270 / 90 / 0); 0 when unset, at most ±45°.
+    public var roofAzimuthOffset: Double { double(Key.roofAzimuthOffset).map { min(max($0, -45), 45) } ?? 0 }
     public var liveInterval: Double { double(Key.liveInterval).map { max($0, 2) } ?? Defaults.liveInterval }
     public var deviceInterval: Double { double(Key.deviceInterval).map { max($0, 15) } ?? Defaults.deviceInterval }
     public var gatewayInterval: Double { double(Key.gatewayInterval).map { max($0, 60) } ?? Defaults.gatewayInterval }
@@ -116,6 +120,14 @@ public struct SiteSettings: Equatable, Sendable {
     }
 
     public static func text(_ d: Double) -> String { formatKW(d) }
+
+    /// Coordinates keep 4 decimals (about 10 m); `text` would cut them to 3.
+    public static func coordinateText(_ d: Double) -> String {
+        var s = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), d)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s
+    }
 
     /// config.json (earlier builds) → settings, for the one-time import.
     public static func fromLegacyConfig(_ obj: [String: Any]) -> [String: String?] {
