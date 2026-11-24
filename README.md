@@ -2,6 +2,21 @@
 
 本地 SunPower PVS6 实时监控：macOS 原生 App、本地 API、SQLite。设计文档见项目里的《SunPulse 设计方案 v1》。
 
+Local, read-only monitoring for a SunPower PVS6: a native macOS app, a background collector with a local API, and SQLite.
+
+![SunPulse 总览（深色）/ Overview (dark)](docs/screenshots/overview-dark.png)
+
+<sub>截图均为演示数据（虚构站点、序列号和地址）/ All screenshots show made-up demo data (site, serials and addresses).</sub>
+
+| | |
+| --- | --- |
+| ![Overview (light)](docs/screenshots/overview-light.png) | ![Panels](docs/screenshots/panels.png) |
+| **总览（浅色）** 实时功率、能量流、自用率与自给率 · **Overview (light)** — live power, energy flow, self-consumption and self-sufficiency | **面板** 按阵列分组的热力图和面板详情 · **Panels** — heat map grouped by array, with the panel inspector |
+| ![History](docs/screenshots/history.png) | ![Gateway & meters](docs/screenshots/gateway.png) |
+| **历史** 日 / 周 / 月 / 年日历浏览、每日堆叠柱、晴天预期 · **History** — day / week / month / year calendar, daily stacked bars, clear-sky expected | **网关与电表** PVS6 状态、闪存磨损、时钟偏差和两块电表的全部读数 · **Gateway & meters** — PVS6 health, flash wear, clock offset and every meter reading |
+
+<p align="center"><img src="docs/screenshots/menubar.png" width="300" alt="Menu bar"><br><b>菜单栏</b> 一眼看到发电和用电 · <b>Menu bar</b> — production and use at a glance</p>
+
 ## 当前进度
 
 | 模块 | 状态 |
@@ -10,7 +25,7 @@
 | `sunpulse-probe`：只读探测命令行工具 | 已完成 |
 | `SunPulseStore`：SQLite（GRDB 7）表结构、写入、历史查询、保留策略 | 已完成 |
 | `sunpulsed`：采集后台 + 本地 API（Hummingbird 2） | 已完成，尚未对真机长时间运行 |
-| SwiftUI App 与菜单栏 | 之后 |
+| SwiftUI App 与菜单栏 | 已完成 |
 
 ## 版本与更新内容
 
@@ -89,6 +104,14 @@ leaks --atExit -- .build/release/sunpulse-stress 5000 100
 ```
 
 用 `URLProtocol` 模拟 PVS6（不联网），在 5000 轮×100 毫秒里混入超时、401（会话过期，重新登录）和 500，报告内存起止值和同时在途的最大请求数（必须 ≤ 1）。
+
+### 截图演示站点（仅调试构建）
+
+```sh
+swift run sunpulse-stress --screenshot 18788
+```
+
+在 `~/Library/Application Support/SunPulse Demo` 新建一个虚构站点（悉尼、24 块面板、假序列号、`192.168.1.10`），用模拟 PVS6 回填 14 天数据后继续实时运行。用 `-SunPulseScreenshotDemo YES` 启动 Dev App 即读取这个站点并隐藏演示 / 更新横幅（发布版没有这个开关）。README 截图都来自这里。
 
 ### 本地 API
 
