@@ -5,6 +5,24 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.6.0] - 2026-11-23
+
+### 简体中文
+- 历史页改为日历式浏览：日 / 周 / 月 / 年切换，日期按钮弹出对应的日历（按日、整周选择、月份网格、年份列表），带前后翻页和“今天 / 本周 / 本月 / 今年”；日历上实心点表示有数据、空心点表示部分数据，没有数据的日子和未来日期不可选。上次选择的周期会被记住。
+- 指标卡：发电、用电、购电、售电、净值、自给率、峰值发电功率（及时间），周 / 月 / 年另有最佳一天，并与上一周期同期比较（如“比上周 +12%”）。
+- 日视图：5 分钟功率曲线（光伏、家庭、电网），夜间和数据缺失时段加底色，悬停显示数值；逐时电量；按阵列分组的各面板发电量。
+- 周 / 月视图：每日堆叠柱（光伏→家庭、光伏→电网、电网→家庭）和净值线；设置了阵列朝向和倾角且有完整日可校准时，显示晴天预期发电量。年视图：每月柱和累计发电量。
+- 明细表随所选周期变化；部分数据和数据缺失照实标注。
+- 后台按天汇总峰值和数据覆盖情况并增加索引，历史查询更快；新增 `/api/v1/history` 接口。
+
+### English
+- History is now a calendar: Day / Week / Month / Year, a date button with the matching picker (days, whole weeks, a month grid, a year list), previous / next and Today / This week / This month / This year. Filled dots mark days with data, hollow dots partial days; days without data and future days can't be picked. The last period type is remembered.
+- Summary cards: solar, home, imported, exported, net, self-sufficiency, peak solar power (and when), the best day for week / month / year, and a comparison with the same span of the previous period (e.g. "vs. last week +12%").
+- Day view: a 5-minute power curve (solar, home, grid) with night and missing-data shading and a hover readout, hourly energy, and energy per panel grouped by array.
+- Week / month view: daily stacked bars (solar → home, solar → grid, grid → home) with a net line, plus clear-sky expected energy once arrays have orientation and tilt and a complete day to calibrate against. Year view: monthly bars and cumulative solar.
+- The detail table follows the selection; partial and missing data are marked as such.
+- The background service keeps a per-day summary (peak, data coverage) and new indexes for faster history; new `/api/v1/history` endpoint.
+
 ## [0.5.2] - 2026-11-23
 
 ### 简体中文

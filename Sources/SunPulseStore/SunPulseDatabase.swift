@@ -181,6 +181,19 @@ public final class SunPulseDatabase: Sendable {
             try repairGaps(db, timeZone: tz)
             try resetAutoGroups(db)
         }
+        m.registerMigration("v6") { db in
+            // Per-day rollup for the History page: peak PV and data coverage of finished days, kept
+            // after the live samples behind them are deleted (30 days), so year views stay fast.
+            try db.execute(sql: """
+                CREATE TABLE day_summary (
+                    day TEXT PRIMARY KEY,           -- local date YYYY-MM-DD
+                    peak_pv_kw REAL, peak_ts INTEGER,
+                    data_from INTEGER, data_to INTEGER,
+                    missing_min INTEGER NOT NULL DEFAULT 0, gap_min INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS inverter_daily_day ON inverter_daily(day);
+                """)
+        }
         return m
     }
 

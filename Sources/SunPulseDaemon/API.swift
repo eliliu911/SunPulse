@@ -121,6 +121,16 @@ public enum SunPulseAPI {
         }
 
         // /history/energy?period=day|month|year[&from=YYYY-MM-DD&to=YYYY-MM-DD]
+        // /history?period=day|week|month|year&start=YYYY-MM-DD — the History page in one call.
+        api.get("history") { req, _ -> Envelope<HistoryReport> in
+            let q = req.uri.queryParameters
+            guard let period = HistoryReport.Period(rawValue: q.get("period").map { String($0) } ?? "day"),
+                  let start = q.get("start").map({ String($0) }), start.count == 10, db.dayBounds(start) != nil else {
+                throw HTTPError(.badRequest, message: "period must be day, week, month or year; start YYYY-MM-DD")
+            }
+            return Envelope(data: try HistoryReport.build(db: db, config: collector?.config ?? DaemonConfig(host: ""),
+                                                          period: period, start: start, now: now()))
+        }
         api.get("history/energy") { req, _ -> Envelope<[EnergyRow]> in
             let q = req.uri.queryParameters
             let raw = q.get("period").map { String($0) } ?? "day"

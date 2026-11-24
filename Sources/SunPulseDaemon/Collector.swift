@@ -197,6 +197,8 @@ public actor Collector {
             try? db.resolveAllAlerts(code: .panelLowOutput, at: now)
         }
         if now.timeIntervalSince(lastRetention) >= 3600 {
+            // Summarize finished days before their live samples age out.
+            do { try db.summarizeFinishedDays(now: now) } catch { maintenanceError = "\(error)" }
             do { try db.applyRetention(now: now); lastRetention = now } catch { maintenanceError = "\(error)" }
         }
         if now.timeIntervalSince(lastCheckpoint) >= 86_400 {

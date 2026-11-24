@@ -128,6 +128,11 @@ public struct EnergyRow: Codable, Sendable, Equatable {
     public var dataTo: Int64? = nil
     public var missingMinutes: Int? = nil
     public var gapMinutes: Int? = nil
+
+    public init(period: String, pvKWh: Double, importedKWh: Double, exportedKWh: Double, loadKWh: Double) {
+        self.period = period; self.pvKWh = pvKWh; self.importedKWh = importedKWh
+        self.exportedKWh = exportedKWh; self.loadKWh = loadKWh
+    }
 }
 
 /// Energy across a stretch without samples: known in total, not per hour.
@@ -318,8 +323,13 @@ extension SunPulseDatabase {
                 let t = EnergyTotals(pvKWh: r["pv"], importedKWh: r["imp"], exportedKWh: r["exp"])
                 var row = EnergyRow(period: r["p"], pvKWh: t.pvKWh, importedKWh: t.importedKWh,
                                     exportedKWh: t.exportedKWh, loadKWh: t.loadKWh)
-                if period == .day, let b = self.dayBounds(row.period) {
-                    try self.coverage(db, &row, start: b.0, end: b.1)
+                if period == .day {
+                    if let s = try self.daySummary(db, row.period) {
+                        row.dataFrom = s.dataFrom; row.dataTo = s.dataTo
+                        row.missingMinutes = s.missingMinutes; row.gapMinutes = s.gapMinutes
+                    } else if let b = self.dayBounds(row.period) {
+                        try self.coverage(db, &row, start: b.0, end: b.1)
+                    }
                 }
                 return row
             }

@@ -76,7 +76,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SunPulseDaemonTests",
-            dependencies: ["SunPulseDaemon",
+            dependencies: ["SunPulseDaemon", "SunPulseClient",
                            .product(name: "HummingbirdTesting", package: "hummingbird")]
         ),
     ]

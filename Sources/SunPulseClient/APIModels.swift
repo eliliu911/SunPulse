@@ -263,3 +263,41 @@ public struct APIAssignment: Codable, Sendable, Equatable {
         self.arrays = arrays; self.panels = panels; self.clusters = clusters
     }
 }
+
+/// GET /history (sunpulsed ≥ 0.6.0): one period of the History page.
+public struct APIHistory: Codable, Sendable, Equatable {
+    public struct Totals: Codable, Sendable, Equatable {
+        public var pvKWh: Double
+        public var importedKWh: Double
+        public var exportedKWh: Double
+        public var loadKWh: Double { max(0, pvKWh + importedKWh - exportedKWh) }
+        public init(pvKWh: Double, importedKWh: Double, exportedKWh: Double) {
+            self.pvKWh = pvKWh; self.importedKWh = importedKWh; self.exportedKWh = exportedKWh
+        }
+    }
+    public struct Comparison: Codable, Sendable, Equatable {
+        public var current: Totals
+        public var previous: Totals
+        public var previousStart: String
+    }
+    public struct ExpectedDay: Codable, Sendable, Equatable { public var day: String; public var kWh: Double }
+    public struct PanelEnergy: Codable, Sendable, Equatable { public var serial: String; public var kWh: Double; public var groupID: Int64? }
+
+    public var period: String
+    public var start: String
+    public var end: String
+    public var totals: APIEnergy
+    public var daysWithData: Int
+    public var partialDays: Int
+    public var completeTotals: Totals
+    public var comparison: Comparison?
+    public var peakKW: Double?
+    public var peakTs: Int64?
+    public var bestDay: APIEnergy?
+    public var rows: [APIEnergy]
+    public var slots: [APIEnergySlot]
+    public var power: [APIPowerPoint]
+    public var panels: [PanelEnergy]
+    public var gaps: [APIEnergyGap]
+    public var expected: [ExpectedDay]
+}

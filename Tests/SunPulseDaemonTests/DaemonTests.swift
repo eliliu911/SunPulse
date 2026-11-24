@@ -4,6 +4,7 @@ import HummingbirdTesting
 @testable import SunPulseKit
 import SunPulseStore
 @testable import SunPulseDaemon
+import SunPulseClient
 
 /// Fake gateway shaped like the real PV-only PVS6: livedata net/load "nan", per-field meters,
 /// no inverters at night, device clock ~4 h behind.
@@ -531,5 +532,55 @@ final class EffectiveConfigTests: XCTestCase {
         XCTAssertTrue(b.needsRestart(comparedTo: a))
         var h = a; h.host = "https://other.example"
         XCTAssertTrue(h.needsRestart(comparedTo: a))
+    }
+}
+
+final class HistoryReportTests: XCTestCase {
+    let la = TimeZone(identifier: "America/Los_Angeles")!
+
+    /// Two local days of 10-minute samples (PV by day), then a week report and a day report.
+    func testWeekAndDayReports() throws {
+        let db = try SunPulseDatabase.inMemory(timeZone: la)
+        let start = Date(timeIntervalSince1970: 1_795_334_400) // 2026-11-22 00:00 PST
+        var pv = 100.0, imp = 50.0, exp = 20.0
+        var prev: EnergyCounters?
+        for i in 0..<(2 * 144) {
+            let t = start.addingTimeInterval(Double(i) * 600)
+            let hour = (Double(i % 144) / 6)
+            let kw = hour > 7 && hour < 17 ? 3 * sin((hour - 7) / 10 * .pi) : 0
+            pv += kw / 6; if kw > 1 { exp += (kw - 1) / 6 } else { imp += (1 - kw) / 6 }
+            let c = EnergyCounters(time: t, pvKWh: pv, importedKWh: imp, exportedKWh: exp)
+            try db.insertLive(SitePower(time: t, pvKW: kw, gridKW: 1 - kw, loadKW: 1, pvSource: .livedata, gridSource: .meter),
+                              live: nil, counters: c)
+            if let p = prev { try db.addEnergy(from: p, to: c) }
+            prev = c
+        }
+        let now = start.addingTimeInterval(2 * 86_400 - 60)
+        XCTAssertEqual(try db.summarizeFinishedDays(now: now), 1) // 11-22 finished, 11-23 is today
+        XCTAssertEqual(try db.summarizeFinishedDays(now: now), 0) // idempotent
+
+        let week = try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .week, start: "2026-11-22", now: now)
+        XCTAssertEqual(week.end, "2026-11-29")
+        XCTAssertEqual(week.rows.map(\.period), ["2026-11-22", "2026-11-23"])
+        XCTAssertEqual(week.peakKW ?? 0, 3, accuracy: 0.01)
+        XCTAssertNotNil(week.bestDay)
+        XCTAssertTrue(week.slots.isEmpty)
+
+        let day = try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .day, start: "2026-11-22", now: now)
+        XCTAssertEqual(day.end, "2026-11-23")
+        XCTAssertEqual(day.totals.pvKWh, week.rows[0].pvKWh, accuracy: 1e-9)
+        XCTAssertLessThanOrEqual(day.power.count, 288)
+        XCTAssertFalse(day.slots.isEmpty)
+        // Compared with the previous day: 11-21 has no data, so no comparison.
+        XCTAssertNil(day.comparison)
+        let day2 = try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .day, start: "2026-11-23", now: now)
+        XCTAssertEqual(day2.comparison?.previousStart, "2026-11-22")
+        XCTAssertEqual(day2.comparison?.current.pvKWh ?? 0, day2.comparison?.previous.pvKWh ?? -1, accuracy: 0.2)
+        // The app's model decodes what the daemon sends.
+        let api = try JSONDecoder().decode(APIHistory.self, from: JSONEncoder().encode(day))
+        XCTAssertEqual(api.slots.count, day.slots.count)
+        XCTAssertEqual(api.totals.pvKWh, day.totals.pvKWh, accuracy: 1e-9)
+        let w = try JSONDecoder().decode(APIHistory.self, from: JSONEncoder().encode(week))
+        XCTAssertEqual(w.rows.count, 2)
     }
 }

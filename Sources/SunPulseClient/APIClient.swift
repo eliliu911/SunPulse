@@ -49,6 +49,11 @@ public struct SunPulseAPIClient: Sendable {
         return try await get("history/energy", q)
     }
 
+    /// One period of the History page (sunpulsed ≥ 0.6.0). `period`: day | week | month | year.
+    public func history(period: String, start: String) async throws -> APIHistory {
+        try await get("history", [URLQueryItem(name: "period", value: period), URLQueryItem(name: "start", value: start)])
+    }
+
     /// 15-minute energy slots (needs a sunpulsed with `/history/energy/slots`).
     public func energySlots(from: Date, to: Date) async throws -> [APIEnergySlot] {
         try await get("history/energy/slots", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
