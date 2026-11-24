@@ -1,0 +1,87 @@
+import Foundation
+import SunPulseKit
+import SunPulseStore
+
+/// Roof hologram data in the shared database: imported once from files in the support folder
+/// (`roof-layout.json`, `panel-orientation.json`), then edited only by the user's confirmations.
+extension SiteStore {
+    static var supportURL: URL { configURL.deletingLastPathComponent() }
+
+    /// First run: the layout and the initial probabilities come from local files (never from code, so
+    /// no site data lives in the repository). A newer `panel-orientation.json` (e.g. from the evening
+    /// analysis) refreshes the probabilities of unconfirmed panels without moving confirmed ones.
+    func importRoofSeedsIfNeeded() {
+        guard let db else { return }
+        let fm = FileManager.default
+        let layoutURL = Self.supportURL.appendingPathComponent("roof-layout.json")
+        if (try? db.roofLayout()) == nil, let data = try? Data(contentsOf: layoutURL),
+           let layout = try? JSONDecoder().decode(RoofLayout.self, from: data) {
+            try? db.setRoofLayout(layout)
+        }
+        let seedURL = Self.supportURL.appendingPathComponent("panel-orientation.json")
+        guard let layout = try? db.roofLayout(), let data = try? Data(contentsOf: seedURL),
+              let seed = try? JSONDecoder().decode(PanelOrientationSeed.self, from: data) else { reload(force: true); return }
+        let modified = ((try? fm.attributesOfItem(atPath: seedURL.path)[.modificationDate]) as? Date) ?? .distantPast
+        let key = "roof.seedImported"
+        let last = settings[key].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) } ?? .distantPast
+        let existing = (try? db.panelOrientations()) ?? []
+        guard existing.isEmpty || modified > last else { reload(force: true); return }
+        if existing.isEmpty {
+            try? db.setPanelOrientations(seed.placements(layout: layout), source: seed.source)
+        } else {
+            // Probabilities only; placements and confirmations stay as the user left them.
+            let p = Dictionary(seed.panels.map { ($0.serial, $0.p) }, uniquingKeysWith: { a, _ in a })
+            try? db.setPanelOrientations(existing.map { o in var o = o; if let v = p[o.serial] { o.probabilities = v }; return o },
+                                         source: seed.source)
+        }
+        set(key, String(Int(modified.timeIntervalSince1970)))
+    }
+
+    func saveOrientations(_ rows: [PanelOrientation]) {
+        try? db?.setPanelOrientations(rows)
+        set([:]) // bumps the revision: other windows reload
+    }
+}
+
+extension AppModel {
+    /// The panel group whose name starts with the layout array name ("AR-03 西" for "AR-03").
+    func group(forArray name: String) -> PanelGroup? { panelGroups.first { $0.name.hasPrefix(name) } }
+
+    func facing(ofArray name: String) -> PanelOrientation.Facing? {
+        roofLayout?.arrays.first { $0.group == name }.flatMap { PanelOrientation.Facing(azimuth: $0.azimuth) }
+    }
+
+    /// Probability that the panel is in its current array's orientation.
+    func confidence(_ o: PanelOrientation) -> Double { facing(ofArray: o.array).map { o.probability($0) } ?? 0 }
+
+    private func commit(_ rows: [PanelOrientation]) {
+        orientations = rows.sorted { $0.serial < $1.serial }
+        site.saveOrientations(orientations)
+        // Confirmed panels also join the matching panel group (used by alerts and the table).
+        for o in orientations where o.confirmed {
+            if let g = group(forArray: o.array) { site.assign([o.serial], to: g.id) }
+        }
+    }
+
+    func confirmPanel(_ serial: String) {
+        commit(orientations.map { o in var o = o; if o.serial == serial { o.confirmed = true }; return o })
+    }
+
+    /// Moves the panel to `array`: it swaps places with the least likely unconfirmed panel there and
+    /// is then confirmed.
+    func movePanel(_ serial: String, to array: String) {
+        guard let f = facing(ofArray: array),
+              let rows = PanelOrientation.moving(orientations, serial: serial, to: array, facing: f) else { return }
+        commit(rows)
+    }
+
+    func acceptHighConfidence(threshold: Double = 0.9) {
+        commit(orientations.map { o in var o = o; if !o.confirmed && confidence(o) >= threshold { o.confirmed = true }; return o })
+    }
+
+    func clearConfirmations() {
+        let confirmed = orientations.filter(\.confirmed).map(\.serial)
+        site.assign(confirmed, to: nil)
+        commit(orientations.map { o in var o = o; o.confirmed = false; return o })
+    }
+}

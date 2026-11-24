@@ -11,6 +11,8 @@ final class SiteStore {
     private(set) var db: SunPulseDatabase?
     private(set) var settings = SiteSettings()
     private(set) var groups: [PanelGroup] = []
+    private(set) var roofLayout: RoofLayout?
+    private(set) var orientations: [PanelOrientation] = []
     private(set) var revision: Int64 = -1
     var lastError: String?
 
@@ -59,6 +61,8 @@ final class SiteStore {
         revision = r
         settings = SiteSettings((try? db.settings()) ?? [:])
         groups = (try? db.panelGroups()) ?? []
+        roofLayout = try? db.roofLayout()
+        orientations = (try? db.panelOrientations()) ?? []
         return true
     }
 

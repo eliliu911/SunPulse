@@ -1,0 +1,166 @@
+import Foundation
+
+/// The site's roof as drawn on the drone photo, in photo pixels. Lives in the database (`roof_layout`),
+/// imported once from `roof-layout.json` in the app's support folder; nothing site-specific is in code.
+public struct RoofLayout: Codable, Sendable, Equatable {
+    public struct Point: Codable, Sendable, Equatable {
+        public var x: Double, y: Double
+        public init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
+        public init(from decoder: Decoder) throws {
+            var c = try decoder.unkeyedContainer()
+            x = try c.decode(Double.self); y = try c.decode(Double.self)
+        }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.unkeyedContainer(); try c.encode(x); try c.encode(y)
+        }
+    }
+    public struct Segment: Codable, Sendable, Equatable { public var from: Point; public var to: Point }
+    public struct ArraySlots: Codable, Sendable, Equatable {
+        /// Panel group name prefix, e.g. "AR-03" (matched against `panel_group.name`).
+        public var group: String
+        /// Direction the panels face, degrees clockwise from north.
+        public var azimuth: Double
+        public var slots: [Point]
+        public init(group: String, azimuth: Double, slots: [Point]) { self.group = group; self.azimuth = azimuth; self.slots = slots }
+    }
+    /// A box on a wall (sub-panel, PVS6, AC disconnect, main panel). `kind` names it for the UI.
+    public struct Equipment: Codable, Sendable, Equatable {
+        public var kind: String
+        public var at: Point
+        /// Offset in metres after converting `at` (e.g. to sit on the outside of the wall).
+        public var dx: Double?
+        public var dy: Double?
+        public var zLow: Double
+        public var zHigh: Double
+        public var halfWidth: Double?
+        public var halfDepth: Double?
+        public var wall: String?
+    }
+    public struct JunctionBox: Codable, Sendable, Equatable { public var at: Point; public var z: Double }
+    /// A string of panels: arrays in wiring order; `conduits[i]` runs from `arrays[i]` to the next
+    /// array, and the one after the last array to the junction box. `panels` (serials) overrides
+    /// the by-array membership once the user has confirmed it.
+    public struct Circuit: Codable, Sendable, Equatable {
+        public var name: String
+        public var arrays: [String]
+        public var conduits: [[Point]]
+        public var panels: [String]?
+        public var inferred: Bool?
+    }
+
+    /// Photo pixel that is the world origin, and pixels per metre: x = (px − ox) / s, y = −(py − oy) / s.
+    public var origin: Point
+    public var pixelsPerMeter: Double
+    public var outline: [Point]
+    public var ridges: [Segment]
+    public var eaveHeight: Double
+    public var ridgeHeight: Double
+    public var panelBaseHeight: Double
+    public var panelLength: Double
+    public var panelWidth: Double
+    public var tilt: Double
+    public var arrays: [ArraySlots]
+    public var junctionBox: JunctionBox?
+    public var conduitHeight: Double?
+    public var equipment: [Equipment]?
+    public var circuits: [Circuit]?
+    /// Main-panel AC voltage, for amps = W / V on the circuit card.
+    public var acVolts: Double?
+
+    public init(origin: Point, pixelsPerMeter: Double, outline: [Point], ridges: [Segment], eaveHeight: Double, ridgeHeight: Double,
+                panelBaseHeight: Double, panelLength: Double, panelWidth: Double, tilt: Double, arrays: [ArraySlots],
+                junctionBox: JunctionBox? = nil, conduitHeight: Double? = nil, equipment: [Equipment]? = nil,
+                circuits: [Circuit]? = nil, acVolts: Double? = nil) {
+        self.origin = origin; self.pixelsPerMeter = pixelsPerMeter; self.outline = outline; self.ridges = ridges
+        self.eaveHeight = eaveHeight; self.ridgeHeight = ridgeHeight; self.panelBaseHeight = panelBaseHeight
+        self.panelLength = panelLength; self.panelWidth = panelWidth; self.tilt = tilt; self.arrays = arrays
+        self.junctionBox = junctionBox; self.conduitHeight = conduitHeight; self.equipment = equipment
+        self.circuits = circuits; self.acVolts = acVolts
+    }
+
+    /// World metres (x east, y north) for a photo pixel.
+    public func world(_ p: Point) -> (x: Double, y: Double) {
+        ((p.x - origin.x) / pixelsPerMeter, -(p.y - origin.y) / pixelsPerMeter)
+    }
+}
+
+/// Where a panel sits and how sure we are of its array. `p` is [south, west, east, north].
+public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { serial }
+    public var serial: String
+    public var probabilities: [Double]
+    /// Array (panel group name prefix, e.g. "AR-03") and slot index in that array's layout.
+    public var array: String
+    public var slot: Int
+    public var confirmed: Bool
+    public init(serial: String, probabilities: [Double], array: String, slot: Int, confirmed: Bool = false) {
+        self.serial = serial; self.probabilities = probabilities; self.array = array; self.slot = slot; self.confirmed = confirmed
+    }
+
+    public enum Facing: Int, CaseIterable, Sendable { case south, west, east, north
+        public init?(azimuth: Double) {
+            switch (Int(azimuth.rounded()) % 360 + 360) % 360 {
+            case 135...225: self = .south
+            case 226...315: self = .west
+            case 45...134: self = .east
+            default: self = .north
+            }
+        }
+    }
+    public func probability(_ f: Facing) -> Double { f.rawValue < probabilities.count ? probabilities[f.rawValue] : 0 }
+
+    /// Moves `serial` into `array` (facing `facing`): it swaps places with the least likely
+    /// unconfirmed panel there and is confirmed. nil when there is nothing to swap with.
+    public static func moving(_ rows: [PanelOrientation], serial: String, to array: String, facing: Facing) -> [PanelOrientation]? {
+        var rows = rows
+        guard let i = rows.firstIndex(where: { $0.serial == serial }), rows[i].array != array else { return nil }
+        let candidates = rows.indices.filter { rows[$0].array == array && !rows[$0].confirmed }
+        guard let j = candidates.min(by: { rows[$0].probability(facing) < rows[$1].probability(facing) }) else { return nil }
+        let (a, s) = (rows[i].array, rows[i].slot)
+        rows[i].array = rows[j].array; rows[i].slot = rows[j].slot; rows[i].confirmed = true
+        rows[j].array = a; rows[j].slot = s
+        return rows
+    }
+}
+
+/// Seed file for `panel_orientation` (`panel-orientation.json`): probabilities per serial, with an
+/// optional array / slot (otherwise placed by the most likely orientation).
+public struct PanelOrientationSeed: Codable, Sendable {
+    public struct Entry: Codable, Sendable { public var serial: String; public var p: [Double]; public var array: String?; public var slot: Int? }
+    public var source: String?
+    public var panels: [Entry]
+
+    /// Places every panel: given array / slot first, then the most likely orientation with free
+    /// slots, in label (serial) order — the slot order within an array is a placeholder.
+    public func placements(layout: RoofLayout) -> [PanelOrientation] {
+        var free: [String: [Int]] = Dictionary(uniqueKeysWithValues: layout.arrays.map { ($0.group, Array($0.slots.indices)) })
+        var out: [PanelOrientation] = []
+        var rest: [Entry] = []
+        for e in panels.sorted(by: { $0.serial < $1.serial }) {
+            if let a = e.array, let s = e.slot, let i = free[a]?.firstIndex(of: s) {
+                free[a]!.remove(at: i); out.append(PanelOrientation(serial: e.serial, probabilities: e.p, array: a, slot: s))
+            } else { rest.append(e) }
+        }
+        // Most confident first, so the clear cases get their orientation.
+        for e in rest.sorted(by: { ($0.p.max() ?? 0) > ($1.p.max() ?? 0) }) {
+            let ranked = PanelOrientation.Facing.allCases.sorted { (e.p[safe: $0.rawValue] ?? 0) > (e.p[safe: $1.rawValue] ?? 0) }
+            var placed = false
+            for f in ranked {
+                if let arr = layout.arrays.first(where: { PanelOrientation.Facing(azimuth: $0.azimuth) == f && !(free[$0.group] ?? []).isEmpty }) {
+                    let s = free[arr.group]!.removeFirst()
+                    out.append(PanelOrientation(serial: e.serial, probabilities: e.p, array: arr.group, slot: s)); placed = true; break
+                }
+            }
+            if !placed, let arr = layout.arrays.first(where: { !(free[$0.group] ?? []).isEmpty }) {
+                let s = free[arr.group]!.removeFirst()
+                out.append(PanelOrientation(serial: e.serial, probabilities: e.p, array: arr.group, slot: s))
+            }
+        }
+        return out
+    }
+}
+
+extension Array {
+    /// nil when out of range.
+    public subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}

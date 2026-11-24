@@ -80,6 +80,9 @@ final class AppModel {
     var deviceHost: String { site.settings.host ?? "" }
     /// User-defined panel groups (none = one implicit "all panels" group).
     var panelGroups: [PanelGroup] = []
+    /// Roof hologram: the drawn roof and each panel's array / probabilities (nil / empty until imported).
+    var roofLayout: RoofLayout?
+    var orientations: [PanelOrientation] = []
     /// First-run setup needed: no gateway address or no password.
     /// First run: no device configured in the settings table, and nothing is answering already
     /// (an older install whose daemon still runs from config.json is not asked again).
@@ -111,6 +114,8 @@ final class AppModel {
         latitude = st.latitude
         longitude = st.longitude
         panelGroups = site.groups
+        site.importRoofSeedsIfNeeded()
+        roofLayout = site.roofLayout; orientations = site.orientations
         observedMaxKW = site.observedMaxKW()
         if let s = defaults.string(forKey: "SunPulseSection"), let sec = NavSection(rawValue: s) { section = sec }
     }
@@ -128,6 +133,8 @@ final class AppModel {
         let compact = st.bool(Key.sidebarCompact) ?? false
         if sidebarCompact != compact { sidebarCompact = compact }
         panelGroups = site.groups
+        if roofLayout != site.roofLayout { roofLayout = site.roofLayout }
+        if orientations != site.orientations { orientations = site.orientations }
         if prevHost != st.host { siteRevision += 1 }
     }
     /// Bumped when the device address changes (views showing it refresh).

@@ -1,0 +1,619 @@
+import AppKit
+import SwiftUI
+import SunPulseClient
+import SunPulseKit
+
+// Roof hologram: a hand-rolled 3D projection drawn with Canvas (no SceneKit). World metres: x east,
+// y north, z up. The site's roof (outline, ridges, panel slots, gateway) comes from the database.
+
+/// Localized text for a key built at run time (keys listed in the catalog).
+func LD(_ key: String) -> String { String(localized: String.LocalizationValue(key), bundle: .module) }
+
+// MARK: - Math
+
+struct V3 { var x, y, z: Double
+    static func + (a: V3, b: V3) -> V3 { V3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z) }
+    static func * (a: V3, k: Double) -> V3 { V3(x: a.x * k, y: a.y * k, z: a.z * k) }
+    func lerp(_ b: V3, _ t: Double) -> V3 { V3(x: x + (b.x - x) * t, y: y + (b.y - y) * t, z: z + (b.z - z) * t) }
+}
+
+struct RoofCamera: Equatable {
+    var yaw: Double, pitch: Double, zoom: Double
+    static let perspective = RoofCamera(yaw: 0.6, pitch: 0.9, zoom: 1)
+    static let top = RoofCamera(yaw: 0, pitch: .pi / 2, zoom: 1)
+    static let pitchRange = 0.22...(Double.pi / 2)
+    static let zoomRange = 0.6...2.4
+
+    /// Screen point and depth (larger = farther) of a world point.
+    func project(_ p: V3, _ size: CGSize) -> (CGPoint, Double) {
+        let xr = p.x * cos(yaw) - p.y * sin(yaw)
+        let yr = p.x * sin(yaw) + p.y * cos(yaw)
+        let up = yr * sin(pitch) + p.z * cos(pitch)
+        let depth = yr * cos(pitch) - p.z * sin(pitch)
+        let s = min(size.width, size.height) / 21 * zoom
+        let k = 55 / (55 + depth)
+        return (CGPoint(x: size.width / 2 + xr * s * k, y: 0.53 * size.height - up * s * k), depth)
+    }
+    func pt(_ p: V3, _ size: CGSize) -> CGPoint { project(p, size).0 }
+}
+
+/// Mutable camera state advanced inside the draw loop (kept out of SwiftUI's diffing).
+final class RoofCameraBox {
+    var current = RoofCamera.perspective
+    var target = RoofCamera.perspective
+    var orbit = false
+    var lastFrame: Date?
+    /// Eases toward the target (0.12 per 60 Hz frame); orbit turns slowly. Returns true while moving.
+    @discardableResult
+    func step(_ now: Date, instant: Bool) -> Bool {
+        let dt = min(0.1, now.timeIntervalSince(lastFrame ?? now)); lastFrame = now
+        if orbit && !instant { target.yaw += dt * 0.12 }
+        if instant { current = target; return false }
+        let a = 1 - pow(1 - 0.12, dt * 60)
+        current.yaw += (target.yaw - current.yaw) * a
+        current.pitch += (target.pitch - current.pitch) * a
+        current.zoom += (target.zoom - current.zoom) * a
+        return abs(target.yaw - current.yaw) + abs(target.pitch - current.pitch) + abs(target.zoom - current.zoom) > 0.001 || orbit
+    }
+}
+
+// MARK: - Geometry from the layout
+
+struct RoofGeometry {
+    struct Panel {
+        var serial: String
+        var array: String
+        var facing: PanelOrientation.Facing
+        var corners: [V3]       // c0→c1 along the long side
+        var center: V3
+        var tip: V3             // end of the 1.1 m normal
+        var cellLines: [(V3, V3)]
+    }
+    /// A wall box (sub-panel, PVS6, AC disconnect, main panel).
+    struct Box {
+        var kind: String
+        var center: V3          // x, y on the wall face; z mid-height
+        var zLow: Double, zHigh: Double
+        var halfAlong: Double, halfOut: Double
+        var alongY: Bool        // wall runs north–south
+        var wall: String?
+        var faces: [[V3]] {
+            func v(_ a: Double, _ o: Double, _ z: Double) -> V3 {
+                alongY ? V3(x: center.x + o, y: center.y + a, z: z) : V3(x: center.x + a, y: center.y + o, z: z)
+            }
+            let A = halfAlong, O = halfOut, lo = zLow, hi = zHigh
+            return [
+                [v(-A, -O, lo), v(A, -O, lo), v(A, -O, hi), v(-A, -O, hi)],
+                [v(-A, O, lo), v(A, O, lo), v(A, O, hi), v(-A, O, hi)],
+                [v(-A, -O, lo), v(-A, O, lo), v(-A, O, hi), v(-A, -O, hi)],
+                [v(A, -O, lo), v(A, O, lo), v(A, O, hi), v(A, -O, hi)],
+                [v(-A, -O, hi), v(A, -O, hi), v(A, O, hi), v(-A, O, hi)],
+            ]
+        }
+        func at(_ z: Double) -> V3 { V3(x: center.x, y: center.y, z: z) }
+    }
+    /// A string's wiring: vertices in current order; `adds[i]` is the panel whose output joins at
+    /// vertex i (nil for conduit points), so a segment carries everything added before its end.
+    struct Circuit {
+        var name: String
+        var arrays: [String]
+        var serials: [String]
+        var vertices: [V3]
+        var adds: [String?]
+        var inferred: Bool
+    }
+    var panels: [Panel] = []
+    var outline: [V3] = []      // at the eave height
+    var eave: Double = 2.8
+    var ridges: [(V3, V3)] = []
+    var boxes: [Box] = []
+    var junctionBox: V3?
+    var circuits: [Circuit] = []
+    /// Junction box → wall → sub-panel → AC disconnect → main panel → ground → out to the house / grid.
+    var trunk: [V3] = []
+    var arrayCenters: [String: V3] = [:]
+    var arrayFacing: [String: PanelOrientation.Facing] = [:]
+    var acVolts: Double = 240
+
+    var pvs6: Box? { boxes.first { $0.kind == "pvs6" } }
+    func box(_ kind: String) -> Box? { boxes.first { $0.kind == kind } }
+
+    init() {}
+
+    init(layout: RoofLayout, orientations: [PanelOrientation]) {
+        eave = layout.eaveHeight
+        acVolts = layout.acVolts ?? 240
+        outline = layout.outline.map { let w = layout.world($0); return V3(x: w.x, y: w.y, z: layout.eaveHeight) }
+        ridges = layout.ridges.map {
+            let a = layout.world($0.from), b = layout.world($0.to)
+            return (V3(x: a.x, y: a.y, z: layout.ridgeHeight), V3(x: b.x, y: b.y, z: layout.ridgeHeight))
+        }
+        for e in layout.equipment ?? [] {
+            let w = layout.world(e.at)
+            let alongY = e.wall.map { $0 == "west" || $0 == "east" } ?? true
+            boxes.append(Box(kind: e.kind, center: V3(x: w.x + (e.dx ?? 0), y: w.y + (e.dy ?? 0), z: (e.zLow + e.zHigh) / 2),
+                             zLow: e.zLow, zHigh: e.zHigh, halfAlong: e.halfWidth ?? 0.3, halfOut: e.halfDepth ?? 0.1,
+                             alongY: alongY, wall: e.wall))
+        }
+        if let j = layout.junctionBox { let w = layout.world(j.at); junctionBox = V3(x: w.x, y: w.y, z: j.z) }
+        let tanT = tan(layout.tilt * .pi / 180), sinT = sin(layout.tilt * .pi / 180), cosT = cos(layout.tilt * .pi / 180)
+        let bySlot = Dictionary(orientations.map { ("\($0.array)#\($0.slot)", $0.serial) }, uniquingKeysWith: { a, _ in a })
+        for arr in layout.arrays {
+            guard let facing = PanelOrientation.Facing(azimuth: arr.azimuth) else { continue }
+            arrayFacing[arr.group] = facing
+            let az = arr.azimuth * .pi / 180
+            let f = (x: sin(az), y: cos(az))                  // direction the panels face
+            let eastWest = facing == .east || facing == .west // long side along x
+            let hx = (eastWest ? layout.panelLength : layout.panelWidth) / 2
+            let hy = (eastWest ? layout.panelWidth : layout.panelLength) / 2
+            let centers = arr.slots.map { layout.world($0) }
+            // Height rises along the up-slope direction (−facing) from the array's lowest edge.
+            func d(_ x: Double, _ y: Double) -> Double { -(x * f.x + y * f.y) }
+            let dmin = centers.flatMap { c in [d(c.x - hx, c.y - hy), d(c.x + hx, c.y - hy), d(c.x - hx, c.y + hy), d(c.x + hx, c.y + hy)] }.min() ?? 0
+            func z(_ x: Double, _ y: Double) -> Double { layout.panelBaseHeight + (d(x, y) - dmin) * tanT }
+            var sum = V3(x: 0, y: 0, z: 0)
+            for (i, c) in centers.enumerated() {
+                let xy: [(Double, Double)] = eastWest
+                    ? [(c.x - hx, c.y - hy), (c.x + hx, c.y - hy), (c.x + hx, c.y + hy), (c.x - hx, c.y + hy)]
+                    : [(c.x - hx, c.y - hy), (c.x - hx, c.y + hy), (c.x + hx, c.y + hy), (c.x + hx, c.y - hy)]
+                let corners = xy.map { V3(x: $0.0, y: $0.1, z: z($0.0, $0.1)) }
+                let center = V3(x: c.x, y: c.y, z: z(c.x, c.y))
+                sum = sum + center
+                var cells: [(V3, V3)] = []
+                for k in 1..<6 { let t = Double(k) / 6; cells.append((corners[0].lerp(corners[1], t), corners[3].lerp(corners[2], t))) }
+                for k in 1..<4 { let t = Double(k) / 4; cells.append((corners[0].lerp(corners[3], t), corners[1].lerp(corners[2], t))) }
+                let n = V3(x: sinT * f.x, y: sinT * f.y, z: cosT)
+                if let serial = bySlot["\(arr.group)#\(i)"] {
+                    panels.append(Panel(serial: serial, array: arr.group, facing: facing, corners: corners, center: center,
+                                        tip: center + n * 1.1, cellLines: cells))
+                }
+            }
+            if !centers.isEmpty { arrayCenters[arr.group] = sum * (1 / Double(centers.count)) }
+        }
+        buildCircuits(layout)
+        buildTrunk()
+    }
+
+    static func dist(_ a: V3, _ b: V3) -> Double { hypot(a.x - b.x, a.y - b.y) }
+
+    /// Each string: inside an array, start at the panel nearest the incoming conduit (or, for the
+    /// first array, the one farthest from where the string leaves), then nearest neighbour; arrays
+    /// are joined by the roof conduits, and the string ends in the junction box.
+    private mutating func buildCircuits(_ layout: RoofLayout) {
+        let cz = layout.conduitHeight ?? (layout.panelBaseHeight + 0.15)
+        for c in layout.circuits ?? [] {
+            let members = panels.filter { p in c.panels.map { $0.contains(p.serial) } ?? c.arrays.contains(p.array) }
+            var verts: [V3] = [], adds: [String?] = []
+            var entry: V3?
+            for (i, arr) in c.arrays.enumerated() {
+                let conduit = (c.conduits[safe: i] ?? []).map { let w = layout.world($0); return V3(x: w.x, y: w.y, z: cz) }
+                var rest = members.filter { $0.array == arr }
+                let exit = conduit.first ?? (i == c.arrays.count - 1 ? junctionBox : nil)
+                    ?? c.arrays[safe: i + 1].flatMap { arrayCenters[$0] }
+                if let first = (entry.map { e in rest.min { Self.dist($0.center, e) < Self.dist($1.center, e) } }
+                                ?? exit.map { x in rest.max { Self.dist($0.center, x) < Self.dist($1.center, x) } } ?? rest.first) {
+                    var cur = first
+                    rest.removeAll { $0.serial == first.serial }
+                    verts.append(cur.center + V3(x: 0, y: 0, z: 0.06)); adds.append(cur.serial)
+                    while let next = rest.min(by: { Self.dist($0.center, cur.center) < Self.dist($1.center, cur.center) }) {
+                        rest.removeAll { $0.serial == next.serial }
+                        verts.append(next.center + V3(x: 0, y: 0, z: 0.06)); adds.append(next.serial); cur = next
+                    }
+                }
+                for q in conduit { verts.append(q); adds.append(nil) }
+                entry = verts.last
+            }
+            if let j = junctionBox { verts.append(j); adds.append(nil) }
+            circuits.append(Circuit(name: c.name, arrays: c.arrays, serials: members.map(\.serial), vertices: verts, adds: adds,
+                                    inferred: c.inferred ?? true))
+        }
+    }
+
+    private mutating func buildTrunk() {
+        guard let j = junctionBox else { return }
+        let chain = ["subPanel", "acDisconnect", "mainPanel"].compactMap { box($0) }
+        guard let first = chain.first else { return }
+        trunk = [j, V3(x: first.center.x, y: j.y, z: eave), first.at(first.zHigh)]
+        for b in chain { trunk.append(b.at(b.zLow + (b.zHigh - b.zLow) * 0.5)) }
+        let last = chain.last!
+        trunk.append(last.at(last.zLow))
+        trunk.append(last.at(0))
+        let out: V3 = last.alongY ? V3(x: last.center.x - 2.6, y: last.center.y, z: 0) : V3(x: last.center.x, y: last.center.y - 2.6, z: 0)
+        trunk.append(out)
+    }
+}
+
+// MARK: - Palette
+
+struct HoloPalette {
+    var dark: Bool
+    func hex(_ v: UInt32, _ a: Double = 1) -> Color {
+        Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255).opacity(a)
+    }
+    var cyan: Color { dark ? hex(0x4FE3FF) : hex(0x0A86A8) }
+    var cyanBright: Color { dark ? hex(0x8AF3FF) : hex(0x066A86) }
+    var gold: Color { dark ? hex(0xF5B841) : hex(0xC27F06) }
+    var goldBright: Color { dark ? hex(0xFFE08A) : hex(0xE09A12) }
+    var purple: Color { dark ? hex(0xA084FF) : hex(0x6B4FD6) }
+    var green: Color { dark ? hex(0x35D99A) : hex(0x0E9F68) }
+    var red: Color { dark ? hex(0xFF5D5D) : hex(0xD53A3A) }
+    var orange: Color { dark ? hex(0xFF7A59) : hex(0xE0552F) }
+    var north: Color { hex(0xFF7A59) }
+    var text: Color { dark ? hex(0xD8F6FF) : hex(0x10324A) }
+    var faint: Color { dark ? hex(0x4FE3FF, 0.16) : hex(0x0A86A8, 0.22) }
+    var background: [Color] { dark ? [hex(0x0B1424), hex(0x05070C)] : [hex(0xF3F8FD), hex(0xDCE8F3)] }
+
+    /// 0…327 W: #1c3358 → #4fe3ff → #f5b841.
+    func power(_ f: Double) -> Color {
+        let stops: [(Double, UInt32)] = [(0, dark ? 0x1C3358 : 0x9DB3D3), (0.5, dark ? 0x4FE3FF : 0x1BA9CC), (1, dark ? 0xF5B841 : 0xD98E0B)]
+        let f = max(0, min(1, f))
+        let i = f < 0.5 ? 0 : 1
+        let t = (f - stops[i].0) / (stops[i + 1].0 - stops[i].0)
+        func ch(_ v: UInt32, _ s: UInt32) -> Double { Double((v >> s) & 0xFF) / 255 }
+        let a = stops[i].1, b = stops[i + 1].1
+        return Color(red: ch(a, 16) + (ch(b, 16) - ch(a, 16)) * t, green: ch(a, 8) + (ch(b, 8) - ch(a, 8)) * t,
+                     blue: ch(a, 0) + (ch(b, 0) - ch(a, 0)) * t)
+    }
+    func confidence(_ p: Double, confirmed: Bool) -> Color {
+        confirmed ? cyan : p >= 0.9 ? green : p >= 0.7 ? gold : orange
+    }
+    func facing(_ f: PanelOrientation.Facing) -> Color {
+        switch f { case .south: gold; case .west: cyan; case .east: purple; case .north: green }
+    }
+}
+
+extension PanelOrientation.Facing {
+    var title: String {
+        switch self { case .south: L("roof.facing.south"); case .west: L("roof.facing.west"); case .east: L("roof.facing.east"); case .north: L("roof.facing.north") }
+    }
+}
+
+// MARK: - Frame data
+
+enum RoofColorMode: String, CaseIterable, Identifiable { case power, energy, confidence
+    var id: String { rawValue }
+    var title: String { LD("roof.mode." + rawValue) }
+}
+
+/// What a frame shows: per-panel power and energy at the displayed time.
+struct RoofFrame {
+    var time: Date
+    var isLive: Bool
+    var kW: [String: Double] = [:]
+    var kWh: [String: Double] = [:]
+    var arrayKW: [String: Double] = [:]
+    var totalKW: Double = 0
+    var sun: (elevation: Double, azimuth: Double) = (0, 0)
+    var night: Bool { sun.elevation < 0 }
+    var gatewayOnline = false
+}
+
+// MARK: - Renderer
+
+struct RoofRenderer {
+    var geo: RoofGeometry
+    var cam: RoofCamera
+    var size: CGSize
+    var pal: HoloPalette
+    var frame: RoofFrame
+    var mode: RoofColorMode
+    var orientations: [String: PanelOrientation]
+    var labels: [String: String]
+    var confidence: (PanelOrientation) -> Double
+    var selected: String?
+    var sunTrack: [V3]
+    var t: Double              // animation clock (seconds)
+    var motion: Bool           // false with Reduce Motion
+    /// `.all` while the camera moves; when idle the scene is split into a still `.base` layer
+    /// (redrawn only when data changes) and a light `.dynamic` overlay (flow, scan ring, light).
+    enum Layer { case all, base, dynamic }
+    var layer: Layer = .all
+
+    static let R = 10.5
+    static let nameplateKW = 0.327
+
+    func p(_ v: V3) -> CGPoint { cam.pt(v, size) }
+
+    func polyline(_ pts: [V3], closed: Bool = false) -> Path {
+        var path = Path()
+        guard let f = pts.first else { return path }
+        path.move(to: p(f))
+        for q in pts.dropFirst() { path.addLine(to: p(q)) }
+        if closed { path.closeSubpath() }
+        return path
+    }
+
+    func circle(_ r: Double, z: Double = 0, steps: Int = 96) -> Path {
+        polyline((0...steps).map { i in let a = Double(i) / Double(steps) * 2 * .pi; return V3(x: r * sin(a), y: r * cos(a), z: z) })
+    }
+
+    func draw(_ ctx: inout GraphicsContext) {
+        if layer == .dynamic {
+            drawScanRing(&ctx)
+            drawCurrents(&ctx)
+            if let pvs = geo.pvs6 { drawStatusLight(&ctx, pvs) }
+            return
+        }
+        drawCompass(&ctx)
+        drawHouseBase(&ctx)
+        drawSun(&ctx)
+        // Painter's algorithm: panels and wall boxes from far to near.
+        var items: [(Double, Int)] = geo.panels.indices.map { (cam.project(geo.panels[$0].center, size).1, $0) }
+        for (i, b) in geo.boxes.enumerated() { items.append((cam.project(b.center, size).1, -1 - i)) }
+        for (_, i) in items.sorted(by: { $0.0 > $1.0 }) {
+            if i < 0 { drawBox(&ctx, geo.boxes[-1 - i]) } else { drawPanel(&ctx, geo.panels[i]) }
+        }
+        drawRidges(&ctx)
+        drawCurrents(&ctx)
+        drawMonitorLinks(&ctx)
+        drawSelectionLinks(&ctx)
+        drawBoxLabels(&ctx)
+    }
+
+    // Ground compass, grid rings and the scan ring.
+    func drawCompass(_ ctx: inout GraphicsContext) {
+        let R = Self.R
+        var r = 3.0
+        while r < R { ctx.stroke(circle(r), with: .color(pal.faint), lineWidth: 0.6); r += 2.5 }
+        ctx.stroke(circle(R), with: .color(pal.cyan.opacity(0.5)), lineWidth: 1.2)
+        for deg in stride(from: 0, to: 360, by: 5) {
+            let a = Double(deg) * .pi / 180
+            let major = deg % 30 == 0, cardinal = deg % 90 == 0
+            let inner = R - (cardinal ? 0.9 : major ? 0.6 : 0.3)
+            var path = Path()
+            path.move(to: p(V3(x: inner * sin(a), y: inner * cos(a), z: 0)))
+            path.addLine(to: p(V3(x: R * sin(a), y: R * cos(a), z: 0)))
+            ctx.stroke(path, with: .color(pal.cyan.opacity(major ? 0.75 : 0.35)), lineWidth: major ? 1.2 : 0.6)
+            if major {
+                let at = p(V3(x: (R + 2) * sin(a), y: (R + 2) * cos(a), z: 0))
+                let text: String, color: Color
+                switch deg {
+                case 0: (text, color) = ("N", pal.north)
+                case 90: (text, color) = ("E", pal.cyanBright)
+                case 180: (text, color) = ("S", pal.cyanBright)
+                case 270: (text, color) = ("W", pal.cyanBright)
+                default: (text, color) = ("\(deg)°", pal.cyan.opacity(0.6))
+                }
+                ctx.draw(Text(text).font(.system(size: cardinal ? 13 : 9, weight: cardinal ? .bold : .regular, design: .monospaced))
+                    .foregroundColor(color), at: at)
+            }
+        }
+        if layer == .all { drawScanRing(&ctx) }
+    }
+
+    func drawScanRing(_ ctx: inout GraphicsContext) {
+        let R = Self.R
+        if motion {
+            let f = (t / 4).truncatingRemainder(dividingBy: 1)
+            ctx.stroke(circle(R * f), with: .color(pal.cyan.opacity(0.45 * (1 - f))), lineWidth: 1.4)
+        }
+    }
+
+    func drawHouseBase(_ ctx: inout GraphicsContext) {
+        guard !geo.outline.isEmpty else { return }
+        let ground = geo.outline.map { V3(x: $0.x, y: $0.y, z: 0) }
+        ctx.fill(polyline(ground, closed: true), with: .color(pal.cyan.opacity(pal.dark ? 0.06 : 0.08)))
+        ctx.stroke(polyline(ground, closed: true), with: .color(pal.cyan.opacity(0.35)), lineWidth: 0.8)
+        for (g, e) in zip(ground, geo.outline) {
+            var path = Path(); path.move(to: p(g)); path.addLine(to: p(e))
+            ctx.stroke(path, with: .color(pal.cyan.opacity(0.28)), lineWidth: 0.8)
+        }
+        ctx.stroke(polyline(geo.outline, closed: true), with: .color(pal.cyan.opacity(0.7)), lineWidth: 1.3)
+    }
+
+    func drawRidges(_ ctx: inout GraphicsContext) {
+        for (a, b) in geo.ridges {
+            var path = Path(); path.move(to: p(a)); path.addLine(to: p(b))
+            ctx.stroke(path, with: .color(pal.cyan.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        }
+    }
+
+    func drawSun(_ ctx: inout GraphicsContext) {
+        if sunTrack.count > 1 {
+            ctx.stroke(polyline(sunTrack), with: .color(pal.gold.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
+        }
+        let el = frame.sun.elevation * .pi / 180, az = frame.sun.azimuth * .pi / 180
+        if frame.night {
+            // Moon: opposite the sun, fixed height, so the night view has a clear cue.
+            let m = V3(x: 13 * cos(0.6) * sin(az + .pi), y: 13 * cos(0.6) * cos(az + .pi), z: 13 * sin(0.6))
+            let c = p(m)
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(pal.text.opacity(0.85)))
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 13, width: 22, height: 22)), with: .color(pal.background[1]))
+            return
+        }
+        let s = V3(x: 13 * cos(el) * sin(az), y: 13 * cos(el) * cos(az), z: 13 * sin(el))
+        let c = p(s)
+        // Ground line from the centre toward the sun's azimuth.
+        var g = Path(); g.move(to: p(V3(x: 0, y: 0, z: 0))); g.addLine(to: p(V3(x: Self.R * sin(az), y: Self.R * cos(az), z: 0)))
+        ctx.stroke(g, with: .color(pal.gold.opacity(0.9)), lineWidth: 1.6)
+        // A few faint rays toward the roof.
+        for target in geo.arrayCenters.values.prefix(5) {
+            var ray = Path(); ray.move(to: c); ray.addLine(to: p(target))
+            ctx.stroke(ray, with: .color(pal.goldBright.opacity(0.12)), lineWidth: 1)
+        }
+        for (r, a) in [(26.0, 0.10), (17.0, 0.18), (10.0, 0.9)] {
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                     with: .color((r < 11 ? pal.goldBright : pal.gold).opacity(a)))
+        }
+    }
+
+    func value(_ serial: String, _ o: PanelOrientation?) -> (Color, String) {
+        switch mode {
+        case .power:
+            let kw = frame.kW[serial] ?? 0
+            return (pal.power(kw / Self.nameplateKW), frame.night ? L("roof.sleeping") : "\(Int((kw * 1000).rounded())) W")
+        case .energy:
+            let mx = max(0.01, frame.kWh.values.max() ?? 0)
+            let e = frame.kWh[serial] ?? 0
+            return (pal.power(e / mx), e.fixed(2))
+        case .confidence:
+            guard let o else { return (pal.orange, "—") }
+            let c = confidence(o)
+            return (pal.confidence(c, confirmed: o.confirmed), o.confirmed ? "✓" : "\(Int((c * 100).rounded()))%")
+        }
+    }
+
+    func drawPanel(_ ctx: inout GraphicsContext, _ panel: RoofGeometry.Panel) {
+        let o = orientations[panel.serial]
+        let (color, text) = value(panel.serial, o)
+        let quad = polyline(panel.corners, closed: true)
+        let a = p(panel.corners[0]), b = p(panel.corners[2])
+        ctx.fill(quad, with: .linearGradient(Gradient(colors: [color.opacity(pal.dark ? 0.62 : 0.7), color.opacity(pal.dark ? 0.22 : 0.35)]),
+                                             startPoint: a, endPoint: b))
+        var cells = Path()
+        for (u, v) in panel.cellLines { cells.move(to: p(u)); cells.addLine(to: p(v)) }
+        ctx.stroke(cells, with: .color(pal.cyan.opacity(0.18)), lineWidth: 0.5)
+        let unsure = o.map { !$0.confirmed && confidence($0) < 0.9 } ?? true
+        let isSel = panel.serial == selected
+        ctx.stroke(quad, with: .color(color.opacity(0.35)), lineWidth: 4) // glow
+        ctx.stroke(quad, with: .color(isSel ? Color.white : color),
+                   style: StrokeStyle(lineWidth: isSel ? 2.6 : 1.1, dash: unsure && !isSel ? [4, 3] : []))
+        // Normal: where the panel faces.
+        var n = Path(); n.move(to: p(panel.center)); n.addLine(to: p(panel.tip))
+        ctx.stroke(n, with: .color(pal.cyanBright.opacity(0.7)), lineWidth: 1)
+        let tp = p(panel.tip)
+        ctx.fill(Path(ellipseIn: CGRect(x: tp.x - 2, y: tp.y - 2, width: 4, height: 4)), with: .color(pal.cyanBright))
+        let c = p(panel.center)
+        let fs = max(7, min(11, 8.5 * cam.zoom))
+        ctx.draw(Text(labels[panel.serial] ?? String(panel.serial.suffix(4))).font(.system(size: fs, weight: .bold, design: .monospaced))
+            .foregroundColor(pal.text), at: CGPoint(x: c.x, y: c.y - fs * 0.55))
+        ctx.draw(Text(text).font(.system(size: fs - 1, design: .monospaced)).foregroundColor(pal.text.opacity(0.8)),
+                 at: CGPoint(x: c.x, y: c.y + fs * 0.6))
+    }
+
+    func drawBox(_ ctx: inout GraphicsContext, _ box: RoofGeometry.Box) {
+        let isPVS = box.kind == "pvs6"
+        let col = isPVS ? pal.purple : pal.goldBright
+        for f in box.faces.sorted(by: { cam.project($0[0].lerp($0[2], 0.5), size).1 > cam.project($1[0].lerp($1[2], 0.5), size).1 }) {
+            let path = polyline(f, closed: true)
+            ctx.fill(path, with: .color(col.opacity(isPVS ? 0.22 : 0.08)))
+            ctx.stroke(path, with: .color(col.opacity(isPVS ? 0.9 : 0.6)), lineWidth: 1)
+        }
+        if isPVS && (layer == .all || !motion) { drawStatusLight(&ctx, box) }
+    }
+
+    func drawStatusLight(_ ctx: inout GraphicsContext, _ box: RoofGeometry.Box) {
+        // Status light: online blinks green once a second, offline is red.
+        let on = !frame.isLive || frame.gatewayOnline
+        let lit = !motion || !on || (t.truncatingRemainder(dividingBy: 1) < 0.55)
+        let face = box.alongY ? V3(x: box.center.x - box.halfOut - 0.01, y: box.center.y, z: box.zHigh - 0.15)
+                              : V3(x: box.center.x, y: box.center.y - box.halfOut - 0.01, z: box.zHigh - 0.15)
+        let led = p(face)
+        let c = on ? pal.green : pal.red
+        if lit {
+            ctx.fill(Path(ellipseIn: CGRect(x: led.x - 6, y: led.y - 6, width: 12, height: 12)), with: .color(c.opacity(0.25)))
+            ctx.fill(Path(ellipseIn: CGRect(x: led.x - 2.5, y: led.y - 2.5, width: 5, height: 5)), with: .color(c))
+        } else {
+            ctx.fill(Path(ellipseIn: CGRect(x: led.x - 2, y: led.y - 2, width: 4, height: 4)), with: .color(c.opacity(0.35)))
+        }
+    }
+
+    /// Outward direction from the wall (west wall → −x).
+    func outward(_ b: RoofGeometry.Box) -> V3 {
+        switch b.wall { case "east": V3(x: 1, y: 0, z: 0); case "north": V3(x: 0, y: 1, z: 0); case "south": V3(x: 0, y: -1, z: 0)
+        default: V3(x: -1, y: 0, z: 0) }
+    }
+
+    func drawBoxLabels(_ ctx: inout GraphicsContext) {
+        for b in geo.boxes {
+            let out = outward(b)
+            if b.kind == "pvs6" {
+                let anchor = p(b.center + out * b.halfOut)
+                let at = p(b.center + out * 3.2 + V3(x: 0, y: 0, z: b.zHigh - b.center.z + 0.4))
+                var lead = Path(); lead.move(to: anchor); lead.addLine(to: at)
+                ctx.stroke(lead, with: .color(pal.purple.opacity(0.7)), lineWidth: 0.8)
+                ctx.draw(Text(L("roof.pvs6")).font(.system(size: 11, weight: .semibold)).foregroundColor(pal.purple),
+                         at: CGPoint(x: at.x, y: at.y - 14))
+                ctx.draw(Text(String(format: L("roof.pvs6.monitor"), frame.totalKW.fixed(2))).font(.system(size: 9.5, design: .monospaced))
+                    .foregroundColor(pal.text.opacity(0.8)), at: at)
+            } else if cam.zoom >= 1.5 { // smaller views: the legend names the chain instead
+                let at = p(b.center + out * 1.1 + V3(x: 0, y: 0, z: b.zHigh - b.center.z))
+                ctx.draw(Text(LD("roof.box." + b.kind)).font(.system(size: 8.5, design: .monospaced))
+                    .foregroundColor(pal.goldBright.opacity(0.85)), at: at, anchor: out.x < 0 ? .trailing : .leading)
+            }
+        }
+        if let last = geo.trunk.last {
+            ctx.draw(Text(L("roof.trunk.out")).font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                .foregroundColor(pal.goldBright), at: p(last), anchor: .trailing)
+        }
+        if let j = geo.junctionBox {
+            let c = p(j)
+            ctx.fill(Path(CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(pal.goldBright.opacity(0.85)))
+            ctx.draw(Text("J-Box").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(pal.goldBright),
+                     at: CGPoint(x: c.x, y: c.y - 10))
+        }
+    }
+
+    /// PVS6 only monitors: thin purple dashes to the sub-panel (its breaker) and the main panel (CTs).
+    func drawMonitorLinks(_ ctx: inout GraphicsContext) {
+        guard let pvs = geo.pvs6 else { return }
+        for kind in ["subPanel", "mainPanel"] {
+            guard let b = geo.box(kind) else { continue }
+            let o = outward(pvs) * (pvs.halfOut + 0.05)
+            var path = Path(); path.move(to: p(pvs.center + o)); path.addLine(to: p(b.center + o))
+            ctx.stroke(path, with: .color(pal.purple.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        }
+    }
+
+    /// Current lines: a dark base, then a dash flowing toward the junction box. A segment's width
+    /// and brightness follow the power gathered before it; the speed is one per string (its total).
+    /// The dash offset runs on along the screen length, so it does not jump at the joints.
+    func drawCurrents(_ ctx: inout GraphicsContext) {
+        let total = frame.totalKW
+        func flow(_ pts: [V3], cum: [Double], ratedKW: Double, speedFrac: Double, base: Double) {
+            guard pts.count > 1 else { return }
+            if layer != .dynamic {
+                ctx.stroke(polyline(pts), with: .color(pal.gold.opacity(pal.dark ? 0.22 : 0.3)), lineWidth: base + 1)
+            }
+            guard !frame.night, speedFrac > 0.003 else { return }
+            let speed = motion ? 14 + 60 * min(1, speedFrac) : 0
+            var length = 0.0
+            for i in 0..<(pts.count - 1) {
+                let a = p(pts[i]), b = p(pts[i + 1])
+                let f = min(1, max(0, cum[i] / max(0.05, ratedKW)))
+                var seg = Path(); seg.move(to: a); seg.addLine(to: b)
+                if f > 0.002 {
+                    if layer != .dynamic {
+                        ctx.stroke(seg, with: .color(pal.goldBright.opacity(0.08 + 0.25 * f)), style: StrokeStyle(lineWidth: base + 2 + 5 * f, lineCap: .round))
+                    }
+                    if layer != .base { ctx.stroke(seg, with: .color(pal.goldBright.opacity(0.45 + 0.55 * f)),
+                               style: StrokeStyle(lineWidth: base * (0.5 + 1.2 * f), lineCap: .round, dash: [7, 9],
+                                                  dashPhase: CGFloat(length - t * speed))) }
+                }
+                length += hypot(b.x - a.x, b.y - a.y)
+            }
+        }
+        for c in geo.circuits {
+            var acc = 0.0
+            let cum = c.adds.map { s -> Double in if let s { acc += frame.kW[s] ?? 0 }; return acc }
+            let rated = Double(max(1, c.serials.count)) * Self.nameplateKW
+            flow(c.vertices, cum: cum, ratedKW: rated, speedFrac: acc / rated, base: 1.6)
+        }
+        let rated = max(0.3, Double(geo.panels.count) * Self.nameplateKW)
+        flow(geo.trunk, cum: Array(repeating: total, count: geo.trunk.count), ratedKW: rated, speedFrac: total / rated, base: 3)
+    }
+
+    /// Selected unconfirmed panel: dashed arcs to arrays of other orientations it might belong to.
+    func drawSelectionLinks(_ ctx: inout GraphicsContext) {
+        guard let sel = selected, let o = orientations[sel], !o.confirmed,
+              let panel = geo.panels.first(where: { $0.serial == sel }) else { return }
+        for f in PanelOrientation.Facing.allCases where f != panel.facing && o.probability(f) >= 0.08 {
+            let targets = geo.arrayCenters.filter { geo.arrayFacing[$0.key] == f }.map(\.value)
+            guard let target = targets.min(by: { hypot($0.x - panel.center.x, $0.y - panel.center.y) < hypot($1.x - panel.center.x, $1.y - panel.center.y) })
+            else { continue }
+            let mid = panel.center.lerp(target, 0.5) + V3(x: 0, y: 0, z: 3)
+            var path = Path(); path.move(to: p(panel.center)); path.addQuadCurve(to: p(target), control: p(mid))
+            let col = pal.facing(f)
+            ctx.stroke(path, with: .color(col.opacity(0.85)), style: StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
+            let lp = p(panel.center.lerp(target, 0.5) + V3(x: 0, y: 0, z: 1.6))
+            ctx.draw(Text("\(f.title) \(Int((o.probability(f) * 100).rounded()))%").font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundColor(col), at: lp)
+        }
+    }
+
+    /// Topmost panel under a point.
+    func hit(_ point: CGPoint) -> String? {
+        geo.panels.map { ($0, cam.project($0.center, size).1) }.sorted { $0.1 < $1.1 }
+            .first { polyline($0.0.corners, closed: true).contains(point) }?.0.serial
+    }
+}

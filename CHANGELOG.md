@@ -5,6 +5,26 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.7.0] - 2026-11-23
+
+### 简体中文
+- 面板页新增“屋顶全息方位图”，取代原来的热力图：屋顶、面板、地面罗盘和今天的太阳轨迹都画成 3D。可以拖动旋转、滚轮或双指缩放，有俯视、2.5D、环绕三个视角；颜色可按实时功率、今日电量或归属信度显示。
+- 电流线按安装设计图的真实接线画：两条支路汇到屋顶接线盒，再沿西墙经过子配电盘、交流断路器进入主配电盘。线越接近接线盒越粗越亮，流速随功率变化。PVS6 只画监控连线，发电电流不经过它。
+- 新增“电路”卡片：每条支路的阵列、块数、功率和估算电流，并注明哪些来自设计图、哪些是推断。
+- 每块面板显示推断的朝向和信度。可以在检查器里“确认”或“改到”别的阵列，也可以一次接受全部高信度建议；确认结果存进数据库，并同步到面板分组。
+- 时间轴可以拖到今天任意时刻，用记录下来的数据回放，也能自动播放。
+- 屋顶布局和初始朝向从支持文件夹里的本地文件导入一次，站点数据不写在代码里。
+- 遵循“减弱动态效果”。静止时整幅图只在数据变化时重画，只有电流和状态灯低频刷新；夜间、窗口在后台或开启减弱动态时不做流动动画。
+
+### English
+- The Panels page has a roof hologram in place of the heat map: roof, panels, a ground compass and today's sun path in 3D. Drag to rotate, scroll or pinch to zoom, with Top, 2.5D and Orbit views; colour by live power, today's energy or assignment confidence.
+- Current lines follow the installation drawings: two strings meet at the roof junction box, then run down the west wall through the sub-panel and the AC disconnect into the main panel. Lines grow thicker and brighter toward the junction box and flow faster with more power. The PVS6 is drawn as a monitor only; production current does not pass through it.
+- New Circuits card: each string's arrays, panel count, power and estimated amps, marking what comes from the drawings and what is inferred.
+- Each panel shows its inferred orientation and confidence. Confirm it or move it to another array in the inspector, or accept all high-confidence suggestions at once; confirmations are stored in the database and applied to the panel groups.
+- The timeline can be dragged to any time today and replays the recorded data, or plays it back.
+- The roof layout and the starting orientations are imported once from local files in the support folder; no site data lives in the code.
+- Respects Reduce Motion. When idle the scene is redrawn only when data changes and just the current flow and status light tick slowly; no flow animation at night, with the window in the background or with Reduce Motion.
+
 ## [0.6.1] - 2026-11-23
 
 ### 简体中文

@@ -255,7 +255,7 @@ struct PanelsPage: View {
             Page(header: nil) {
                 miniCards(s)
                 AssignmentCard()
-                PanelHeatmapCard(compact: false)
+                RoofHologramCard()
                 table(s)
             }
             if let sel = model.selectedPanel, let p = s.panels.first(where: { $0.id == sel }) {
@@ -434,6 +434,7 @@ struct PanelInspector: View {
                 } else if panel.status == .offline {
                     warning(L("panels.offlineWarning.title"), L("panels.offlineWarning.detail"), "panel.silent", T.alert)
                 }
+                PanelOrientationSection(serial: panel.id, peak: detail.today.max(by: { $0.kW < $1.kW }).flatMap { $0.kW > 0 ? ($0.date, $0.kW) : nil })
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                     serialRow(inv.serial)
                     kv(L("panels.col.status"), panel.status.title)
@@ -451,6 +452,8 @@ struct PanelInspector: View {
                 VStack(alignment: .leading, spacing: 8) {
                     CardTitle(text: L("panels.curve"))
                     Chart {
+                        RuleMark(x: .value(L("chart.time"), Date())).foregroundStyle(T.text3.opacity(0.6))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
                         ForEach(detail.median) { p in
                             LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "m"))
                                 .foregroundStyle(T.text3).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))

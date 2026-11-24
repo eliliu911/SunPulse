@@ -194,6 +194,24 @@ public final class SunPulseDatabase: Sendable {
                 CREATE INDEX IF NOT EXISTS inverter_daily_day ON inverter_daily(day);
                 """)
         }
+        m.registerMigration("v7") { db in
+            // Roof hologram: the drawn roof (one JSON document, imported once from roof-layout.json)
+            // and, per panel, orientation probabilities, its array / slot and whether the user confirmed it.
+            try db.execute(sql: """
+                CREATE TABLE roof_layout (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    json TEXT NOT NULL,
+                    updated INTEGER NOT NULL
+                );
+                CREATE TABLE panel_orientation (
+                    serial TEXT PRIMARY KEY,
+                    p_south REAL NOT NULL, p_west REAL NOT NULL, p_east REAL NOT NULL, p_north REAL NOT NULL,
+                    array TEXT NOT NULL, slot INTEGER NOT NULL,
+                    confirmed INTEGER NOT NULL DEFAULT 0,
+                    source TEXT, updated INTEGER NOT NULL
+                );
+                """)
+        }
         return m
     }
 
