@@ -35,8 +35,8 @@ struct MenuBarView: View {
             }
             HStack {
                 Button(L("menu.open")) {
-                    openWindow(id: "main")
-                    NSApp.activate(ignoringOtherApps: true)
+                    MainWindow.open = { openWindow(id: "main") }
+                    MainWindow.show()
                 }
                 .keyboardShortcut(.defaultAction)
                 Spacer()

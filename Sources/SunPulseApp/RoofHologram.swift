@@ -278,6 +278,9 @@ extension PanelOrientation.Facing {
 enum RoofColorMode: String, CaseIterable, Identifiable { case power, energy, confidence
     var id: String { rawValue }
     var title: String { LD("roof.mode." + rawValue) }
+    var icon: String {
+        switch self { case .power: "bolt.fill"; case .energy: "sun.max.fill"; case .confidence: "checkmark.seal" }
+    }
 }
 
 /// What a frame shows: per-panel power and energy at the displayed time.
@@ -338,6 +341,7 @@ struct RoofRenderer {
     func draw(_ ctx: inout GraphicsContext) {
         if layer == .dynamic {
             drawScanRing(&ctx)
+            drawSunGlow(&ctx)
             drawCurrents(&ctx)
             if let pvs = geo.pvs6 { drawStatusLight(&ctx, pvs) }
             return
@@ -443,9 +447,23 @@ struct RoofRenderer {
             var ray = Path(); ray.move(to: c); ray.addLine(to: p(target))
             ctx.stroke(ray, with: .color(pal.goldBright.opacity(0.12)), lineWidth: 1)
         }
-        for (r, a) in [(26.0, 0.10), (17.0, 0.18), (10.0, 0.9)] {
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
-                     with: .color((r < 11 ? pal.goldBright : pal.gold).opacity(a)))
+        // The halo breathes in the dynamic layer; still (drawn here) when idle layers are merged.
+        if layer == .all { drawSunGlow(&ctx) }
+        ctx.fill(Path(ellipseIn: CGRect(x: c.x - 10, y: c.y - 10, width: 20, height: 20)), with: .color(pal.goldBright.opacity(0.9)))
+    }
+
+    func sunPoint() -> CGPoint? {
+        guard !frame.night else { return nil }
+        let el = frame.sun.elevation * .pi / 180, az = frame.sun.azimuth * .pi / 180
+        return p(V3(x: 13 * cos(el) * sin(az), y: 13 * cos(el) * cos(az), z: 13 * sin(el)))
+    }
+
+    func drawSunGlow(_ ctx: inout GraphicsContext) {
+        guard let c = sunPoint() else { return }
+        let k = motion ? 1 + 0.08 * sin(t * 2 * .pi / 3) : 1 // slow 3 s breath
+        for (r, a) in [(26.0, 0.10), (17.0, 0.18)] {
+            let rr = r * k
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: 2 * rr, height: 2 * rr)), with: .color(pal.gold.opacity(a)))
         }
     }
 
@@ -617,32 +635,44 @@ struct RoofRenderer {
         }
     }
 
-    /// Current lines: a dark base, then a dash flowing toward the junction box. A segment's width
-    /// and brightness follow the power gathered before it; the speed is one per string (its total).
-    /// The dash offset runs on along the screen length, so it does not jump at the joints.
+    /// Current lines: a translucent base line (static layer) with a dot-dash flowing toward the
+    /// junction box on top (dynamic layer). A segment's width and brightness follow the power gathered
+    /// before it; the speed is one per string (its total) and continuous, so it never locks to the
+    /// frame rate. The phase is computed from the clock (not accumulated per frame) and reduced
+    /// modulo the dash period, and the offset runs on along the screen length across joints.
     func drawCurrents(_ ctx: inout GraphicsContext) {
         let total = frame.totalKW
+        let dash: [CGFloat] = [3, 9], period = 12.0
+        // Light mode: deep amber base, bright gold dots with a thin dark edge for contrast.
+        let baseColor = pal.dark ? pal.gold.opacity(0.22) : HoloPalette(dark: false).hex(0xB45309, 0.45)
+        let dotColor = pal.dark ? pal.goldBright : HoloPalette(dark: false).hex(0xFFC83D)
+        let edge = HoloPalette(dark: false).hex(0x4A2C00, 0.75)
         func flow(_ pts: [V3], cum: [Double], ratedKW: Double, speedFrac: Double, base: Double) {
             guard pts.count > 1 else { return }
             if layer != .dynamic {
-                ctx.stroke(polyline(pts), with: .color(pal.gold.opacity(pal.dark ? 0.22 : 0.3)), lineWidth: base + 1)
+                ctx.stroke(polyline(pts), with: .color(baseColor), lineWidth: base + 1)
             }
             guard !frame.night, speedFrac > 0.003 else { return }
-            let speed = motion ? 14 + 60 * min(1, speedFrac) : 0
+            let speed = motion ? 17.3 + 61.7 * min(1, speedFrac) : 0 // px/s
+            let phase0 = (t * speed).truncatingRemainder(dividingBy: period)
             var length = 0.0
             for i in 0..<(pts.count - 1) {
                 let a = p(pts[i]), b = p(pts[i + 1])
                 let f = min(1, max(0, cum[i] / max(0.05, ratedKW)))
+                defer { length += hypot(b.x - a.x, b.y - a.y) }
+                guard f > 0.002 else { continue }
                 var seg = Path(); seg.move(to: a); seg.addLine(to: b)
-                if f > 0.002 {
-                    if layer != .dynamic {
-                        ctx.stroke(seg, with: .color(pal.goldBright.opacity(0.08 + 0.25 * f)), style: StrokeStyle(lineWidth: base + 2 + 5 * f, lineCap: .round))
-                    }
-                    if layer != .base { ctx.stroke(seg, with: .color(pal.goldBright.opacity(0.45 + 0.55 * f)),
-                               style: StrokeStyle(lineWidth: base * (0.5 + 1.2 * f), lineCap: .round, dash: [7, 9],
-                                                  dashPhase: CGFloat(length - t * speed))) }
+                if layer != .dynamic && pal.dark {
+                    ctx.stroke(seg, with: .color(pal.goldBright.opacity(0.08 + 0.25 * f)), style: StrokeStyle(lineWidth: base + 2 + 5 * f, lineCap: .round))
                 }
-                length += hypot(b.x - a.x, b.y - a.y)
+                guard layer != .base else { continue }
+                let w = base * (0.7 + 1.2 * f)
+                let phase = CGFloat((length - phase0).truncatingRemainder(dividingBy: period) + period)
+                if !pal.dark {
+                    ctx.stroke(seg, with: .color(edge), style: StrokeStyle(lineWidth: w + 1.4, lineCap: .round, dash: dash, dashPhase: phase))
+                }
+                ctx.stroke(seg, with: .color(dotColor.opacity(0.55 + 0.45 * f)),
+                           style: StrokeStyle(lineWidth: w, lineCap: .round, dash: dash, dashPhase: phase))
             }
         }
         for c in geo.circuits {
@@ -653,6 +683,55 @@ struct RoofRenderer {
         }
         let rated = max(0.3, Double(geo.panels.count) * Self.nameplateKW)
         flow(geo.trunk, cum: Array(repeating: total, count: geo.trunk.count), ratedKW: rated, speedFrac: total / rated, base: 3)
+    }
+
+    /// The idle animation as Core Animation layers (see `RoofFlowLayer`): the same dot-dashes,
+    /// scan ring, status light and sun halo the `.dynamic` canvas layer would draw.
+    func flowScene() -> FlowScene {
+        var scene = FlowScene()
+        guard motion else { return scene }
+        let ringPts = (0..<96).map { i -> CGPoint in
+            let a = Double(i) / 96 * 2 * .pi
+            return p(V3(x: Self.R * sin(a), y: Self.R * cos(a), z: 0))
+        }
+        let c = p(V3(x: 0, y: 0, z: 0))
+        scene.ring = .init(center: c, points: ringPts.map { CGPoint(x: $0.x - c.x, y: $0.y - c.y) }, color: pal.cyan.opacity(0.45).cg)
+        if let s = sunPoint() { scene.halo = .init(center: s, color: pal.gold.cg) }
+        if let box = geo.pvs6 {
+            let on = !frame.isLive || frame.gatewayOnline
+            let face = box.alongY ? V3(x: box.center.x - box.halfOut - 0.01, y: box.center.y, z: box.zHigh - 0.15)
+                                  : V3(x: box.center.x, y: box.center.y - box.halfOut - 0.01, z: box.zHigh - 0.15)
+            scene.light = .init(point: p(face), color: (on ? pal.green : pal.red).cg, blinks: on)
+        }
+        guard !frame.night else { return scene }
+        let period = Double(FlowScene.period)
+        let dotColor = pal.dark ? pal.goldBright : HoloPalette(dark: false).hex(0xFFC83D)
+        let edge: CGColor? = pal.dark ? nil : HoloPalette(dark: false).hex(0x4A2C00, 0.75).cg
+        func flow(_ pts: [V3], cum: [Double], ratedKW: Double, speedFrac: Double, base: Double) {
+            guard pts.count > 1, speedFrac > 0.003 else { return }
+            // Rounded to 0.5 px/s so small power changes do not rebuild the layers.
+            let speed = ((17.3 + 61.7 * min(1, speedFrac)) * 2).rounded() / 2
+            var length = 0.0
+            for i in 0..<(pts.count - 1) {
+                let a = p(pts[i]), b = p(pts[i + 1])
+                let f = min(1, max(0, cum[i] / max(0.05, ratedKW)))
+                defer { length += hypot(b.x - a.x, b.y - a.y) }
+                guard f > 0.002 else { continue }
+                let fq = (f * 20).rounded() / 20
+                scene.segments.append(.init(a: a, b: b, width: base * (0.7 + 1.2 * fq),
+                                            color: dotColor.opacity(0.55 + 0.45 * fq).cg, edge: edge,
+                                            phase: CGFloat(length.truncatingRemainder(dividingBy: period)), speed: speed))
+            }
+        }
+        for c in geo.circuits {
+            var acc = 0.0
+            let cum = c.adds.map { s -> Double in if let s { acc += frame.kW[s] ?? 0 }; return acc }
+            let rated = Double(max(1, c.serials.count)) * Self.nameplateKW
+            flow(c.vertices, cum: cum, ratedKW: rated, speedFrac: acc / rated, base: 1.6)
+        }
+        let rated = max(0.3, Double(geo.panels.count) * Self.nameplateKW)
+        flow(geo.trunk, cum: Array(repeating: frame.totalKW, count: geo.trunk.count), ratedKW: rated, speedFrac: frame.totalKW / rated, base: 3)
+        return scene
     }
 
     /// Selected unconfirmed panel: dashed arcs to arrays of other orientations it might belong to.

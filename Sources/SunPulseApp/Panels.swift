@@ -434,7 +434,7 @@ struct PanelInspector: View {
                 } else if panel.status == .offline {
                     warning(L("panels.offlineWarning.title"), L("panels.offlineWarning.detail"), "panel.silent", T.alert)
                 }
-                PanelOrientationSection(serial: panel.id, peak: detail.today.max(by: { $0.kW < $1.kW }).flatMap { $0.kW > 0 ? ($0.date, $0.kW) : nil })
+                PanelOrientationSection(serial: panel.id, panel: panel, today: detail.today)
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                     serialRow(inv.serial)
                     kv(L("panels.col.status"), panel.status.title)

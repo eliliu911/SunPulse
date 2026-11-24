@@ -113,6 +113,7 @@ struct RootView: View {
         .background(WindowChrome { visible in
             if model.windowVisible != visible { model.windowVisible = visible }
         })
+        .modifier(MainWindowOpener())
         .navigationTitle("SunPulse")
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -156,6 +157,7 @@ struct WindowChrome: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let w = window, !done else { return }
             done = true // configure once; re-setting window properties on every update loops SwiftUI
+            guard MainWindow.adopt(w) else { return }
             w.styleMask.insert(.fullSizeContentView)
             w.titlebarAppearsTransparent = true
             w.titlebarSeparatorStyle = .none

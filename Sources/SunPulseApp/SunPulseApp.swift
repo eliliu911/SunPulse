@@ -57,7 +57,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// Dock icon (or `open` of the running app) brings back the one main window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard MainWindow.open != nil || MainWindow.exists else { return true }
+        MainWindow.show()
+        return false
+    }
+
+    /// The menu bar item keeps running when the window is closed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Older versions saved window restoration state, which reopened every stacked window.
+        UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
         // Running from `swift run` has no Info.plist; make sure we get a Dock icon and menus.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -77,7 +89,9 @@ struct SunPulseApp: App {
     @State private var updater = Updater()
 
     var body: some Scene {
-        WindowGroup(id: "main") {
+        // A single-window scene: opening it again fronts the existing window (a WindowGroup made a
+        // new one each time, and window restoration brought them all back after an update).
+        Window("SunPulse", id: "main") {
             RootView()
                 .environment(model)
                 .environment(service)
@@ -95,6 +109,7 @@ struct SunPulseApp: App {
         }
         .defaultSize(width: 1280, height: 800)
         .commands {
+            CommandGroup(replacing: .newItem) {} // no "New Window" (⌘N)
             CommandGroup(replacing: .appInfo) {
                 Button(L("menu.about")) { AppVersion.showAboutPanel() }
             }
@@ -112,6 +127,7 @@ struct SunPulseApp: App {
             MenuBarView().environment(model).environment(updater).task { model.start(); updater.start() }
         } label: {
             MenuBarLabel(store: menuBarImage)
+                .modifier(MainWindowOpener())
                 .task { menuBarImage.attach(model); model.start() }
         }
         .menuBarExtraStyle(.window)

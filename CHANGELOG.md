@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.7.2] - 2026-11-24
+
+### 简体中文
+- 修复扫描环卡顿；电流线恢复虚线流动动画（浅色模式也清晰）。动画有了自己的时钟：只要窗口看得见就一直走，不再因为 SunPulse 不是当前 App 或没有操作而停下；窗口被遮挡、隐藏或开启“减少动态效果”时才暂停。
+- 修复同时出现多个主窗口。主窗口改为单窗口：点 Dock 图标、菜单栏“打开 SunPulse”、更新后重启都只会把已有窗口拿到前面（最小化的会还原），没有窗口时才新建；去掉了“新建窗口”（⌘N）。窗口位置和大小仍会记住。
+- 屋顶全息图右侧栏与顶部控件应用统一样式：电路、阵列汇总、操作分成三张小卡片；阵列表格带朝向色点、功率单位和“已确认 x/y”；视图和着色模式改为胶囊分段控件；顶部统计改为小卡。检查器的“方位”部分加了功率、今日、达峰、温度四格和当日曲线。
+
+### English
+- Fixed the scan ring stalling; the current lines flow as dot-dashes again (clearly in light mode too). The animation has its own clock: it runs whenever the window can be seen, no longer stopping when SunPulse isn't the frontmost app or nobody is interacting; it pauses only when the window is covered or hidden, or with Reduce Motion.
+- Fixed several main windows appearing at once. The main window is now a single window: the Dock icon, the menu bar's Open SunPulse and the relaunch after an update bring the existing window to the front (restoring it if minimised) and only create one when there is none; New Window (⌘N) is gone. The window's position and size are still remembered.
+- The roof view's side column and header controls use the app's styling: circuits, array summary and actions as three small cards; the array table shows facing colour dots, power with its unit and "confirmed x/y"; view and colour mode are capsule segmented controls; the header figures are small stat cards. The inspector's Orientation section adds power, today, peak and temperature tiles and today's curve.
+
 ## [0.7.1] - 2026-11-23
 
 ### 简体中文

@@ -9,11 +9,15 @@ struct RoofHologramCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.controlActiveState) private var activeState
+    /// The window is on screen (not minimised, hidden or fully covered).
+    @State private var windowVisible = true
 
     enum ViewMode: String, CaseIterable, Identifiable { case top, perspective, orbit
         var id: String { rawValue }
         var title: String { LD("roof.view." + rawValue) }
+        var icon: String {
+            switch self { case .top: "square.dashed"; case .perspective: "cube"; case .orbit: "rotate.3d" }
+        }
     }
 
     @State private var camera = RoofCameraBox()
@@ -77,32 +81,36 @@ struct RoofHologramCard: View {
     var header: some View {
         let frame = makeFrame()
         let confirmed = model.orientations.filter(\.confirmed).count
-        return HStack(spacing: 10) {
-            CardTitle(text: L("roof.title"))
-            Spacer()
-            stat(L("roof.stat.power"), frame.night ? "—" : frame.totalKW.fixed(2), "kW", T.solar)
-            stat(L("roof.stat.today"), frame.kWh.values.reduce(0, +).fixed(2), "kWh", T.export)
-            stat(L("roof.stat.confirmed"), "\(confirmed)", "/ \(max(model.orientations.count, model.panelSummary.panels.count))", T.text)
-            Picker("", selection: Binding(get: { viewMode }, set: { setView($0) })) {
-                ForEach(ViewMode.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Picker("", selection: $modeRaw) {
-                ForEach(RoofColorMode.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            .labelsHidden().fixedSize()
+        let views = ViewMode.allCases.map { CapsuleSegments<ViewMode>.Item(value: $0, title: $0.title, icon: $0.icon) }
+        let modes = RoofColorMode.allCases.map { CapsuleSegments<String>.Item(value: $0.rawValue, title: $0.title, icon: $0.icon) }
+        let viewBinding = Binding(get: { viewMode }, set: { setView($0) })
+        let stats = HStack(spacing: 8) {
+            StatTile(label: L("roof.stat.power"), value: frame.night ? "—" : frame.totalKW.fixed(2), unit: "kW", color: T.solar)
+            StatTile(label: L("roof.stat.today"), value: frame.kWh.values.reduce(0, +).fixed(2), unit: "kWh", color: T.export)
+            StatTile(label: L("roof.stat.confirmed"), value: "\(confirmed)",
+                     unit: "/ \(max(model.orientations.count, model.panelSummary.panels.count))", color: T.text)
         }
-    }
-
-    func stat(_ title: String, _ value: String, _ unit: String, _ color: Color) -> some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            Text(title).font(.system(size: 9)).foregroundStyle(T.text3)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(T.mono(13, .semibold)).foregroundStyle(color)
-                Text(unit).font(T.mono(9)).foregroundStyle(T.text3)
+        // Full labels when there is room; otherwise icons with tooltips, then a second row.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
+                CapsuleSegments(items: views, selection: viewBinding)
+                CapsuleSegments(items: modes, selection: $modeRaw)
+            }
+            HStack(spacing: 10) {
+                CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
+                CapsuleSegments(items: views, selection: viewBinding, compact: true)
+                CapsuleSegments(items: modes, selection: $modeRaw, compact: true)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) { CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats }
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    CapsuleSegments(items: views, selection: viewBinding)
+                    CapsuleSegments(items: modes, selection: $modeRaw)
+                }
             }
         }
-        .padding(.trailing, 6)
     }
 
     // MARK: Hologram
@@ -114,10 +122,10 @@ struct RoofHologramCard: View {
         let labels = Dictionary(model.panelSummary.panels.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
         let track = sunTrack()
         let animating = fast || playing || (camera.orbit && !reduceMotion)
-        // Idle: a slow tick for the current flow and the status light; nothing at all with Reduce
-        // Motion or at night (the view then redraws only when its data changes).
-        // …and none while the window is in the background.
-        let idleFlow = !reduceMotion && !frame.night && activeState != .inactive
+        // The moving parts (scan ring, current flow, status light, sun halo) run on their own clock
+        // whenever the window can be seen — whether or not anyone is interacting or the app is
+        // frontmost — and stop only when the window is hidden / covered or with Reduce Motion.
+        let dynamicPaused = reduceMotion || !windowVisible
         let selected = model.selectedPanel
         func renderer(_ size: CGSize, _ t: Date, _ layer: RoofRenderer.Layer) -> RoofRenderer {
             var r = RoofRenderer(geo: geo, cam: camera.current, size: size, pal: pal, frame: frame, mode: mode,
@@ -142,18 +150,10 @@ struct RoofHologramCard: View {
                         camera.step(Date(), instant: true)
                         var c = ctx; renderer(size, Date(), .base).draw(&c)
                     }
-                    if idleFlow {
-                        TimelineView(.animation(minimumInterval: 1.0 / 6, paused: false)) { tl in
-                            Canvas { ctx, size in var c = ctx; renderer(size, tl.date, .dynamic).draw(&c) }
-                        }
-                    } else if !reduceMotion, geo.pvs6 != nil, frame.isLive {
-                        // Night: just the status light, once a second.
-                        TimelineView(.periodic(from: .now, by: 0.5)) { tl in
-                            Canvas { ctx, size in
-                                var r = renderer(size, tl.date, .dynamic); r.frame.totalKW = 0
-                                var c = ctx; if let pvs = geo.pvs6 { r.drawStatusLight(&c, pvs) }
-                            }
-                        }
+                    // The moving parts run as Core Animation layers in the window server: no
+                    // per-frame work in the app, smooth at the display rate, nothing while covered.
+                    if !dynamicPaused {
+                        RoofFlowLayer(scene: renderer(box.size, Date(), .dynamic).flowScene())
                     }
                 }
             }
@@ -174,6 +174,7 @@ struct RoofHologramCard: View {
                 if let hit = r.hit(v.location) { model.selectedPanel = hit } else { model.selectedPanel = nil }
             })
             .onHover { h in hovering = h; installScrollMonitor() }
+            .background(WindowVisibility(visible: $windowVisible))
         }
     }
 
@@ -222,63 +223,88 @@ struct RoofHologramCard: View {
 
     func sideColumn(_ geo: RoofGeometry) -> some View {
         let frame = makeFrame()
+        let pal = HoloPalette(dark: scheme == .dark)
+        func watts(_ serials: [String]) -> Double { serials.reduce(0) { $0 + (frame.kW[$1] ?? 0) } * 1000 }
+        let high = model.orientations.filter { !$0.confirmed && model.confidence($0) >= 0.9 }.count
         return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                CardTitle(text: L("roof.circuit"))
-                ForEach(geo.circuits, id: \.name) { c in
-                    let w = c.serials.reduce(0) { $0 + (frame.kW[$1] ?? 0) } * 1000
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(String(format: L("roof.circuit.name"), c.name)).font(.system(size: 12, weight: .semibold))
-                            if c.inferred { Text(L("roof.inferred")).font(.system(size: 9)).foregroundStyle(T.warn) }
-                            Spacer()
-                            Text("\(Int(w.rounded())) W").font(T.mono(11, .semibold)).foregroundStyle(T.solar)
+            // Circuits
+            VStack(alignment: .leading, spacing: 10) {
+                SubCardTitle(text: L("roof.circuit"))
+                ForEach(Array(geo.circuits.enumerated()), id: \.element.name) { i, c in
+                    let w = watts(c.serials)
+                    if i > 0 { Rectangle().fill(T.stroke).frame(height: 0.5) }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(String(format: L("roof.circuit.name"), c.name)).font(.system(size: 12.5, weight: .semibold))
+                            if c.inferred { OutlineTag(text: L("roof.inferred")) }
+                            Spacer(minLength: 4)
+                            Text(frame.night ? "—" : "\(Int(w.rounded()))").font(T.mono(17, .semibold)).foregroundStyle(T.solar)
+                            + Text(frame.night ? "" : " W").font(T.mono(10)).foregroundStyle(T.text3)
                         }
-                        HStack {
+                        HStack(alignment: .firstTextBaseline) {
                             Text(c.arrays.joined(separator: " → ")).font(T.mono(9.5)).foregroundStyle(T.text2)
-                            Spacer()
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 6)
                             Text(String(format: L("roof.circuit.panels"), c.serials.count) + " · " + (w / geo.acVolts).fixed(2) + " A")
-                                .font(T.mono(9.5)).foregroundStyle(T.text2)
+                                .font(T.mono(9.5)).foregroundStyle(T.text2).fixedSize()
                         }
                     }
                 }
-                Text(L("roof.circuit.source")).font(.system(size: 9.5)).foregroundStyle(T.text3).fixedSize(horizontal: false, vertical: true)
+                Text(L("roof.circuit.source")).font(.system(size: 9.5)).foregroundStyle(T.text3)
+                    .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
             }
-            Divider().overlay(T.stroke)
-            VStack(alignment: .leading, spacing: 6) {
-                CardTitle(text: L("roof.arrays"))
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+            .subCard()
+            // Array summary table
+            VStack(alignment: .leading, spacing: 8) {
+                SubCardTitle(text: L("roof.arrays"))
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 0) {
                     GridRow {
-                        Text(L("roof.col.array")); Text(L("roof.col.facing")); Text(L("roof.col.count")).gridColumnAlignment(.trailing)
-                        Text("W").gridColumnAlignment(.trailing); Text(L("roof.col.confirmed")).gridColumnAlignment(.trailing)
+                        Text(L("roof.col.array")); Text(L("roof.col.facing"))
+                        Text(L("roof.col.count")).gridColumnAlignment(.trailing)
+                        Text(L("roof.col.power")).gridColumnAlignment(.trailing)
+                        Text(L("roof.col.confirmed")).gridColumnAlignment(.trailing)
                     }
-                    .font(.system(size: 9)).foregroundStyle(T.text3)
+                    .font(.system(size: 9)).foregroundStyle(T.text3).padding(.bottom, 5)
                     ForEach(model.roofLayout?.arrays ?? [], id: \.group) { a in
                         let rows = model.orientations.filter { $0.array == a.group }
+                        let f = PanelOrientation.Facing(azimuth: a.azimuth)
+                        Rectangle().fill(T.stroke).frame(height: 0.5).gridCellUnsizedAxes(.horizontal)
                         GridRow {
-                            Text(a.group).font(T.mono(10, .medium))
-                            Text(PanelOrientation.Facing(azimuth: a.azimuth)?.title ?? "—").font(.system(size: 10))
-                            Text("\(rows.count)").font(T.mono(10))
-                            Text("\(Int((rows.reduce(0) { $0 + (frame.kW[$1.serial] ?? 0) } * 1000).rounded()))").font(T.mono(10))
-                            Text("\(rows.filter(\.confirmed).count)").font(T.mono(10))
+                            Text(a.group).font(T.mono(10.5, .medium))
+                            HStack(spacing: 4) {
+                                Circle().fill(f.map { pal.facing($0) } ?? T.text3).frame(width: 6, height: 6)
+                                Text(f?.title ?? "—").font(.system(size: 10.5))
+                            }
+                            Text("\(rows.count)").font(T.mono(10.5))
+                            Text(frame.night ? "—" : "\(Int(watts(rows.map(\.serial)).rounded())) W").font(T.mono(10.5))
+                                .foregroundStyle(frame.night ? T.text3 : T.text)
+                            Text("\(rows.filter(\.confirmed).count)/\(rows.count)").font(T.mono(10.5))
                         }
+                        .padding(.vertical, 5)
                     }
                 }
+                .monospacedDigit()
                 Text(L("roof.slotOrder")).font(.system(size: 9.5)).foregroundStyle(T.text3)
+                    .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
             }
-            Divider().overlay(T.stroke)
-            VStack(alignment: .leading, spacing: 6) {
-                let high = model.orientations.filter { !$0.confirmed && model.confidence($0) >= 0.9 }.count
-                Button { model.acceptHighConfidence() } label: {
-                    Label(String(format: L("roof.acceptHigh"), high), systemImage: "checkmark.seal")
+            .subCard()
+            // Actions
+            VStack(alignment: .leading, spacing: 10) {
+                SubCardTitle(text: L("roof.actions"))
+                WrapLayout(spacing: 8) {
+                    Button { model.acceptHighConfidence() } label: {
+                        Label(String(format: L("roof.acceptHigh"), high), systemImage: "checkmark.seal.fill")
+                    }
+                    .buttonStyle(HoloButtonStyle(primary: true))
+                    .disabled(high == 0)
+                    Button { model.clearConfirmations() } label: {
+                        Label(L("roof.clear"), systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(HoloButtonStyle(primary: false))
+                    .disabled(!model.orientations.contains(where: \.confirmed))
                 }
-                .disabled(high == 0)
-                Button(role: .destructive) { model.clearConfirmations() } label: {
-                    Label(L("roof.clear"), systemImage: "arrow.uturn.backward")
-                }
-                .disabled(!model.orientations.contains(where: \.confirmed))
             }
-            .controlSize(.small)
+            .subCard()
             Spacer(minLength: 0)
         }
     }
@@ -512,78 +538,141 @@ struct RoofHologramCard: View {
     }
 }
 
-/// Inspector section for the selected panel: inferred array, probabilities, confirm / move.
+/// Inspector section for the selected panel: inferred array, probabilities, four figures, today's
+/// curve, confirm / move.
 struct PanelOrientationSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
     var serial: String
-    var peak: (Date, Double)?
+    var panel: PanelInfo?
+    var today: [APIInverterPoint] = []
 
     var body: some View {
         if let o = model.orientations.first(where: { $0.serial == serial }) {
             let conf = model.confidence(o)
             let facing = model.facing(ofArray: o.array)
-            VStack(alignment: .leading, spacing: 8) {
+            let pal = HoloPalette(dark: scheme == .dark)
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    CardTitle(text: L("roof.inspector.title"))
+                    SubCardTitle(text: L("roof.inspector.title"))
                     Spacer()
-                    Text(o.confirmed ? L("roof.conf.confirmed") : L("roof.inferred"))
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill((o.confirmed ? T.export : T.warn).opacity(0.16)))
-                        .foregroundStyle(o.confirmed ? T.export : T.warn)
+                    if o.confirmed { OutlineTag(text: L("roof.conf.confirmed"), color: T.export) }
+                    else { OutlineTag(text: L("roof.inferred")) }
                 }
                 HStack(alignment: .firstTextBaseline) {
                     // Arrays of the same orientation cannot be told apart by the sun: show them together.
                     let same = (model.roofLayout?.arrays ?? []).filter { PanelOrientation.Facing(azimuth: $0.azimuth) == facing }.map(\.group)
-                    Text(Self.arrayTitle(same.count > 1 ? same.joined(separator: " / ") : o.array, facing)).font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 5) {
+                        if let facing { Circle().fill(pal.facing(facing)).frame(width: 7, height: 7) }
+                        Text(Self.arrayTitle(same.count > 1 ? same.joined(separator: " / ") : o.array, facing)).font(.system(size: 13, weight: .semibold))
+                    }
                     Spacer()
-                    Text("\(Int((conf * 100).rounded()))%").font(T.mono(13, .semibold))
-                        .foregroundStyle(o.confirmed ? T.export : conf >= 0.9 ? T.export : conf >= 0.7 ? T.solar : T.alert)
+                    Text("\(Int((conf * 100).rounded()))%").font(T.mono(15, .semibold))
+                        .foregroundStyle(pal.confidence(conf, confirmed: o.confirmed))
                 }
-                ForEach(PanelOrientation.Facing.allCases, id: \.self) { f in
-                    let p = o.probability(f)
-                    HStack(spacing: 6) {
-                        Text(f.title).font(.system(size: 10)).frame(width: 22, alignment: .leading)
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(T.track)
-                                Capsule().fill(Self.color(f)).frame(width: max(2, g.size.width * p))
+                VStack(spacing: 5) {
+                    ForEach(PanelOrientation.Facing.allCases, id: \.self) { f in
+                        let p = o.probability(f)
+                        HStack(spacing: 6) {
+                            Text(f.title).font(.system(size: 10)).foregroundStyle(T.text2).frame(width: 22, alignment: .leading)
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(T.track)
+                                    Capsule().fill(pal.facing(f)).frame(width: max(2, g.size.width * p))
+                                }
                             }
+                            .frame(height: 6)
+                            Text("\(Int((p * 100).rounded()))%").font(T.mono(10)).foregroundStyle(T.text2).frame(width: 34, alignment: .trailing)
                         }
-                        .frame(height: 6)
-                        Text("\(Int((p * 100).rounded()))%").font(T.mono(10)).frame(width: 34, alignment: .trailing)
                     }
                 }
-                if let (t, kw) = peak {
-                    Text(String(format: L("roof.inspector.peak"), Clock.hm(t), (kw * 1000).fixed(0)))
-                        .font(.system(size: 10.5)).foregroundStyle(T.text2)
-                }
-                HStack {
+                metrics
+                if !today.isEmpty { curve(pal) }
+                HStack(spacing: 8) {
                     if !o.confirmed, let facing {
-                        Button(String(format: L("roof.confirmIn"), facing.title)) { model.confirmPanel(serial) }
+                        Button { model.confirmPanel(serial) } label: {
+                            Label(String(format: L("roof.confirmIn"), facing.title), systemImage: "checkmark.circle.fill")
+                        }
+                        .buttonStyle(HoloButtonStyle(primary: true))
                     }
-                    Menu(L("roof.moveTo")) {
+                    Menu {
                         ForEach(model.roofLayout?.arrays.filter { $0.group != o.array } ?? [], id: \.group) { a in
                             let f = PanelOrientation.Facing(azimuth: a.azimuth)
                             Button(Self.arrayTitle(a.group, f) + " · " + "\(Int((f.map { o.probability($0) } ?? 0) * 100))%") {
                                 model.movePanel(serial, to: a.group)
                             }
                         }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(L("roof.moveTo"))
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+                        }
                     }
+                    .menuStyle(.button).menuIndicator(.hidden)
+                    .buttonStyle(HoloButtonStyle(primary: false))
                     .fixedSize()
                 }
-                .controlSize(.small)
                 Text(L("roof.slotOrder")).font(.system(size: 9.5)).foregroundStyle(T.text3)
+                    .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
             }
+            .subCard()
+        }
+    }
+
+    /// Power, today, peak and temperature (heat-sink of the microinverter).
+    var metrics: some View {
+        let peak = today.max(by: { $0.kW < $1.kW }).flatMap { $0.kW > 0 ? $0 : nil }
+        let inv = panel?.inverter
+        return Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+            GridRow {
+                tile(L("roof.metric.power"), panel.map { $0.wattsText } ?? "—", "W", T.solar)
+                tile(L("roof.metric.today"), inv?.todayKWh.map { $0.fixed(2) } ?? "—", "kWh", T.export)
+            }
+            GridRow {
+                tile(L("roof.metric.peak"), peak.map { Clock.hm($0.date) } ?? "—", peak.map { (($0.kW * 1000).fixed(0)) + " W" } ?? "", T.text)
+                tile(L("roof.metric.temp"), inv?.heatsinkC.map { $0.fixed(0) } ?? "—", "°C", T.text)
+            }
+        }
+    }
+
+    func tile(_ label: String, _ value: String, _ unit: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.system(size: 9.5)).foregroundStyle(T.text3)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(T.mono(14, .semibold)).foregroundStyle(color)
+                Text(unit).font(T.mono(9)).foregroundStyle(T.text3)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(T.track))
+    }
+
+    /// Today's power as a small area curve over the whole day.
+    func curve(_ pal: HoloPalette) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("roof.metric.curve")).font(.system(size: 9.5)).foregroundStyle(T.text3)
+            GeometryReader { g in
+                let start = LocalDay.start(Date()).timeIntervalSinceReferenceDate
+                let top = max(0.05, today.map(\.kW).max() ?? 0)
+                let pts = today.map { CGPoint(x: g.size.width * ($0.date.timeIntervalSinceReferenceDate - start) / 86_400,
+                                               y: g.size.height * (1 - $0.kW / top)) }
+                let line = Path { p in p.addLines(pts) }
+                let area = Path { p in
+                    guard let f = pts.first, let l = pts.last else { return }
+                    p.move(to: CGPoint(x: f.x, y: g.size.height)); p.addLines(pts); p.addLine(to: CGPoint(x: l.x, y: g.size.height))
+                }
+                area.fill(LinearGradient(colors: [T.solar.opacity(0.35), T.solar.opacity(0)], startPoint: .top, endPoint: .bottom))
+                line.stroke(T.solar, lineWidth: 1.3)
+                Rectangle().fill(T.stroke).frame(height: 0.5).offset(y: g.size.height - 0.5)
+            }
+            .frame(height: 46)
         }
     }
 
     static func arrayTitle(_ array: String, _ f: PanelOrientation.Facing?) -> String {
         array + (f.map { " · " + $0.title } ?? "")
-    }
-
-    static func color(_ f: PanelOrientation.Facing) -> Color {
-        switch f { case .south: T.solar; case .west: Color(red: 0.31, green: 0.89, blue: 1); case .east: Color(red: 0.63, green: 0.52, blue: 1); case .north: T.export }
     }
 }
 
@@ -604,4 +693,38 @@ final class ScrollGate {
     var ownsGesture = false
     /// The roof view's frame in window coordinates.
     var frame: CGRect?
+}
+
+/// Reports whether the hosting window is visible on screen (occlusion state, app hidden).
+struct WindowVisibility: NSViewRepresentable {
+    @Binding var visible: Bool
+
+    final class Probe: NSView {
+        var onChange: ((Bool) -> Void)?
+        private var tokens: [NSObjectProtocol] = []
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver)
+            tokens = []
+            guard let window else { return }
+            let nc = NotificationCenter.default
+            let update: (Notification) -> Void = { [weak self] _ in self?.report() }
+            tokens.append(nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: update))
+            tokens.append(nc.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main, using: update))
+            tokens.append(nc.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main, using: update))
+            report()
+        }
+        func report() {
+            let v = (window?.occlusionState.contains(.visible) ?? false) && !NSApp.isHidden
+            onChange?(v)
+        }
+        deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let v = Probe()
+        v.onChange = { visible in DispatchQueue.main.async { if self.visible != visible { self.visible = visible } } }
+        return v
+    }
+    func updateNSView(_ nsView: Probe, context: Context) {}
 }
