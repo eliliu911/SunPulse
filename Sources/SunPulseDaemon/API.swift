@@ -84,7 +84,14 @@ public enum SunPulseAPI {
             Envelope(data: await collector?.currentStatus())
         }
         api.get("live") { _, _ in Envelope(data: try db.latestLive()) }
-        api.get("meters") { _, _ in Envelope(data: try db.latestMeters()) }
+        api.get("meters") { _, _ -> Envelope<[MeterRow]> in
+            let extras = await collector?.meterExtras ?? [:]
+            return Envelope(data: try db.latestMeters().map { m in
+                var m = m
+                if let x = extras[m.serial] { m.ctScaleFactor = x.ctScaleFactor; m.model = x.model.isEmpty ? nil : x.model }
+                return m
+            })
+        }
         // Full panel inventory, each with status producing | sleeping | low | offline.
         api.get("inverters") { _, _ in
             Envelope(data: try PanelInventory.rows(db: db, config: collector?.config ?? DaemonConfig(host: ""), now: now()))
@@ -97,7 +104,11 @@ public enum SunPulseAPI {
                 power: try db.inverterHistory(serial: serial, from: from, to: to, step: step),
                 daily: try db.panelDaily(serial: serial, from: db.dayString(from), to: db.dayString(to))))
         }
-        api.get("gateway") { _, _ in Envelope(data: try db.latestGateway()) }
+        api.get("gateway") { _, _ -> Envelope<GatewayRow?> in
+            var g = try db.latestGateway()
+            g?.serialMasked = await collector?.gatewaySerialMasked
+            return Envelope(data: g)
+        }
         // Suggested panel → array assignment (never applied here; the app asks the user).
         api.get("panels/assignment") { _, _ -> Envelope<AssignmentReport> in
             Envelope(data: try PanelAssignment.report(db: db, config: collector?.config ?? DaemonConfig(host: ""), now: now()))

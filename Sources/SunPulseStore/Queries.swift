@@ -46,6 +46,9 @@ public struct MeterRow: Codable, Sendable, Equatable {
     public var importedKWh: Double?
     public var exportedKWh: Double?
     public var netKWh: Double?
+    /// Live only (not stored): CT scale factor and meter model from the last device poll.
+    public var ctScaleFactor: Double?
+    public var model: String?
 }
 
 public struct InverterRow: Codable, Sendable, Equatable {
@@ -99,6 +102,8 @@ public struct GatewayRow: Codable, Sendable, Equatable {
     public var ramPercent: Double?
     public var flashPercent: Double?
     public var flashWearPercent: Double?
+    /// Live only (not stored): the gateway serial masked to its last 4 characters.
+    public var serialMasked: String?
 }
 
 public struct PowerPoint: Codable, Sendable, Equatable {

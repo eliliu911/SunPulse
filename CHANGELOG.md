@@ -9,11 +9,19 @@ without one. The app shows the latest entries in Settings › About.
 
 ### 简体中文
 - 网关与电表页改为统一网格：CPU、闪存磨损、时钟偏差三张卡等宽等高，时钟偏差卡与其他卡结构一致（含读取延迟曲线）；两张电表卡等高并与上方对齐。
-- 固件版本完整显示（窄窗口时换行，悬停可看全文）。
+- 固件版本完整显示（窗口窄时略缩小，悬停可看全文）。
+- 电表卡显示网关提供的全部电表数据：有功功率、视在功率（kVA）、无功功率（kvar）、功率因数，L1 / L2 的功率、相电压和电流，线电压、频率，累计购入 / 送出 / 净值，标题中显示电表类型和 CT 比例系数。
+- PVS6 卡显示型号、序列号（仅末 4 位）、固件、硬件版本、运行时间、CPU、内存，以及闪存、最近通信时间和轮询状态。
+- 面板详情显示完整序列号（可选中、可拷贝）；面板表格新增可选的“序列号”列（在表头菜单中打开），搜索可匹配完整序列号。
+- 面板“最近 7 天发电量”固定显示 7 天，柱宽固定，没有数据的日子显示占位。
 
 ### English
 - Gateway & Meters uses one grid: CPU, flash wear and clock offset cards share width and height, the clock card matches the others (with the latency sparkline), and the two meter cards line up with them at equal height.
-- The firmware version is shown in full (wraps in a narrow window; full text on hover).
+- The firmware version is shown in full (slightly smaller in a narrow window; full text on hover).
+- Meter cards show everything the gateway reports: real, apparent (kVA) and reactive (kvar) power, power factor, L1 / L2 power, voltage to neutral and current, line voltage, frequency, lifetime import / export / net, with the meter type and CT scale factor in the header.
+- The PVS6 card shows model, serial (last 4 only), firmware, hardware revision, uptime, CPU, memory, plus flash, last contact time and polling health.
+- The panel inspector shows the full serial (selectable, with a copy button); the panel table has an optional Serial column (column menu) and search matches the full serial.
+- A panel's "last 7 days" chart always shows 7 days with a fixed bar width; days without data get a placeholder.
 
 ## [0.5.1] - 2026-11-23
 

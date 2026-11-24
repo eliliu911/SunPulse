@@ -198,14 +198,17 @@ struct GatewayPage: View {
             // One grid: three equal columns of equal height on top; the meters below in two equal
             // columns with the same outer edges (each 1.5 of the top columns).
             EqualRow {
-                GatewayCard(title: L("gateway.cpu"), lines: [
-                    (L("gateway.firmware"), gw?.softwareVersion), (L("gateway.uptime"), gw?.uptimeSeconds.map(uptime)),
-                    (L("gateway.ram"), gw?.ramPercent.map { ($0 / 100).percent }), (L("gateway.model"), gw?.model)]) {
-                    ringFigure(fraction: (gw?.cpuPercent ?? 0) / 100, value: gw?.cpuPercent.map { ($0 / 100).percent } ?? "—", color: T.home)
+                GatewayCard(title: L("gateway.pvs"), lines: [
+                    (L("gateway.model"), gw?.model), (L("gateway.serial"), gw?.serialMasked),
+                    (L("gateway.firmware"), gw?.softwareVersion), (L("gateway.hardware"), gw?.hardwareVersion),
+                    (L("gateway.uptime"), gw?.uptimeSeconds.map(uptime)), (L("gateway.ram"), gw?.ramPercent.map { ($0 / 100).percent })]) {
+                    ringFigure(fraction: (gw?.cpuPercent ?? 0) / 100, value: gw?.cpuPercent.map { ($0 / 100).percent } ?? "—",
+                               color: T.home, caption: L("gateway.cpu"))
                 }
                 GatewayCard(title: L("gateway.flashWear"), lines: [
                     (L("gateway.threshold"), "80%"), (L("gateway.flash"), gw?.flashPercent.map { ($0 / 100).percent }),
-                    (L("gateway.session"), sessionState), (L("gateway.hardware"), gw?.hardwareVersion)]) {
+                    (L("gateway.session"), sessionState), (L("gateway.lastContact"), lastContact),
+                    (L("gateway.polling"), pollingHealth)]) {
                     ringFigure(fraction: (gw?.flashWearPercent ?? 0) / 100, value: gw?.flashWearPercent.map { ($0 / 100).percent } ?? "—",
                                color: (gw?.flashWearPercent ?? 0) >= 80 ? T.alert : T.export, threshold: 0.8)
                 }
@@ -233,14 +236,31 @@ struct GatewayPage: View {
         }
     }
 
-    func ringFigure(fraction: Double, value: String, color: Color, threshold: Double? = nil) -> some View {
+    /// Last successful read of live data, devices and gateway info (local time).
+    var lastContact: String? {
+        guard let st = model.status else { return nil }
+        let last = [st.live.lastSuccess, st.devices.lastSuccess, st.gateway.lastSuccess].compactMap { $0 }.max()
+        return last.map { Clock.hms(Date(timeIntervalSince1970: TimeInterval($0))) }
+    }
+
+    /// Polling health: all three polls answering, or how many consecutive failures.
+    var pollingHealth: String? {
+        guard let st = model.status else { return nil }
+        let failures = max(st.live.consecutiveFailures, st.devices.consecutiveFailures, st.gateway.consecutiveFailures)
+        return failures == 0 ? L("gateway.polling.ok") : String(format: L("gateway.polling.failing"), failures)
+    }
+
+    func ringFigure(fraction: Double, value: String, color: Color, threshold: Double? = nil, caption: String? = nil) -> some View {
         ZStack {
             Ring(fraction: fraction, color: color, lineWidth: 10)
             if let threshold {
                 Rectangle().fill(T.warn).frame(width: 2, height: 14).offset(y: -39)
                     .rotationEffect(.degrees(360 * threshold))
             }
-            Text(value).font(T.number(18))
+            VStack(spacing: 0) {
+                Text(value).font(T.number(18))
+                if let caption { Text(caption).font(.system(size: 9, weight: .medium)).foregroundStyle(T.text3) }
+            }
         }
     }
 
@@ -309,8 +329,10 @@ struct GatewayCard<Figure: View, Footer: View>: View {
                         ForEach(lines, id: \.0) { l in
                             GridRow(alignment: .firstTextBaseline) {
                                 Text(l.0).font(.system(size: 11)).foregroundStyle(T.text2).fixedSize()
+                                // One line (equal card heights); shrinks a little, then elides the
+                                // middle; the full value is in the tooltip and can be selected.
                                 Text(l.1 ?? "—").font(T.mono(11)).foregroundStyle(T.text)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
                                     .frame(minWidth: valueMinWidth, alignment: .leading)
                                     .help(l.1 ?? "")
                                     .textSelection(.enabled)
@@ -340,32 +362,80 @@ struct MeterCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 CardTitle(text: isProd ? L("meter.production") : meter.kind == "consumption" ? L("meter.consumption") : L("meter.unknown"))
+                if let ct = meter.ctScaleFactor {
+                    Text(String(format: L("meter.ct"), ct.fixed(0))).font(T.mono(10)).foregroundStyle(T.text2)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(T.track.opacity(0.6)))
+                        .help(L("meter.ct.help"))
+                }
                 Spacer()
                 Text("…" + meter.serial.suffix(4)).font(T.mono(10)).foregroundStyle(T.text3)
+                    .help(meter.model ?? "")
             }
-            BigNumber(value: meter.totalKW.fixed(3), unit: "kW", size: 26, color: color)
+            // Primary row: real, apparent and reactive power, power factor.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    BigNumber(value: meter.totalKW.fixed(3), unit: "kW", size: 26, color: color)
+                    Spacer(minLength: 0)
+                    figures
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    BigNumber(value: meter.totalKW.fixed(3), unit: "kW", size: 26, color: color)
+                    figures
+                }
+            }
+            // Per phase: L1 | L2.
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                row(L("meter.phases"), pair(meter.l1KW, meter.l2KW, 3, "kW"))
+                GridRow {
+                    Text("")
+                    Text("L1").font(T.mono(10, .semibold)).foregroundStyle(T.text3)
+                    Text("L2").font(T.mono(10, .semibold)).foregroundStyle(T.text3)
+                }
+                phaseRow(L("meter.phase.kw"), meter.l1KW, meter.l2KW, 3, "kW")
+                phaseRow(L("meter.phase.vn"), meter.l1nVolts, meter.l2nVolts, 1, "V")
+                phaseRow(L("meter.phase.a"), meter.l1Amps, meter.l2Amps, 2, "A")
+                Divider().overlay(T.stroke).gridCellUnsizedAxes(.horizontal)
                 row(L("meter.voltage"), meter.l12Volts.map { $0.fixed(1) + " V" })
-                row(L("meter.current"), pair(meter.l1Amps, meter.l2Amps, 2, "A"))
                 row(L("meter.frequency"), meter.frequencyHz.map { $0.fixed(2) + " Hz" })
-                row(L("meter.pf"), meter.powerFactor.map { $0.fixed(3) })
-                row(L("meter.imported"), meter.importedKWh.map { $0.fixed(1) + " kWh" })
-                row(L("meter.exported"), meter.exportedKWh.map { $0.fixed(1) + " kWh" })
-                row(L("meter.net"), meter.netKWh.map { $0.fixed(1) + " kWh" })
+                Divider().overlay(T.stroke).gridCellUnsizedAxes(.horizontal)
+                row(L("meter.imported"), meter.importedKWh.map { $0.fixed(2) + " kWh" })
+                row(L("meter.exported"), meter.exportedKWh.map { $0.fixed(2) + " kWh" })
+                row(L("meter.net"), meter.netKWh.map { $0.fixed(2) + " kWh" })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card()
     }
-    func pair(_ a: Double?, _ b: Double?, _ d: Int, _ u: String) -> String? {
-        guard a != nil || b != nil else { return nil }
-        return (a?.fixed(d) ?? "—") + " / " + (b?.fixed(d) ?? "—") + " " + u
+
+    private var figures: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            figure(L("meter.apparent"), meter.apparentKVA.map { $0.fixed(3) }, "kVA")
+            figure(L("meter.reactive"), meter.reactiveKVar.map { $0.fixed(3) }, "kvar")
+            figure(L("meter.pf"), meter.powerFactor.map { $0.fixed(3) }, nil)
+        }
+        .fixedSize()
     }
+
+    func figure(_ title: String, _ value: String?, _ unit: String?) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(title).font(.system(size: 10)).foregroundStyle(T.text3)
+            Text((value ?? "—") + (unit.map { " " + $0 } ?? "")).font(T.mono(12, .medium)).foregroundStyle(T.text)
+        }
+        .lineLimit(1)
+    }
+
+    func phaseRow(_ k: String, _ a: Double?, _ b: Double?, _ d: Int, _ u: String) -> some View {
+        GridRow {
+            Text(k).font(.system(size: 11)).foregroundStyle(T.text2)
+            Text(a.map { $0.fixed(d) + " " + u } ?? "—").font(T.mono(11)).foregroundStyle(T.text)
+            Text(b.map { $0.fixed(d) + " " + u } ?? "—").font(T.mono(11)).foregroundStyle(T.text)
+        }
+    }
+
     func row(_ k: String, _ v: String?) -> some View {
         GridRow {
             Text(k).font(.system(size: 11)).foregroundStyle(T.text2)
-            Text(v ?? "—").font(T.mono(11)).foregroundStyle(T.text)
+            Text(v ?? "—").font(T.mono(11)).foregroundStyle(T.text).gridCellColumns(2)
         }
     }
 }

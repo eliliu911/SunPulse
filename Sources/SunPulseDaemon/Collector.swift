@@ -68,6 +68,14 @@ public actor Collector {
     let clock: @Sendable () -> Date
     private(set) var status: CollectorStatus
     private var lastCounters: EnergyCounters?
+
+    /// Meter fields shown live but not stored (they never change between polls).
+    public struct MeterExtras: Sendable, Equatable { public var ctScaleFactor: Double?; public var model: String }
+    public private(set) var meterExtras: [String: MeterExtras] = [:]
+    public private(set) var gatewaySerialMasked: String?
+
+    /// "•••0799": serials leave the daemon masked to their last 4 characters.
+    public static func mask(_ serial: String) -> String { "•••" + serial.suffix(4) }
     private var lastRetention = Date.distantPast
     private var lastCheckpoint = Date.distantPast
     private(set) var maintenanceError: String?
@@ -111,7 +119,10 @@ public actor Collector {
     /// Meter samples every cycle; inverter samples only when the device report changed.
     public func pollDevices() async throws {
         let now = clock()
-        try db.insertMeters(try await source.meters(), at: now)
+        let meters = try await source.meters()
+        try db.insertMeters(meters, at: now)
+        meterExtras = Dictionary(meters.map { ($0.serial, MeterExtras(ctScaleFactor: $0.ctScaleFactor, model: $0.model)) },
+                                 uniquingKeysWith: { a, _ in a })
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
         try evaluatePanels(inverters, now: now)
@@ -166,6 +177,7 @@ public actor Collector {
         let now = clock()
         let g = try await source.gateway()
         try db.insertGateway(g, at: now)
+        gatewaySerialMasked = g.serial.map(Self.mask)
         if let wear = g.flashWearPercent, wear >= flashWearThreshold {
             try db.raiseAlert(AlertEvent(code: .gatewayFlashWear, level: .warning, deviceSerial: g.serial,
                                          params: ["percent": String(Int(wear))], raisedAt: now))

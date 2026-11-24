@@ -95,6 +95,9 @@ public struct APIMeter: Codable, Sendable, Equatable, Identifiable {
     public var importedKWh: Double?
     public var exportedKWh: Double?
     public var netKWh: Double?
+    /// sunpulsed ≥ 0.5.2 (live only): CT scale factor and meter model.
+    public var ctScaleFactor: Double?
+    public var model: String?
 }
 
 public struct APIInverter: Codable, Sendable, Equatable, Identifiable {
@@ -150,6 +153,8 @@ public struct APIGateway: Codable, Sendable, Equatable {
     public var ramPercent: Double?
     public var flashPercent: Double?
     public var flashWearPercent: Double?
+    /// sunpulsed ≥ 0.5.2: gateway serial masked to the last 4 characters.
+    public var serialMasked: String?
 }
 
 public struct APIPowerPoint: Codable, Sendable, Equatable, Identifiable {

@@ -224,11 +224,18 @@ struct PanelsPage: View {
     @State private var chip: GroupChip?
     @State private var search = ""
     @State private var sort = [KeyPathComparator(\Row.label)]
+    /// Column visibility / order from the table's column menu (the 序列号 column starts hidden).
+    @AppStorage("panels.columns") private var columnsData = Data()
+    private var columns: Binding<TableColumnCustomization<Row>> {
+        Binding(get: { (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: columnsData)) ?? TableColumnCustomization() },
+                set: { columnsData = (try? JSONEncoder().encode($0)) ?? Data() })
+    }
 
     struct Row: Identifiable {
         var info: PanelInfo
         var id: String { info.id }
         var label: String { info.label }
+        var serial: String { info.inverter.serial }
         var watts: Double { info.isReporting ? info.inverter.acKW * 1000 : -1 }
         var nameplate: Double? = nil
         /// Share of the panel nameplate now (−1 when not reporting or no nameplate set).
@@ -332,23 +339,29 @@ struct PanelsPage: View {
         let data = rows(s)
         return VStack(alignment: .leading, spacing: 10) {
             filterRow(s)
-            Table(data, selection: $model.selectedPanel, sortOrder: $sort) {
-                TableColumn(L("panels.col.panel"), value: \.label) { r in Text(r.label).font(T.mono(11, .semibold)) }.width(56)
-                TableColumn(L("panels.col.location"), value: \.groupKey) { r in Text(groupName(r.info.groupID, model.panelGroups)).foregroundStyle(T.text2) }.width(80)
-                TableColumn(L("panels.col.watts"), value: \.watts) { r in WattsCell(row: r, maxW: maxW) }.width(min: 110, ideal: 140)
-                TableColumn(L("panels.col.nameplate"), value: \.share) { r in
+            Table(data, selection: $model.selectedPanel, sortOrder: $sort, columnCustomization: columns) {
+                Group {
+                TableColumn(L("panels.col.panel"), value: \Row.label) { r in Text(r.label).font(T.mono(11, .semibold)) }.width(56).customizationID("panel")
+                TableColumn(L("panels.col.location"), value: \Row.groupKey) { r in Text(groupName(r.info.groupID, model.panelGroups)).foregroundStyle(T.text2) }.width(80).customizationID("location")
+                TableColumn(L("panels.col.watts"), value: \Row.watts) { r in WattsCell(row: r, maxW: maxW) }.width(min: 110, ideal: 140).customizationID("watts")
+                TableColumn(L("panels.col.nameplate"), value: \Row.share) { r in
                     Text(r.share >= 0 ? (r.share * 100).fixed(0) + " %" : "—").font(T.mono(11))
                         .foregroundStyle(r.share >= 0 ? T.text2 : T.text3)
                         .help(model.nameplateW.map { String(format: L("panels.col.nameplate.help"), Int($0)) } ?? L("panels.col.nameplate.none"))
-                }.width(64)
-                TableColumn(L("panels.col.dcV"), value: \.dcV) { r in LastKnown(value: r.info.inverter.dcVolts?.fixed(1), info: r.info) }.width(min: 70, ideal: 110)
-                TableColumn(L("panels.col.dcA"), value: \.dcA) { r in LastKnown(value: r.info.inverter.dcAmps?.fixed(2), info: r.info) }.width(min: 60, ideal: 80)
-                TableColumn(L("panels.temp"), value: \.temp) { r in Text(r.info.inverter.heatsinkC.map { $0.fixed(0) + " °C" } ?? "—").font(T.mono(11)) }.width(60)
-                TableColumn(L("panels.col.today"), value: \.today) { r in Text(r.info.inverter.todayKWh?.fixed(2) ?? "—").font(T.mono(11)) }.width(70)
-                TableColumn(L("panels.lifetime"), value: \.lifetime) { r in Text(r.info.inverter.lifetimeKWh?.fixed(0) ?? "—").font(T.mono(11)) }.width(80)
-                TableColumn(L("panels.col.status"), value: \.status) { r in
+                }.width(64).customizationID("nameplate")
+                }
+                Group {
+                TableColumn(L("panels.col.dcV"), value: \Row.dcV) { r in LastKnown(value: r.info.inverter.dcVolts?.fixed(1), info: r.info) }.width(min: 70, ideal: 110).customizationID("dcV")
+                TableColumn(L("panels.col.dcA"), value: \Row.dcA) { r in LastKnown(value: r.info.inverter.dcAmps?.fixed(2), info: r.info) }.width(min: 60, ideal: 80).customizationID("dcA")
+                TableColumn(L("panels.temp"), value: \Row.temp) { r in Text(r.info.inverter.heatsinkC.map { $0.fixed(0) + " °C" } ?? "—").font(T.mono(11)) }.width(60).customizationID("temp")
+                TableColumn(L("panels.col.today"), value: \Row.today) { r in Text(r.info.inverter.todayKWh?.fixed(2) ?? "—").font(T.mono(11)) }.width(70).customizationID("today")
+                TableColumn(L("panels.lifetime"), value: \Row.lifetime) { r in Text(r.info.inverter.lifetimeKWh?.fixed(0) ?? "—").font(T.mono(11)) }.width(80).customizationID("lifetime")
+                TableColumn(L("panels.col.status"), value: \Row.status) { r in
                     HStack(spacing: 5) { Circle().fill(r.info.status.color).frame(width: 6, height: 6); Text(r.info.status.title) }
-                }.width(70)
+                }.width(70).customizationID("status")
+                TableColumn(L("panels.serial"), value: \Row.serial) { r in Text(r.serial).font(T.mono(11)).textSelection(.enabled) }
+                    .width(min: 90, ideal: 130).customizationID("serial").defaultVisibility(.hidden)
+                }
             }
             .frame(minHeight: 320)
             .scrollContentBackground(.hidden)
@@ -400,8 +413,7 @@ struct PanelInspector: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(panel.label).font(T.number(24))
-                        Text("…" + String(inv.serial.suffix(4))).font(T.mono(10)).foregroundStyle(T.text3)
-                        GroupPicker(panel: panel)
+                        GroupPicker(panel: panel).labelsHidden().fixedSize()
                     }
                     Spacer()
                     Button { model.selectedPanel = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
@@ -423,6 +435,7 @@ struct PanelInspector: View {
                     warning(L("panels.offlineWarning.title"), L("panels.offlineWarning.detail"), "panel.silent", T.alert)
                 }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
+                    serialRow(inv.serial)
                     kv(L("panels.col.status"), panel.status.title)
                     kv(L("panels.lastReport"), Clock.hm(panel.lastReport) + (Calendar.current.isDateInToday(panel.lastReport) ? "" : " · " + panel.lastReport.formatted(.dateTime.month().day())))
                     kv(L("panels.col.dcV"), inv.dcVolts.map { $0.fixed(1) + " V" }, lastKnown: true)
@@ -464,15 +477,26 @@ struct PanelInspector: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     CardTitle(text: L("panels.week"))
-                    Chart(detail.daily) { d in
-                        BarMark(x: .value(L("history.period"), String(d.day.suffix(5))), y: .value("kWh", d.kWh), width: .ratio(0.6))
-                            .foregroundStyle(d.day == LocalDay.string(Date()) ? T.solarBright : T.solar).cornerRadius(3)
-                            .annotation(position: .top) { Text(d.kWh.fixed(1)).font(T.mono(8)).foregroundStyle(T.text3) }
+                    // Always the last 7 days with a fixed bar width; days without data keep their slot.
+                    let week = Self.lastSevenDays(detail.daily)
+                    Chart(week, id: \.day) { d in
+                        if let kWh = d.kWh {
+                            BarMark(x: .value(L("history.period"), String(d.day.suffix(5))), y: .value("kWh", kWh), width: .fixed(18))
+                                .foregroundStyle(d.day == LocalDay.string(Date()) ? T.solarBright : T.solar).cornerRadius(3)
+                                .annotation(position: .top) { Text(kWh.fixed(1)).font(T.mono(8)).foregroundStyle(T.text3) }
+                        } else {
+                            // Placeholder: a low grey stub, so the day reads as "no data", not as 0 kWh.
+                            BarMark(x: .value(L("history.period"), String(d.day.suffix(5))),
+                                    y: .value("kWh", max(0.1, (week.compactMap(\.kWh).max() ?? 0) * 1.2) * 0.03), width: .fixed(18))
+                                .foregroundStyle(T.track).cornerRadius(2)
+                                .annotation(position: .top) { Text("—").font(T.mono(8)).foregroundStyle(T.text3) }
+                        }
                     }
                     .chartYAxis(.hidden)
                     .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(T.text3) } }
                     .frame(height: 110)
                     .overlay { if detail.daily.isEmpty { Text(L("chart.empty")).font(.caption).foregroundStyle(T.text3) } }
+                    .chartYScale(domain: 0...max(0.1, (week.compactMap(\.kWh).max() ?? 0) * 1.2))
                 }
             }
             .padding(16)
@@ -493,6 +517,34 @@ struct PanelInspector: View {
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.12)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.35)))
+    }
+
+    struct WeekDay { var day: String; var kWh: Double? }
+
+    /// The 7 local days ending today, with the daily energy where there is any.
+    static func lastSevenDays(_ daily: [APIPanelDay], now: Date = Date()) -> [WeekDay] {
+        let byDay = Dictionary(daily.map { ($0.day, $0.kWh) }, uniquingKeysWith: { a, _ in a })
+        let today = LocalDay.start(now)
+        return (0..<7).reversed().map { back in
+            let d = LocalDay.string(Calendar.current.date(byAdding: .day, value: -back, to: today)!)
+            return WeekDay(day: d, kWh: byDay[d])
+        }
+    }
+
+    /// The full serial (the user's own device, in their own app): selectable, with a copy button.
+    func serialRow(_ serial: String) -> some View {
+        GridRow(alignment: .firstTextBaseline) {
+            Text(L("panels.serial")).font(.system(size: 11)).foregroundStyle(T.text2)
+            HStack(spacing: 6) {
+                Text(serial).font(T.mono(11)).foregroundStyle(T.text).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(serial, forType: .string)
+                } label: { Image(systemName: "doc.on.doc").font(.system(size: 10)) }
+                .buttonStyle(.borderless).help(L("panels.serial.copy"))
+            }
+        }
     }
 
     @ViewBuilder func kv(_ k: String, _ v: String?, lastKnown: Bool = false) -> some View {
