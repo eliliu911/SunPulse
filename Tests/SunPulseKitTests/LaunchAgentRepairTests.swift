@@ -35,7 +35,10 @@ final class SiteSettingsTests: XCTestCase {
         XCTAssertNil(s.latitude)
         XCTAssertFalse(s.isConfigured)
         XCTAssertEqual(s.apiPort, 8787)
-        XCTAssertEqual(s.liveInterval, 10)
+        XCTAssertEqual(s.liveInterval, 20)
+        XCTAssertEqual(s.deviceInterval, 300)
+        XCTAssertEqual(s.gatewayInterval, 3600)
+        XCTAssertEqual(s.probeCapMinutes, 5)
     }
 
     func testConfigured() {
@@ -49,8 +52,17 @@ final class SiteSettingsTests: XCTestCase {
     func testClamping() {
         let s = SiteSettings([SiteSettings.Key.liveInterval: "0.5", SiteSettings.Key.apiPort: "80",
                               SiteSettings.Key.latitude: "123", SiteSettings.Key.ratedKW: "-1"])
-        XCTAssertEqual(s.liveInterval, 2)
+        XCTAssertEqual(s.liveInterval, 15) // 10 s is no longer allowed
         XCTAssertEqual(s.apiPort, 8787)
+        let p = SiteSettings([SiteSettings.Key.deviceInterval: "60", SiteSettings.Key.gatewayInterval: "300",
+                              SiteSettings.Key.probeCapMinutes: "1"])
+        XCTAssertEqual(p.deviceInterval, 300)
+        XCTAssertEqual(p.gatewayInterval, 3600)
+        XCTAssertEqual(p.probeCapMinutes, 2)
+        // Slower choices are kept.
+        let slow = SiteSettings([SiteSettings.Key.liveInterval: "60", SiteSettings.Key.deviceInterval: "900"])
+        XCTAssertEqual(slow.liveInterval, 60)
+        XCTAssertEqual(slow.deviceInterval, 900)
         XCTAssertNil(s.latitude)
         XCTAssertNil(s.ratedKW)
     }

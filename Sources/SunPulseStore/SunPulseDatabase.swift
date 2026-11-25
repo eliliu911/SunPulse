@@ -248,6 +248,20 @@ public final class SunPulseDatabase: Sendable {
                 CREATE INDEX alert_time ON alert(raised_at);
                 """)
         }
+        m.registerMigration("v11") { db in
+            // Gateway health record (hourly, kept for a year): what the PVS6 looked like before it
+            // hung or restarted. Seeded from the gateway samples still on disk (last 7 days).
+            try db.execute(sql: """
+                CREATE TABLE gateway_health (
+                    ts INTEGER PRIMARY KEY,
+                    uptime_s REAL, cpu_pct REAL, ram_pct REAL, flash_pct REAL, flash_wear_pct REAL,
+                    sw_rev TEXT
+                );
+                INSERT OR IGNORE INTO gateway_health (ts, uptime_s, cpu_pct, ram_pct, flash_pct, flash_wear_pct, sw_rev)
+                    SELECT ts, uptime_s, cpu_pct, ram_pct, flash_pct, flash_wear_pct, sw_rev FROM gateway_sample;
+                """)
+            try dropFasterPollSettings(db)
+        }
         return m
     }
 
@@ -396,6 +410,14 @@ extension SunPulseDatabase {
         }
     }
 
+    /// Gentler polling (0.11.4): stored intervals faster than the new defaults go back to the
+    /// default; slower ones are kept.
+    static func dropFasterPollSettings(_ db: Database) throws {
+        for (key, value) in SiteSettings.pollMigration {
+            try db.execute(sql: "DELETE FROM setting WHERE key = ? AND CAST(value AS REAL) < ?", arguments: [key, value])
+        }
+    }
+
     public func insertGateway(_ g: GatewayInfo, at time: Date) throws {
         let ts = Self.ts(time)
         try writer.write { db in
@@ -408,6 +430,21 @@ extension SunPulseDatabase {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, arguments: [ts, g.model, g.softwareVersion, g.hardwareVersion, g.uptimeSeconds,
                                  g.cpuPercent, g.ramPercent, g.flashPercent, g.flashWearPercent])
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO gateway_health (ts, uptime_s, cpu_pct, ram_pct, flash_pct, flash_wear_pct, sw_rev)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [ts, g.uptimeSeconds, g.cpuPercent, g.ramPercent, g.flashPercent, g.flashWearPercent,
+                                 g.softwareVersion])
+        }
+    }
+
+    /// Health records since `since`, oldest first.
+    public func gatewayHealth(since: Date) throws -> [GatewayHealthRow] {
+        try writer.read { db in
+            try Row.fetchAll(db, sql: "SELECT * FROM gateway_health WHERE ts >= ? ORDER BY ts", arguments: [Self.ts(since)]).map { r in
+                GatewayHealthRow(ts: r["ts"], uptimeSeconds: r["uptime_s"], cpuPercent: r["cpu_pct"], ramPercent: r["ram_pct"],
+                                 flashPercent: r["flash_pct"], flashWearPercent: r["flash_wear_pct"], softwareVersion: r["sw_rev"])
+            }
         }
     }
 
@@ -506,6 +543,7 @@ extension SunPulseDatabase {
         public var live: TimeInterval = 30 * 86_400
         public var raw: TimeInterval = 7 * 86_400
         public var alerts: TimeInterval = AlertRule.retention
+        public var health: TimeInterval = 400 * 86_400
         public init() {}
     }
 
@@ -521,6 +559,7 @@ extension SunPulseDatabase {
             for t in ["meter_sample", "inverter_sample", "gateway_sample"] {
                 try db.execute(sql: "DELETE FROM \(t) WHERE ts < ?", arguments: [rawCut])
             }
+            try db.execute(sql: "DELETE FROM gateway_health WHERE ts < ?", arguments: [Self.ts(now.addingTimeInterval(-r.health))])
         }
     }
 

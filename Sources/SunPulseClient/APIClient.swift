@@ -31,6 +31,10 @@ public struct SunPulseAPIClient: Sendable {
     public func meters() async throws -> [APIMeter] { try await get("meters") }
     public func inverters() async throws -> [APIInverter] { try await get("inverters") }
     public func gateway() async throws -> APIGateway? { try await get("gateway") }
+    /// Hourly health records of the last `days` days (404 before sunpulsed 0.11.4).
+    public func gatewayHealth(days: Int = 7) async throws -> [APIGatewayHealth] {
+        try await get("gateway/health", [URLQueryItem(name: "days", value: String(days))])
+    }
     /// Suggested panel → array assignment (sunpulsed builds with the array model; 404 before).
     public func panelAssignment() async throws -> APIAssignment { try await get("panels/assignment") }
     public func alerts(openOnly: Bool) async throws -> [APIAlert] {

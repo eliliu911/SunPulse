@@ -5015,13 +5015,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "面板数据间隔"
+            "value": "面板与电表数据间隔"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Panel data interval"
+            "value": "Panel and meter data interval"
           }
         }
       }
@@ -5032,13 +5032,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "网关状态间隔"
+            "value": "系统信息与健康记录"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gateway status interval"
+            "value": "System info and health record"
           }
         }
       }
@@ -11203,13 +11203,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "网关无响应时，SunPulse 停止常规轮询，只发一个轻量探测请求：30 秒 → 1 分钟 → 2 分钟 → 上限，直到网关恢复。上限越长，网关重启时负担越小，恢复后发现得越晚。"
+            "value": "网关无响应时，SunPulse 停止常规轮询、不再登录，只发一个最轻量的只读探测请求：2 分钟 → 4 分钟 → 上限，直到网关恢复。上限越长，网关卡住或重启时负担越小，恢复后发现得越晚。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "While the gateway does not answer, SunPulse stops regular polling and sends one light probe: 30 s → 1 min → 2 min → this cap, until it is back. A longer cap puts less load on a rebooting gateway but notices recovery later."
+            "value": "While the gateway does not answer, SunPulse stops regular polling and does not log in; it sends one light read-only probe: 2 min → 4 min → this cap, until it is back. A longer cap puts less load on a stuck or rebooting gateway but notices recovery later."
           }
         }
       }
@@ -12451,6 +12451,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last reading: %@ (%d min ago). The figures on this page stop there; they are not live."
+          }
+        }
+      }
+    },
+    "gateway.health.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康记录（每小时）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health record (hourly)"
+          }
+        }
+      }
+    },
+    "gateway.health.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近 7 天 · 虚线为网关重启"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 7 days · dashed lines are gateway restarts"
+          }
+        }
+      }
+    },
+    "gateway.health.recorded": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记录于"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded"
+          }
+        }
+      }
+    },
+    "gateway.health.restarts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天内重启"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restarts (7 days)"
+          }
+        }
+      }
+    },
+    "device.poll.gateway.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固件、型号、运行时间、CPU、内存和闪存每小时读一次，存入健康记录，便于网关卡死时查看之前的状态。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firmware, model, uptime, CPU, memory and flash are read once an hour and kept in the health record, so you can see how the gateway looked before it hung."
+          }
+        }
+      }
+    },
+    "device.poll.devices.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逆变器（面板）和电表的读取间隔。PVS6 自己大约每 5 分钟才更新一次电表数据，读得更勤只会加重网关负担。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How often inverter (panel) and meter data are read. The PVS6 itself refreshes meter data only about every 5 minutes; reading more often only adds load."
+          }
+        }
+      }
+    },
+    "device.poll.hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 小时"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d h"
           }
         }
       }

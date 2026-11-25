@@ -100,7 +100,7 @@ final class CollectorTests: XCTestCase {
     func testLivePollUsesReceiveTimeAndMeterGrid() async throws {
         let (c, _, db, clock) = try make()
         let wait = await c.tick(.live)
-        XCTAssertEqual(wait, 10)
+        XCTAssertEqual(wait, 20)
         let live = try XCTUnwrap(db.latestLive())
         XCTAssertEqual(live.ts, Int64(clock.date.timeIntervalSince1970)) // not the device's 1795390157
         XCTAssertEqual(live.pvKW, 0)
@@ -108,6 +108,36 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(live.gridSource, "meter")
         let status = await c.currentStatus()
         XCTAssertTrue(status.online)
+    }
+
+    /// 0.11.4: a live poll is one request (livedata); meters come from the 5-minute device poll and
+    /// are only fetched by the live poll until that has run.
+    func testLivePollReadsMetersOnlyUntilDevicePollHasThem() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.live)
+        XCTAssertEqual(src.lock.withLock { src.requests }, 2) // livedata + meters (none cached yet)
+        for _ in 0..<5 { clock.advance(20); await c.tick(.live) }
+        XCTAssertEqual(src.lock.withLock { src.requests }, 7) // one request per live poll
+        XCTAssertEqual(try XCTUnwrap(db.latestLive()?.gridKW), 1.362024, accuracy: 1e-9) // grid from the cached meter
+        await c.tick(.devices)
+        XCTAssertEqual(src.lock.withLock { src.requests }, 9) // meters + inverters
+        let meters = await c.latestMeters
+        XCTAssertEqual(meters?.count, 2)
+    }
+
+    /// The first gateway read logs which health fields the firmware has (no values, nothing secret).
+    func testHealthFieldsSummary() {
+        let g = GatewayInfo(serial: nil, model: nil, softwareVersion: nil, hardwareVersion: nil, uptimeSeconds: 1,
+                            cpuPercent: 2, ramPercent: nil, flashPercent: 4, flashWearPercent: nil)
+        XCTAssertEqual(Collector.healthFields(g), "uptime yes, cpu yes, ram no, flash yes, flash wear no")
+    }
+
+    /// Requests per minute with the default intervals, online: live 3/min, devices 0.4/min,
+    /// gateway info 2 per hour — about 3.4/min (0.11.3: ~14/min).
+    func testDefaultRequestRate() {
+        let c = DaemonConfig(host: "https://pvs.test")
+        let perMinute = 60 / c.liveInterval * 1 + 60 / c.deviceInterval * 2 + 60 / c.gatewayInterval * 2
+        XCTAssertEqual(perMinute, 3.433, accuracy: 0.01)
     }
 
     func testMaintenanceAppliesRetentionHourly() async throws {
@@ -126,6 +156,7 @@ final class CollectorTests: XCTestCase {
         await c.tick(.live)
         src.lock.withLock { src.imported += 0.5; src.exported += 0.1; src.pvLifetime += 0.2 }
         clock.advance(10)
+        await c.tick(.devices) // new meter readings arrive with the device poll
         await c.tick(.live)
         let day = try XCTUnwrap(db.energy(.day).first)
         XCTAssertEqual(day.importedKWh, 0.5, accuracy: 1e-6)
@@ -152,7 +183,7 @@ final class CollectorTests: XCTestCase {
         src.lock.withLock { src.fail = true }
         var waits: [TimeInterval] = []
         for _ in 0..<6 { clock.advance(60); waits.append(await c.tick(.live)) }
-        XCTAssertEqual(waits, [20, 40, 80, 160, 300, 300])
+        XCTAssertEqual(waits, [40, 80, 160, 300, 300, 300])
         let status = await c.currentStatus()
         XCTAssertFalse(status.online)
         XCTAssertEqual(status.live.consecutiveFailures, 6)
@@ -177,7 +208,7 @@ final class CollectorTests: XCTestCase {
         clock.advance(60)
         let recoveredAt = Int64(clock.date.timeIntervalSince1970)
         let recovered = await c.tick(.live)
-        XCTAssertEqual(recovered, 10)
+        XCTAssertEqual(recovered, 20)
         XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
         let done = try XCTUnwrap(db.alerts().first)
         XCTAssertEqual(done.resolvedAt, recoveredAt)
@@ -391,9 +422,9 @@ final class CollectorTests: XCTestCase {
     func testConfigDefaultsFromMinimalJSON() throws {
         let c = try JSONDecoder().decode(DaemonConfig.self, from: Data(#"{"host":"https://192.168.1.10"}"#.utf8))
         XCTAssertEqual(c.username, "ssm_owner")
-        XCTAssertEqual(c.liveInterval, 10)
-        XCTAssertEqual(c.deviceInterval, 60)
-        XCTAssertEqual(c.gatewayInterval, 300)
+        XCTAssertEqual(c.liveInterval, 20)
+        XCTAssertEqual(c.deviceInterval, 300)
+        XCTAssertEqual(c.gatewayInterval, 3600)
         XCTAssertEqual(c.requestTimeout, 30)
         XCTAssertEqual(c.apiHost, "127.0.0.1")
         XCTAssertEqual(c.apiPort, 8787)
@@ -463,9 +494,9 @@ final class APITests: XCTestCase {
         await c.tick(.live)
         src.lock.withLock { src.imported += 0.5 }
         clock.advance(10)
-        await c.tick(.live)
         src.lock.withLock { src.now = clock.date; src.panelLifetime += 0.2 }
-        await c.tick(.devices)
+        await c.tick(.devices) // new meter readings (the live poll uses the latest ones)
+        await c.tick(.live)
         await c.tick(.gateway)
         try db.raiseAlert(AlertEvent(code: .panelSilent, level: .warning, deviceSerial: "E001",
                                      params: ["panel": "B6", "minutes": "47"], raisedAt: clock.date))
@@ -564,6 +595,12 @@ final class APITests: XCTestCase {
             try await client.execute(uri: "/api/v1/gateway", method: .get, headers: self.auth) { r in
                 let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
                 XCTAssertEqual(d["softwareVersion"] as? String, "2025.10.20.61846")
+            }
+            try await client.execute(uri: "/api/v1/gateway/health?days=1", method: .get, headers: self.auth) { r in
+                let rows = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(rows.count, 1)
+                XCTAssertEqual(rows.first?["cpuPercent"] as? Double, 66)
+                XCTAssertEqual(rows.first?["uptimeSeconds"] as? Double, 3244.73)
             }
             try await client.execute(uri: "/api/v1/history/power?step=60", method: .get, headers: self.auth) { r in
                 let pts = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])

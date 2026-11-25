@@ -50,6 +50,7 @@ struct GatewayPage: View {
                 }
                 .card()
             }
+            GatewayHealthCard(rows: model.gatewayHealth)
             if model.meters.isEmpty {
                 Text(L("chart.empty")).foregroundStyle(T.text3).card()
             } else {
@@ -124,6 +125,94 @@ struct GatewayPage: View {
     }
 
     func uptime(_ s: Double) -> String {
+        let d = Int(s) / 86_400, h = (Int(s) % 86_400) / 3600, m = (Int(s) % 3600) / 60
+        return d > 0 ? "\(d)d \(h)h" : "\(h)h \(m)m"
+    }
+}
+
+/// Hourly health record of the last 7 days: CPU, memory and flash use as lines, restarts as
+/// dashed rules, latest values beside the chart. For finding what the gateway looked like before
+/// it hung or restarted.
+struct GatewayHealthCard: View {
+    var rows: [APIGatewayHealth]
+
+    private struct Point: Identifiable {
+        var id: String { series + String(date.timeIntervalSince1970) }
+        var date: Date; var value: Double; var series: String
+    }
+
+    var body: some View {
+        let latest = rows.last
+        let restarts = APIGatewayHealth.restarts(rows)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                CardTitle(text: L("gateway.health.title"))
+                Spacer()
+                Text(L("gateway.health.note")).font(.caption).foregroundStyle(T.text3)
+            }
+            if rows.isEmpty {
+                Text(L("chart.empty")).foregroundStyle(T.text3)
+            } else {
+                HStack(alignment: .top, spacing: 18) {
+                    chart(restarts: restarts).frame(height: 120).frame(maxWidth: .infinity)
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
+                        row(L("gateway.health.recorded"), latest.map { $0.date.formatted(.dateTime.month(.defaultDigits).day().hour().minute()) })
+                        row(L("gateway.uptime"), latest?.uptimeSeconds.map(Self.uptime))
+                        row(L("gateway.cpu"), latest?.cpuPercent.map(Self.pct))
+                        row(L("gateway.ram"), latest?.ramPercent.map(Self.pct))
+                        row(L("gateway.flash"), latest?.flashPercent.map(Self.pct))
+                        row(L("gateway.flashWear"), latest?.flashWearPercent.map(Self.pct))
+                        row(L("gateway.health.restarts"), String(restarts.count))
+                    }
+                    .frame(width: 190, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func chart(restarts: [APIGatewayHealth]) -> some View {
+        let cpu = L("gateway.cpu"), ram = L("gateway.ram"), flash = L("gateway.flash")
+        let points = rows.flatMap { r in
+            [(cpu, r.cpuPercent), (ram, r.ramPercent), (flash, r.flashPercent)].compactMap { s, v in
+                v.map { Point(date: r.date, value: $0, series: s) }
+            }
+        }
+        return Chart {
+            ForEach(points) { p in
+                LineMark(x: .value("t", p.date), y: .value("%", p.value))
+                    .foregroundStyle(by: .value("s", p.series))
+                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 1.4))
+            }
+            ForEach(restarts) { r in
+                RuleMark(x: .value("t", r.date))
+                    .foregroundStyle(T.warn.opacity(0.7))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .chartForegroundStyleScale([cpu: T.home, ram: T.solar, flash: T.export])
+        .chartYScale(domain: 0...100)
+        .chartYAxis {
+            AxisMarks(values: [0, 50, 100]) { v in
+                AxisGridLine()
+                AxisValueLabel { Text(verbatim: "\(v.as(Int.self) ?? 0)%").font(.system(size: 9)) }
+            }
+        }
+        .chartXAxis { AxisMarks(values: .stride(by: .day)) { AxisGridLine(); AxisValueLabel(format: .dateTime.weekday(.abbreviated)) } }
+        .chartLegend(position: .top, alignment: .leading, spacing: 4)
+    }
+
+    @ViewBuilder private func row(_ label: String, _ value: String?) -> some View {
+        GridRow(alignment: .firstTextBaseline) {
+            Text(label).font(.system(size: 11)).foregroundStyle(T.text2).fixedSize()
+            Text(value ?? "—").font(T.mono(11)).foregroundStyle(T.text).lineLimit(1)
+        }
+    }
+
+    static func pct(_ v: Double) -> String { (v / 100).percent }
+    static func uptime(_ s: Double) -> String {
         let d = Int(s) / 86_400, h = (Int(s) % 86_400) / 3600, m = (Int(s) % 3600) / 60
         return d > 0 ? "\(d)d \(h)h" : "\(h)h \(m)m"
     }

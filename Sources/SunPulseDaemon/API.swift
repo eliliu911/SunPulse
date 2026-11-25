@@ -109,6 +109,11 @@ public enum SunPulseAPI {
                 power: try db.inverterHistory(serial: serial, from: from, to: to, step: step),
                 daily: try db.panelDaily(serial: serial, from: db.dayString(from), to: db.dayString(to))))
         }
+        // Hourly health record, oldest first (`days`, default 7, at most 400).
+        api.get("gateway/health") { req, _ -> Envelope<[GatewayHealthRow]> in
+            let days = min(max(req.uri.queryParameters.get("days").flatMap(Double.init) ?? 7, 1), 400)
+            return Envelope(data: try db.gatewayHealth(since: now().addingTimeInterval(-days * 86_400)))
+        }
         api.get("gateway") { _, _ -> Envelope<GatewayRow?> in
             var g = try db.latestGateway()
             g?.serialMasked = await collector?.gatewaySerialMasked

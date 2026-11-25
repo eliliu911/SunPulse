@@ -4,12 +4,16 @@ import XCTest
 final class GatewayLinkTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
+    /// 0.11.4: probes start at 2 minutes and grow to the cap (default 5 minutes, settable 2–5).
     func testBackoffSequenceAndCap() {
-        XCTAssertEqual((0..<6).map { GatewayLink.interval(step: $0, cap: 180) }, [30, 60, 120, 180, 180, 180])
-        XCTAssertEqual((0..<5).map { GatewayLink.interval(step: $0, cap: 300) }, [30, 60, 120, 240, 300])
-        XCTAssertEqual((0..<3).map { GatewayLink.interval(step: $0, cap: 60) }, [30, 60, 60])
-        XCTAssertEqual(GatewayLink.clampCap(10), 60)
+        XCTAssertEqual(GatewayLink.firstProbe, 120)
+        XCTAssertEqual(GatewayLink.defaultCap, 300)
+        XCTAssertEqual((0..<5).map { GatewayLink.interval(step: $0, cap: GatewayLink.defaultCap) }, [120, 240, 300, 300, 300])
+        XCTAssertEqual((0..<4).map { GatewayLink.interval(step: $0, cap: 180) }, [120, 180, 180, 180])
+        XCTAssertEqual((0..<3).map { GatewayLink.interval(step: $0, cap: 120) }, [120, 120, 120])
+        XCTAssertEqual(GatewayLink.clampCap(60), 120) // below 2 minutes is not allowed any more
         XCTAssertEqual(GatewayLink.clampCap(900), 300)
+        XCTAssertEqual(GatewayLink().cap, 300)
     }
 
     func testJitterStaysWithinTenPercent() {
@@ -31,7 +35,7 @@ final class GatewayLinkTests: XCTestCase {
         XCTAssertFalse(l.liveFailed(now: t0, timedOut: false, random: 0.5)) // the count restarted
         XCTAssertTrue(l.liveFailed(now: t0 + 20, timedOut: false, random: 0.5))
         XCTAssertEqual(l.state, .probing)
-        XCTAssertEqual(l.nextAt, t0 + 50)
+        XCTAssertEqual(l.nextAt, t0 + 140)
         XCTAssertEqual(l.since, t0 + 20)
 
         var t = GatewayLink()
@@ -43,9 +47,9 @@ final class GatewayLinkTests: XCTestCase {
     func testProbingSchedulesOneProbeAtATime() {
         var l = GatewayLink()
         l.liveFailed(now: t0, timedOut: true, random: 0.5)
-        XCTAssertEqual(l.due(now: t0 + 29), .none)
-        XCTAssertEqual(l.due(now: t0 + 30), .probe)
-        var now = t0 + 30
+        XCTAssertEqual(l.due(now: t0 + 119), .none)
+        XCTAssertEqual(l.due(now: t0 + 120), .probe)
+        var now = t0 + 120
         var gaps: [TimeInterval] = []
         for _ in 0..<5 {
             l.probeResult(ok: false, now: now, random: 0.5)
@@ -53,7 +57,13 @@ final class GatewayLinkTests: XCTestCase {
             gaps.append(next.timeIntervalSince(now))
             now = next
         }
-        XCTAssertEqual(gaps, [60, 120, 180, 180, 180])
+        XCTAssertEqual(gaps, [240, 300, 300, 300, 300])
+        // With jitter every gap stays within ±10 % of its interval.
+        var j = GatewayLink()
+        j.liveFailed(now: t0, timedOut: true, random: 0)
+        XCTAssertEqual(j.nextAt!.timeIntervalSince(t0), 108, accuracy: 1e-9)
+        j.probeResult(ok: false, now: t0, random: 1)
+        XCTAssertEqual(j.nextAt!.timeIntervalSince(t0), 264, accuracy: 1e-9)
         XCTAssertEqual(l.probes, 5)
     }
 
@@ -61,53 +71,52 @@ final class GatewayLinkTests: XCTestCase {
     func testRecoveryWaitsLogsInOnceThenFirstDataIsOnline() {
         var l = GatewayLink()
         l.liveFailed(now: t0, timedOut: true, random: 0.5)
-        l.probeResult(ok: true, now: t0 + 30, random: 0.5)
+        l.probeResult(ok: true, now: t0 + 120, random: 0.5)
         XCTAssertEqual(l.state, .recovering)
         XCTAssertFalse(l.unreachable)
-        XCTAssertEqual(l.due(now: t0 + 89), .none)
-        XCTAssertEqual(l.due(now: t0 + 90), .relogin)
-        l.reloginResult(ok: true, now: t0 + 90, random: 0.5)
-        XCTAssertEqual(l.due(now: t0 + 90), .round)
-        XCTAssertTrue(l.roundResult(ok: true, now: t0 + 91, random: 0.5))
+        XCTAssertEqual(l.due(now: t0 + 179), .none)
+        XCTAssertEqual(l.due(now: t0 + 180), .relogin)
+        l.reloginResult(ok: true, now: t0 + 180, random: 0.5)
+        XCTAssertEqual(l.due(now: t0 + 180), .round)
+        XCTAssertTrue(l.roundResult(ok: true, now: t0 + 181, random: 0.5))
         XCTAssertEqual(l.state, .online)
         XCTAssertNil(l.nextAt)
         XCTAssertNil(l.since)
-        // A later outage starts over at 30 s.
+        // A later outage starts over at 2 minutes.
         l.liveFailed(now: t0 + 500, timedOut: true, random: 0.5)
-        XCTAssertEqual(l.interval, 30)
+        XCTAssertEqual(l.interval, 120)
     }
 
-    func testFailedRecoveryFallsBackToSixtySeconds() {
+    func testFailedRecoveryFallsBackToFourMinutes() {
         for failAt in ["relogin", "round1"] {
             var l = GatewayLink()
             l.liveFailed(now: t0, timedOut: true, random: 0.5)
-            l.probeResult(ok: true, now: t0 + 30, random: 0.5)
-            let now = t0 + 90
+            l.probeResult(ok: true, now: t0 + 120, random: 0.5)
+            let now = t0 + 180
             l.reloginResult(ok: failAt != "relogin", now: now, random: 0.5)
             if failAt != "relogin" { l.roundResult(ok: failAt != "round1", now: now, random: 0.5) }
             XCTAssertEqual(l.state, .probing, failAt)
-            XCTAssertEqual(l.interval, 60, failAt)
+            XCTAssertEqual(l.interval, 240, failAt)
             let base = now
-            XCTAssertEqual(l.nextAt, base + 60, failAt)
-            // and keeps backing off from there
-            l.probeResult(ok: false, now: base + 60, random: 0.5)
-            XCTAssertEqual(l.interval, 120, failAt)
+            XCTAssertEqual(l.nextAt, base + 240, failAt)
+            // and keeps backing off from there, up to the cap
+            l.probeResult(ok: false, now: base + 240, random: 0.5)
+            XCTAssertEqual(l.interval, 300, failAt)
         }
     }
 
     func testManualRetryOncePerMinuteKeepsBackoff() {
         var l = GatewayLink()
         l.liveFailed(now: t0, timedOut: true, random: 0.5)
-        l.probeResult(ok: false, now: t0 + 30, random: 0.5)
-        l.probeResult(ok: false, now: t0 + 90, random: 0.5) // interval 120, next at +210
-        XCTAssertTrue(l.manualRetry(now: t0 + 100))
-        XCTAssertEqual(l.due(now: t0 + 100), .probe)
+        l.probeResult(ok: false, now: t0 + 120, random: 0.5) // interval 240, next at +360
+        XCTAssertTrue(l.manualRetry(now: t0 + 130))
+        XCTAssertEqual(l.due(now: t0 + 130), .probe)
         XCTAssertFalse(l.manualRetry(now: t0 + 140)) // within a minute
-        l.probeResult(ok: false, now: t0 + 100, random: 0.5)
-        XCTAssertEqual(l.interval, 180) // the backoff continued, not reset to 30
+        l.probeResult(ok: false, now: t0 + 130, random: 0.5)
+        XCTAssertEqual(l.interval, 300) // the backoff continued, not reset to 2 minutes
         XCTAssertFalse(l.manualRetry(now: t0 + 150))
         XCTAssertEqual(l.due(now: t0 + 150), .none)
-        XCTAssertTrue(l.manualRetry(now: t0 + 161))
+        XCTAssertTrue(l.manualRetry(now: t0 + 191))
         // Online and recovering: nothing to schedule here.
         var online = GatewayLink()
         XCTAssertFalse(online.manualRetry(now: t0))

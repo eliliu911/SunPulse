@@ -67,18 +67,22 @@ extension CollectorTests {
                         "down first5=\(down.prefix(5).reduce(0, +)) total30=\(down.reduce(0, +)) " +
                         "steady/min=\(Double(down.suffix(15).reduce(0, +)) / 15)")
             if new {
-                // Probes only: 30, 60, 120, then every 180 s, one request each.
+                // Probes only: 2 minutes, 4 minutes, then every 5 minutes, one request each.
                 let gaps = zip(sim.probeTimes.dropFirst(), sim.probeTimes).map { $0 - $1 }
-                XCTAssertEqual(Array(gaps.prefix(4)), [60, 120, 180, 180])
+                XCTAssertEqual(Array(gaps.prefix(4)), [240, 300, 300, 300])
                 let status = await c.currentStatus()
                 XCTAssertEqual(status.link.state, .probing)
-                XCTAssertEqual(status.link.interval, 180)
+                XCTAssertEqual(status.link.interval, 300)
+                // Online with the 0.11.4 defaults: about 3–4 requests a minute (live 3, devices 0.4).
+                let online = Double(sim.requestsByMinute[2..<9].reduce(0, +)) / 7
+                XCTAssertLessThanOrEqual(online, 4)
+                XCTAssertGreaterThanOrEqual(online, 3)
                 XCTAssertGreaterThan(status.requests, 0)
             }
         }
         print("REQUEST-RATE " + rows.joined(separator: " | "))
         XCTAssertLessThan(totals[1], totals[0])
-        XCTAssertLessThanOrEqual(totals[1], 14) // ≈ 1 every 3 minutes after the first few
+        XCTAssertLessThanOrEqual(totals[1], 8) // ≈ 1 every 5 minutes after the first two
     }
 
     /// Down at minute 2, back at minute 25: no device / gateway polls while probing, one probe,
@@ -99,13 +103,13 @@ extension CollectorTests {
         XCTAssertEqual(alert.level, "critical")
         let resolved = TimeInterval(try XCTUnwrap(alert.resolvedAt)) - start.timeIntervalSince1970
         probeOKAt = resolved
-        // The first probe after 1500 s (probes are 180 s apart by then), then the 60 s settle.
+        // The first probe after 1500 s (probes are 300 s apart by then), then the 60 s settle.
         XCTAssertGreaterThanOrEqual(probeOKAt!, 1500 + 60)
-        XCTAssertLessThan(probeOKAt!, 1500 + 181 + 61)
+        XCTAssertLessThan(probeOKAt!, 1500 + 301 + 61)
         // Started from the last successful live poll (before t = 120).
         let startedAt = TimeInterval(try XCTUnwrap(alert.startedAt)) - start.timeIntervalSince1970
         XCTAssertLessThan(startedAt, 120)
-        XCTAssertGreaterThanOrEqual(startedAt, 110)
+        XCTAssertGreaterThanOrEqual(startedAt, 100) // live polls every 20 s
         // No live samples between the outage and the recovery rounds (the gap stays a gap).
         let gap = try db.powerHistory(from: start.addingTimeInterval(125), to: start.addingTimeInterval(resolved - 5), step: 10)
         XCTAssertTrue(gap.isEmpty, "\(gap.count) samples inside the outage")
@@ -119,9 +123,9 @@ extension CollectorTests {
     func testShortRecoveryEndsAlertAndNewOutageStartsOver() async throws {
         let (c, src, db, clock) = try makeSeeded()
         let start = clock.date
-        // Down 2–30 min, up 30–34 min, down again from 34 min.
-        _ = await simulate(c, src, clock, seconds: 60 * 60, new: true) { t in
-            src.lock.withLock { src.timeout = (t >= 120 && t < 1800) || t >= 2040 }
+        // Down 2–30 min, up 30–40 min (probes are 5 minutes apart), down again from 40 min.
+        _ = await simulate(c, src, clock, seconds: 70 * 60, new: true) { t in
+            src.lock.withLock { src.timeout = (t >= 120 && t < 1800) || t >= 2400 }
         }
         let alerts = try db.alerts().filter { $0.code == "gateway.offline" }.sorted { $0.id < $1.id }
         XCTAssertEqual(alerts.count, 2, "\(alerts.map { ($0.status, $0.startedAt ?? 0) })")
@@ -129,11 +133,11 @@ extension CollectorTests {
         XCTAssertEqual(first.status, "resolved")
         let resolved = TimeInterval(try XCTUnwrap(first.resolvedAt)) - start.timeIntervalSince1970
         XCTAssertGreaterThan(resolved, 1800)
-        XCTAssertLessThan(resolved, 2040)
-        // The new outage counts from the last data before 34 min, not from minute 2.
+        XCTAssertLessThan(resolved, 2400)
+        // The new outage counts from the last data before 40 min, not from minute 2.
         let secondStart = TimeInterval(try XCTUnwrap(second.startedAt)) - start.timeIntervalSince1970
         XCTAssertGreaterThan(secondStart, 1800)
-        XCTAssertLessThanOrEqual(secondStart, 2040)
+        XCTAssertLessThanOrEqual(secondStart, 2400)
         XCTAssertNotEqual(second.status, "resolved")
         let status = await c.currentStatus()
         XCTAssertEqual(status.link.state, .probing)
@@ -190,7 +194,7 @@ extension CollectorTests {
         await c.step(.live)
         XCTAssertEqual(src.lock.withLock { src.probes }, 1) // not again within a minute
         status = await c.currentStatus()
-        XCTAssertEqual(status.link.interval, 60) // backoff continued
+        XCTAssertEqual(status.link.interval, 240) // backoff continued
         XCTAssertGreaterThan(try XCTUnwrap(status.link.nextAt), next)
         // Device / gateway loops send nothing while probing.
         let before = src.lock.withLock { src.requests }

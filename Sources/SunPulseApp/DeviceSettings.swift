@@ -115,14 +115,17 @@ struct DeviceSettingsSection: View {
             Text(L("settings.device"))
         }
         Section {
-            Picker(L("device.poll.live"), selection: $live) { seconds([2, 5, 10, 15, 30, 60], live) }
+            Picker(L("device.poll.live"), selection: $live) { seconds(SiteSettings.Limits.liveOptions, live) }
                 .formRow(L("device.poll.live"))
-            Picker(L("device.poll.devices"), selection: $device) { seconds([15, 30, 60, 120, 300, 600], device) }
+            Picker(L("device.poll.devices"), selection: $device) { seconds(SiteSettings.Limits.deviceOptions, device) }
                 .formRow(L("device.poll.devices"))
-            Picker(L("device.poll.gateway"), selection: $gateway) { seconds([60, 300, 600, 1800, 3600], gateway) }
-                .formRow(L("device.poll.gateway"))
+                .help(L("device.poll.devices.help"))
+            LabeledContent(L("device.poll.gateway")) {
+                Text(Self.duration(gateway)).foregroundStyle(.secondary)
+            }
+            .help(L("device.poll.gateway.help"))
             Picker(L("device.poll.probeCap"), selection: $probeCap) {
-                ForEach(1...5, id: \.self) { Text(String(format: L("device.poll.minutes"), $0)).tag($0) }
+                ForEach(SiteSettings.Limits.probeCapMinutes, id: \.self) { Text(String(format: L("device.poll.minutes"), $0)).tag($0) }
             }
             .formRow(L("device.poll.probeCap"))
             .help(L("device.poll.probeCap.help"))
@@ -150,7 +153,8 @@ struct DeviceSettingsSection: View {
     }
 
     static func duration(_ s: Double) -> String {
-        s < 60 || s.truncatingRemainder(dividingBy: 60) != 0 ? String(format: L("device.poll.seconds"), Int(s))
+        if s >= 3600 && s.truncatingRemainder(dividingBy: 3600) == 0 { return String(format: L("device.poll.hours"), Int(s / 3600)) }
+        return s < 60 || s.truncatingRemainder(dividingBy: 60) != 0 ? String(format: L("device.poll.seconds"), Int(s))
             : String(format: L("device.poll.minutes"), Int(s / 60))
     }
 

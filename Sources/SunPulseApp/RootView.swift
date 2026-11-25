@@ -195,7 +195,8 @@ struct StatusChip: View {
     var body: some View {
         switch model.connection {
         case .online where model.isLive:
-            Chip(text: String(format: L("status.liveEvery"), Int(model.refreshSeconds)), dot: T.export, beat: model.windowVisible ? model.lastUpdate : nil)
+            // New power readings arrive at the slower of the gateway poll (20 s) and the app's refresh.
+            Chip(text: String(format: L("status.liveEvery"), Int(max(model.refreshSeconds, model.site.settings.liveInterval))), dot: T.export, beat: model.windowVisible ? model.lastUpdate : nil)
         case .online:
             Chip(text: L("status.replay") + " · " + Clock.hm(model.replayTime ?? Date()),
                  dot: T.warn)

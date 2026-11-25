@@ -28,6 +28,9 @@ final class AppModel {
     var meters: [APIMeter] = []
     var inverters: [APIInverter] = []
     var gateway: APIGateway?
+    /// Hourly gateway health records, last 7 days (Gateway page).
+    var gatewayHealth: [APIGatewayHealth] = []
+    private var lastHealth = Date.distantPast
     var alerts: [APIAlert] = []
     var today: APIEnergy?
     var yesterdaySameTime: HourTotals?
@@ -381,6 +384,10 @@ final class AppModel {
         inverters = (try? await c.inverters()) ?? inverters
         meters = (try? await c.meters()) ?? meters
         gateway = (try? await c.gateway()) ?? gateway
+        if now.timeIntervalSince(lastHealth) >= 300 {
+            lastHealth = now
+            gatewayHealth = (try? await c.gatewayHealth(days: 7)) ?? gatewayHealth
+        }
         if now.timeIntervalSince(lastAssignment) >= 600 {
             lastAssignment = now
             assignment = try? await c.panelAssignment()

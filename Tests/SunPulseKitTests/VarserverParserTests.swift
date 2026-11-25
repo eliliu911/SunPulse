@@ -114,4 +114,20 @@ final class VarserverParserTests: XCTestCase {
         XCTAssertFalse(live.isExporting)
         XCTAssertNil(VarserverParser.double(NSNumber(value: Double.nan)))
     }
+
+    /// Health fields the firmware does not have stay nil (never 0); wpa_key / ssid are never read.
+    func testGatewayHealthFieldsMissing() {
+        let g = VarserverParser.gateway(from: ["/sys/info/sw_rev": "2025.10.20.61846", "/sys/info/uptime": "3102.02",
+                                               "/sys/info/cpu_usage": "nan", "/sys/info/flash_usage": 73])
+        XCTAssertEqual(g.uptimeSeconds, 3102.02)
+        XCTAssertNil(g.cpuPercent)
+        XCTAssertNil(g.ramPercent)
+        XCTAssertEqual(g.flashPercent, 73)
+        XCTAssertNil(g.flashWearPercent)
+        let full = VarserverParser.gateway(from: ["/sys/info/uptime": 10, "/sys/info/cpu_usage": "31.0",
+                                                  "/sys/info/ram_usage": "6", "/sys/info/flash_usage": "73",
+                                                  "/sys/pvs/flashwear_type_b": "0x05"])
+        XCTAssertEqual(full.cpuPercent, 31); XCTAssertEqual(full.ramPercent, 6); XCTAssertEqual(full.flashWearPercent, 50)
+        XCTAssertTrue(PVSClient.redactedVariables.isSuperset(of: ["/sys/info/wpa_key", "/sys/info/ssid"]))
+    }
 }

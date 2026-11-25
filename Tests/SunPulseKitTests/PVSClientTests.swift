@@ -37,6 +37,34 @@ final class PVSClientTests: XCTestCase {
 
     override func tearDown() { StubProtocol.handler = nil }
 
+    /// 0.11.4: requests from all loops go out one at a time (never two in flight), every request
+    /// asks for gzip only (no br), and one session serves them all (a single login).
+    func testRequestsAreSerialGzipOnlyOneSession() async throws {
+        StubProtocol.handler = { req in
+            Thread.sleep(forTimeInterval: 0.02) // a slow gateway: calls would overlap if not queued
+            if req.url?.query == "login" { return (200, [:], Data(#"{"session":"s1"}"#.utf8)) }
+            return (200, [:], Data(#"{"/sys/livedata/pv_p": 1.5}"#.utf8))
+        }
+        let client = makeClient()
+        try await withThrowingTaskGroup(of: Void.self) { g in
+            for i in 0..<8 {
+                g.addTask {
+                    if i % 2 == 0 { _ = try await client.vars(match: PVSClient.matchLivedata) }
+                    else { _ = try await client.vars(names: ["/sys/info/sw_rev"]) }
+                }
+            }
+            try await g.waitForAll()
+        }
+        let maxInFlight = await client.maxInFlight
+        let count = await client.requestCount
+        XCTAssertEqual(maxInFlight, 1)
+        XCTAssertEqual(count, 9) // one login + 8 queries
+        let reqs = StubProtocol.requests
+        XCTAssertEqual(reqs.filter { $0.url?.query == "login" }.count, 1)
+        XCTAssertEqual(Set(reqs.map { $0.value(forHTTPHeaderField: "Accept-Encoding") }), ["gzip"])
+        XCTAssertTrue(reqs.dropFirst().allSatisfy { $0.value(forHTTPHeaderField: "Cookie") == "session=s1" })
+    }
+
     func testMatchWith400IsEmptyAndCookieIsSent() async throws {
         StubProtocol.handler = { req in
             let q = req.url?.query ?? ""

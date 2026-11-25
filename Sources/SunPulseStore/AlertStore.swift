@@ -125,4 +125,19 @@ extension SunPulseDatabase {
     public static func reboots(_ uptimes: [Double]) -> Int {
         zip(uptimes, uptimes.dropFirst()).filter { $1 + 60 < $0 }.count
     }
+
+    /// (time, uptime) samples since `since`, oldest first.
+    public func gatewayUptimeSamples(since: Date) throws -> [(ts: Int64, uptime: Double)] {
+        try writer.read { db in
+            try Row.fetchAll(db, sql: "SELECT ts, uptime_s FROM gateway_sample WHERE ts >= ? AND uptime_s IS NOT NULL ORDER BY ts",
+                             arguments: [Self.ts(since)]).map { (ts: $0["ts"], uptime: $0["uptime_s"]) }
+        }
+    }
+
+    /// Reboots between timed samples: uptime grows with the clock, so a restart shows as an uptime
+    /// shorter than the previous one plus the time since it (2 minutes' tolerance). Unlike plain
+    /// drops this also sees a restart when samples are an hour apart.
+    public static func reboots(_ samples: [(ts: Int64, uptime: Double)]) -> Int {
+        zip(samples, samples.dropFirst()).filter { a, b in b.uptime + 120 < a.uptime + Double(b.ts - a.ts) }.count
+    }
 }

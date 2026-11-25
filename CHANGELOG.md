@@ -5,6 +5,34 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.4] - 2026-11-25
+
+### 简体中文
+- 减轻 PVS6 网关的负担，降低它卡死的机会。SunStrong 的 pypvs 文档提醒，过于频繁的查询会压垮 PVS6 的 CPU；主流 Home Assistant 集成默认每 5 分钟才读一次。
+- 新的默认间隔：实时功率每 20 秒一次（可选 15、20、30、60 秒，不再提供 10 秒）；每次只读一个请求，电网功率和购电/送电累计取自最近一次电表读数。
+- 面板（逆变器）和电表数据每 5 分钟一次（可选 5、10、15 分钟）。PVS6 自己大约每 5 分钟才更新一次电表数据，读得更勤只会加重负担。
+- 系统信息（固件、型号等）每小时一次。
+- 以前保存过更快的间隔会自动改回新的默认值，更慢的保留不变。
+- 总请求量从每分钟约 14 次降到约 3.4 次。
+- 请求方式更温和：所有请求排队逐个发送，同一时刻最多 1 个；整个过程只用一个登录会话，网关拒绝会话时才重新登录（不再每 20 分钟主动重登）；启动时几个轮询同时需要登录也只登录一次；只接受 gzip 压缩，不再请求 br。
+- 网关断线时，探测间隔改为 2 分钟起步、逐步到 5 分钟上限（±10% 抖动，上限可设 2–5 分钟），只发最轻量的只读请求，断线期间不登录。恢复后的处理不变：读到真实数据即在线，告警立即结束。手动“重试”仍限每分钟 1 次。
+- 新增网关健康记录：每小时记录一次运行时间、CPU、内存、闪存占用和闪存磨损，保存一年（升级时先导入最近 7 天已有的记录）。“网关与电表”页显示最近 7 天的趋势、最新值和期间重启次数，下次网关卡死时可以看到卡死前 CPU、内存是否异常。网关没有提供的字段留空。
+- 网关重启次数按“运行时间是否短于上次记录加上经过的时间”来判断，每小时读一次也不会漏掉重启。
+- 顶部“实时”标签显示实际的数据更新间隔（20 秒）。
+
+### English
+- Less load on the PVS6 gateway, so it is less likely to hang. SunStrong's pypvs documentation warns that frequent queries overload the PVS6 CPU, and the main Home Assistant integration polls every 5 minutes by default.
+- New default intervals: live power every 20 s (choices 15, 20, 30, 60 s; 10 s is gone). Each live poll is one request; grid power and the import / export counters come from the latest meter reading.
+- Panel (inverter) and meter data every 5 minutes (choices 5, 10, 15 min). The PVS6 itself refreshes meter data only about every 5 minutes, so reading more often only adds load.
+- System info (firmware, model and so on) hourly.
+- A stored interval faster than the new default goes back to the default; slower ones are kept.
+- Total requests drop from about 14 to about 3.4 a minute.
+- Gentler requests. They queue and go out one at a time (never two at once), and one login session serves them all. SunPulse logs in again only when the gateway rejects the session (no more re-login every 20 minutes). When several polls need a login at startup, it logs in once. Responses are accepted gzip-compressed only (no br).
+- While the gateway is down, probes start at 2 minutes and grow to a 5-minute cap (±10 % jitter, cap settable 2–5 min). They are the lightest read-only request, and nothing logs in during the outage. Recovery is unchanged: real data means online and the alert ends at once. Manual Retry is still limited to once a minute.
+- New gateway health record. Every hour it stores uptime, CPU, memory, flash use and flash wear, and keeps them for a year (the last 7 days of existing readings are imported on upgrade). The Gateway & Meters page shows the 7-day trend, the latest values and the restarts in that time, so after a hang you can see whether CPU or memory looked unusual before it. Fields the gateway does not provide stay empty.
+- Gateway restarts are counted from uptime being shorter than the previous record plus the time since. Hourly readings no longer miss a restart.
+- The "Live" chip shows the real update interval (20 s).
+
 ## [0.11.3] - 2026-11-25
 
 ### 简体中文

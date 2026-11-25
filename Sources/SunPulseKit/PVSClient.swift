@@ -63,9 +63,9 @@ public actor PVSClient {
     /// Re-logins after a rejected request (not counting the first login or the periodic one).
     public private(set) var relogins = 0
 
-    /// Log in again before a request once the session is this old (the PVS6 drops sessions and
-    /// caches without saying so; it then answers 400 "Bad request" 0x0040).
-    public static let sessionMaxAge: TimeInterval = 20 * 60
+    /// One session for everything: log in once, then again only when the gateway rejects it
+    /// (400 0x0040 / 401 / 403, see `query`). No periodic re-login: each login costs the PVS6 more
+    /// than a query.
     public static let quietPeriod: TimeInterval = 15 * 60
     public static let cacheOffPeriod: TimeInterval = 3600
     /// `Cookie` header captured from the login response. Sent by hand on every request,
@@ -114,6 +114,7 @@ public actor PVSClient {
         let token = Data("\(config.username):\(config.password)".utf8).base64EncodedString()
         req.setValue("Basic \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue(Self.acceptEncoding, forHTTPHeaderField: "Accept-Encoding")
         let (body, resp) = try await perform(req)
         if let mismatch = trust.mismatch { throw mismatch }
         let http = resp as? HTTPURLResponse
@@ -205,7 +206,7 @@ public actor PVSClient {
         if [400, 401, 403].contains(status) && !quiet {
             relogins += 1
             onRelogin?("HTTP \(status) \(Self.errorCode(data) ?? "") on \(isMatch ? "match " : "name ")\(key)")
-            try await login()
+            try await sharedLogin()
             await renew()
             (data, status) = try await send(url("/vars", query: await items()))
             if status == 400 {
@@ -226,8 +227,26 @@ public actor PVSClient {
     }
 
     private func ensureSession() async throws {
-        if !loggedIn || Date().timeIntervalSince(lastLogin ?? .distantPast) > Self.sessionMaxAge { try await login() }
+        if !loggedIn { try await sharedLogin() }
     }
+
+    /// A login in progress; callers that need a session meanwhile wait for it instead of sending
+    /// their own (the actor is re-entered at every await, so without this the live, device and
+    /// gateway loops starting together would each log in).
+    private var loginTask: Task<Void, Error>?
+
+    private func sharedLogin() async throws {
+        if let t = loginTask { return try await t.value }
+        let t = Task { try await self.login() }
+        loginTask = t
+        defer { loginTask = nil }
+        try await t.value
+    }
+
+    /// Sent on every request. URLSession would offer `br` (and `deflate`) over HTTPS; the PVS6's
+    /// small web server gets plain gzip only.
+    public static let acceptEncoding = "gzip"
+
 
     /// `"errorcode" : "0x0040"` from a varserver error body.
     static func errorCode(_ data: Data) -> String? {
@@ -318,6 +337,7 @@ public actor PVSClient {
         var req = URLRequest(url: url)
         if let cookieHeader { req.setValue(cookieHeader, forHTTPHeaderField: "Cookie") }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue(Self.acceptEncoding, forHTTPHeaderField: "Accept-Encoding")
         let (data, resp) = try await perform(req)
         if let mismatch = trust.mismatch { throw mismatch }
         return (data, (resp as? HTTPURLResponse)?.statusCode ?? 0)

@@ -95,6 +95,22 @@ public struct InverterPoint: Codable, Sendable, Equatable {
     public init(ts: Int64, kW: Double, heatsinkC: Double? = nil) { self.ts = ts; self.kW = kW; self.heatsinkC = heatsinkC }
 }
 
+/// One hourly gateway health record (any field may be missing on a firmware that lacks it).
+public struct GatewayHealthRow: Codable, Sendable, Equatable {
+    public var ts: Int64
+    public var uptimeSeconds: Double?
+    public var cpuPercent: Double?
+    public var ramPercent: Double?
+    public var flashPercent: Double?
+    public var flashWearPercent: Double?
+    public var softwareVersion: String?
+    public init(ts: Int64, uptimeSeconds: Double?, cpuPercent: Double?, ramPercent: Double?, flashPercent: Double?,
+                flashWearPercent: Double?, softwareVersion: String?) {
+        self.ts = ts; self.uptimeSeconds = uptimeSeconds; self.cpuPercent = cpuPercent; self.ramPercent = ramPercent
+        self.flashPercent = flashPercent; self.flashWearPercent = flashWearPercent; self.softwareVersion = softwareVersion
+    }
+}
+
 public struct GatewayRow: Codable, Sendable, Equatable {
     public var ts: Int64
     public var model: String?

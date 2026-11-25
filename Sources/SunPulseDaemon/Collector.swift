@@ -139,6 +139,13 @@ public actor Collector {
     /// Told about every change of the link state (sunpulsed writes it to its log).
     private var onLinkChange: (@Sendable (String) -> Void)?
     private var loggedState: GatewayLink.State = .online
+    private var loggedHealthFields = false
+
+    /// "uptime yes, cpu yes, ram yes, flash yes, flash wear no": which health fields the gateway gave.
+    public static func healthFields(_ g: GatewayInfo) -> String {
+        [("uptime", g.uptimeSeconds), ("cpu", g.cpuPercent), ("ram", g.ramPercent), ("flash", g.flashPercent),
+         ("flash wear", g.flashWearPercent)].map { "\($0.0) \($0.1 == nil ? "no" : "yes")" }.joined(separator: ", ")
+    }
     public func setLinkLogger(_ f: (@Sendable (String) -> Void)?) { onLinkChange = f }
     let random: @Sendable () -> Double
 
@@ -157,12 +164,19 @@ public actor Collector {
     /// Marks this collector as fed by a mock gateway (reported as `demo: true` in /status).
     public func markDemo() { status.demo = true }
 
-    /// livedata + meters (meters supply grid power on PV-only sites), live sample, energy counters.
+    /// Latest meter readings from the device poll (every 5 minutes). The live poll takes grid power
+    /// and the import / export counters from them instead of asking for the meters every time: the
+    /// PVS6 itself refreshes meter data only about every 5 minutes.
+    public private(set) var latestMeters: [MeterReading]?
+
+    /// livedata (one request) + the latest meters (grid power on PV-only sites), live sample, energy
+    /// counters. Meters are fetched here only until the device poll has supplied them.
     public func pollLive() async throws {
         let now = clock()
         let started = Date()
         let live = try await source.liveData()
-        let meters = try await source.meters()
+        let meters: [MeterReading]
+        if let m = latestMeters { meters = m } else { meters = try await source.meters(); latestMeters = meters }
         let latency = Int(Date().timeIntervalSince(started) * 1000)
         guard let power = Derivation.power(live: live, meters: meters, at: now) else {
             throw PVSError.unexpectedFormat("no PV power in livedata or production meter")
@@ -177,6 +191,7 @@ public actor Collector {
     public func pollDevices() async throws {
         let now = clock()
         let meters = try await source.meters()
+        latestMeters = meters
         try db.insertMeters(meters, at: now)
         meterExtras = Dictionary(meters.map { ($0.serial, MeterExtras(ctScaleFactor: $0.ctScaleFactor, model: $0.model)) },
                                  uniquingKeysWith: { a, _ in a })
@@ -217,8 +232,12 @@ public actor Collector {
     public func pollGateway() async throws {
         let now = clock()
         let g = try await source.gateway()
-        try db.insertGateway(g, at: now)
+        try db.insertGateway(g, at: now) // also the hourly health record
         gatewaySerialMasked = g.serial.map(Self.mask)
+        if !loggedHealthFields {
+            loggedHealthFields = true
+            onLinkChange?("gateway health record: " + Self.healthFields(g))
+        }
         if let wear = g.flashWearPercent, wear >= flashWearThreshold {
             try db.raiseAlert(AlertEvent(code: .gatewayFlashWear, level: .warning, deviceSerial: g.serial,
                                          params: ["percent": String(Int(wear))], raisedAt: now))

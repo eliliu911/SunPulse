@@ -164,6 +164,33 @@ public struct APIInverterPoint: Codable, Sendable, Equatable, Identifiable {
     public var date: Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
 }
 
+/// One hourly gateway health record (sunpulsed ≥ 0.11.4; fields missing on some firmware).
+public struct APIGatewayHealth: Codable, Sendable, Equatable, Identifiable {
+    public var id: Int64 { ts }
+    public var ts: Int64
+    public var uptimeSeconds: Double?
+    public var cpuPercent: Double?
+    public var ramPercent: Double?
+    public var flashPercent: Double?
+    public var flashWearPercent: Double?
+    public var softwareVersion: String?
+    public var date: Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
+    public init(ts: Int64, uptimeSeconds: Double? = nil, cpuPercent: Double? = nil, ramPercent: Double? = nil,
+                flashPercent: Double? = nil, flashWearPercent: Double? = nil, softwareVersion: String? = nil) {
+        self.ts = ts; self.uptimeSeconds = uptimeSeconds; self.cpuPercent = cpuPercent; self.ramPercent = ramPercent
+        self.flashPercent = flashPercent; self.flashWearPercent = flashWearPercent; self.softwareVersion = softwareVersion
+    }
+
+    /// Restarts in a series (oldest first): uptime shorter than the previous one plus the time
+    /// since it (2 minutes' tolerance). Returns the records that start after a restart.
+    public static func restarts(_ rows: [APIGatewayHealth]) -> [APIGatewayHealth] {
+        zip(rows, rows.dropFirst()).compactMap { a, b in
+            guard let ua = a.uptimeSeconds, let ub = b.uptimeSeconds else { return nil }
+            return ub + 120 < ua + Double(b.ts - a.ts) ? b : nil
+        }
+    }
+}
+
 public struct APIGateway: Codable, Sendable, Equatable {
     public var ts: Int64
     public var model: String?

@@ -1,24 +1,25 @@
 import Foundation
 
 /// How sunpulsed talks to a gateway that stopped answering. The PVS6 is a small box (CPU often
-/// 50–66 %, flash ~73 %) that restarts itself now and then; a client firing a full round of
-/// requests every 10 seconds, logging in again and again, only adds load while it boots.
+/// 50–66 %, flash ~73 %) whose web service can hang or restart; a client firing requests at it,
+/// logging in again and again, only adds load while it struggles or boots.
 ///
-/// - online: normal polling (live every 10 s, devices every minute, gateway every 5 minutes).
-/// - probing: after 2 failed live rounds in a row (or one timeout) all regular polling stops; one
-///   light request at a time, 30 s → 60 s → 120 s → 180 s (the cap, 1–5 min), ±10 % jitter.
+/// - online: normal polling (live every 20 s, devices every 5 minutes, gateway info hourly).
+/// - probing: after 2 failed live rounds in a row (or one timeout) all regular polling stops, and
+///   nothing logs in; one light read-only request at a time, 2 → 4 → 5 minutes (the cap, 2–5 min),
+///   ±10 % jitter.
 /// - recovering: a probe answered. Wait 60 s, log in once, then a live round; real data back →
 ///   online at once (any successful data poll counts as online). A failure → probing again,
-///   starting at 60 s.
+///   starting at 4 minutes.
 ///
 /// Pure state: the collector asks `due(now:)` what to do and reports each result.
 public struct GatewayLink: Sendable, Equatable {
     public enum State: String, Sendable, Codable { case online, probing, recovering }
     public enum Action: Sendable, Equatable { case none, probe, relogin, round }
 
-    public static let firstProbe: TimeInterval = 30
-    public static let defaultCap: TimeInterval = 180
-    public static let capRange: ClosedRange<TimeInterval> = 60...300
+    public static let firstProbe: TimeInterval = 120
+    public static let defaultCap: TimeInterval = 300
+    public static let capRange: ClosedRange<TimeInterval> = 120...300
     /// Wait after the first answer before logging in (the gateway is often still starting services).
     public static let settle: TimeInterval = 60
     public static let roundInterval: TimeInterval = 30
@@ -49,7 +50,7 @@ public struct GatewayLink: Sendable, Equatable {
 
     public static func clampCap(_ c: TimeInterval) -> TimeInterval { min(max(c, capRange.lowerBound), capRange.upperBound) }
 
-    /// Probe intervals without jitter: 30, 60, 120, 240 … capped (default cap: 30, 60, 120, 180).
+    /// Probe intervals without jitter: 120, 240, 480 … capped (default cap: 120, 240, 300, 300 …).
     public static func interval(step: Int, cap: TimeInterval) -> TimeInterval {
         min(firstProbe * pow(2, Double(min(step, 10))), clampCap(cap))
     }

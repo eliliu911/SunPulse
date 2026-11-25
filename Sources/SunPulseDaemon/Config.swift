@@ -7,11 +7,11 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     /// e.g. "https://192.168.1.10"
     public var host: String
     public var username: String = SiteSettings.Defaults.username
-    public var liveInterval: Double = 10
-    public var deviceInterval: Double = 60
-    public var gatewayInterval: Double = 300
+    public var liveInterval: Double = SiteSettings.Defaults.liveInterval
+    public var deviceInterval: Double = SiteSettings.Defaults.deviceInterval
+    public var gatewayInterval: Double = SiteSettings.Defaults.gatewayInterval
     public var requestTimeout: Double = 30
-    /// Cap of the probe interval while the gateway is unreachable (seconds; settings table, 1–5 min).
+    /// Cap of the probe interval while the gateway is unreachable (seconds; settings table, 2–5 min).
     public var probeCap: Double = GatewayLink.defaultCap
     public var apiHost: String = "127.0.0.1"
     public var apiPort: Int = 8787

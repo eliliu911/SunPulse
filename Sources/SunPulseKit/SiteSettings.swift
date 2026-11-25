@@ -28,7 +28,7 @@ public struct SiteSettings: Equatable, Sendable {
         public static let deviceInterval = "poll.deviceSeconds"
         public static let gatewayInterval = "poll.gatewaySeconds"
         public static let requestTimeout = "poll.timeoutSeconds"
-        /// Longest wait between reachability probes while the gateway is down (minutes, 1–5).
+        /// Longest wait between reachability probes while the gateway is down (minutes, 2–5).
         public static let probeCapMinutes = "poll.probeCapMinutes"
         public static let apiPort = "api.port"
         public static let panelLowPercent = "panels.lowPercent"
@@ -56,11 +56,14 @@ public struct SiteSettings: Equatable, Sendable {
     public enum Defaults {
         /// SunPower's documented installer account name (same on every PVS6), only a suggestion.
         public static let username = "ssm_owner"
-        public static let liveInterval = 10.0
-        public static let deviceInterval = 60.0
-        public static let gatewayInterval = 300.0
+        /// Gentle on the PVS6 (SunStrong warns that frequent queries overload its CPU): live power
+        /// every 20 s, inverters / meters every 5 minutes (the PVS6 refreshes meter data about every
+        /// 5 minutes anyway), system info and the health record hourly.
+        public static let liveInterval = 20.0
+        public static let deviceInterval = 300.0
+        public static let gatewayInterval = 3600.0
         public static let requestTimeout = 30.0
-        public static let probeCapMinutes = 3
+        public static let probeCapMinutes = 5
         public static let apiPort = 8787
         public static let panelLowPercent = 30.0
         public static let panelAlertMinutes = 30.0
@@ -69,6 +72,23 @@ public struct SiteSettings: Equatable, Sendable {
         /// Older builds stored 6.0 kW as the default rating; that value is not a user choice.
         public static let legacyRatedKW = 6.0
     }
+
+    /// Fastest allowed polling and the Settings menu choices.
+    public enum Limits {
+        public static let liveMin = 15.0
+        public static let deviceMin = 300.0
+        public static let gatewayMin = 3600.0
+        public static let probeCapMinutes = 2...5
+        public static let liveOptions: [Double] = [15, 20, 30, 60]
+        public static let deviceOptions: [Double] = [300, 600, 900]
+    }
+
+    /// 0.11.4 migration: stored polling values faster than the new defaults are dropped (back to the
+    /// default); slower ones are kept. Key → new default.
+    public static let pollMigration: [(key: String, newDefault: Double)] = [
+        (Key.liveInterval, Defaults.liveInterval), (Key.deviceInterval, Defaults.deviceInterval),
+        (Key.gatewayInterval, Defaults.gatewayInterval), (Key.probeCapMinutes, Double(Defaults.probeCapMinutes)),
+    ]
 
     public var values: [String: String]
     public init(_ values: [String: String] = [:]) { self.values = values }
@@ -86,11 +106,14 @@ public struct SiteSettings: Equatable, Sendable {
     public var longitude: Double? { double(Key.longitude).flatMap { abs($0) <= 180 ? $0 : nil } }
     /// Added to every array's drawn azimuth (180 / 270 / 90 / 0); 0 when unset, at most ±45°.
     public var roofAzimuthOffset: Double { double(Key.roofAzimuthOffset).map { min(max($0, -45), 45) } ?? 0 }
-    public var liveInterval: Double { double(Key.liveInterval).map { max($0, 2) } ?? Defaults.liveInterval }
-    public var deviceInterval: Double { double(Key.deviceInterval).map { max($0, 15) } ?? Defaults.deviceInterval }
-    public var gatewayInterval: Double { double(Key.gatewayInterval).map { max($0, 60) } ?? Defaults.gatewayInterval }
+    public var liveInterval: Double { double(Key.liveInterval).map { max($0, Limits.liveMin) } ?? Defaults.liveInterval }
+    public var deviceInterval: Double { double(Key.deviceInterval).map { max($0, Limits.deviceMin) } ?? Defaults.deviceInterval }
+    public var gatewayInterval: Double { double(Key.gatewayInterval).map { max($0, Limits.gatewayMin) } ?? Defaults.gatewayInterval }
     public var requestTimeout: Double { double(Key.requestTimeout).map { min(max($0, 5), 120) } ?? Defaults.requestTimeout }
-    public var probeCapMinutes: Int { int(Key.probeCapMinutes).map { min(max($0, 1), 5) } ?? Defaults.probeCapMinutes }
+    public var probeCapMinutes: Int {
+        int(Key.probeCapMinutes).map { min(max($0, Limits.probeCapMinutes.lowerBound), Limits.probeCapMinutes.upperBound) }
+            ?? Defaults.probeCapMinutes
+    }
     public var apiPort: Int { int(Key.apiPort).flatMap { (1024...65535).contains($0) ? $0 : nil } ?? Defaults.apiPort }
     /// Low = this many percent below the facing's median: the panel-low alert rule's threshold.
     public var panelLowPercent: Double { 100 - (alertRule(.panelLow).value ?? 100 - Defaults.panelLowPercent) }

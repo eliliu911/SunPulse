@@ -105,7 +105,7 @@ extension Collector {
         do {
             let rule = AlertRule.rule(.gatewayReboots), c = cfg.rule(.gatewayReboots)
             var e = AlertEngine.Evaluation(code: rule.code, stages: Self.stages(rule, c))
-            let n = SunPulseDatabase.reboots(try db.gatewayUptimes(since: now.addingTimeInterval(-86_400)))
+            let n = SunPulseDatabase.reboots(try db.gatewayUptimeSamples(since: now.addingTimeInterval(-86_400)))
             if Double(n) >= (c.value ?? 3) { e.conditions[AlertKey(rule.code)] = .init(params: ["count": String(n)]) }
             out.append(e)
         }

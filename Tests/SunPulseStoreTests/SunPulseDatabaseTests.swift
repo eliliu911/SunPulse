@@ -238,4 +238,55 @@ final class SunPulseDatabaseTests: XCTestCase {
         let wal = try FileManager.default.attributesOfItem(atPath: path + "-wal")[.size] as? NSNumber
         XCTAssertEqual(wal?.intValue ?? 0, 0)
     }
+
+    /// 0.11.4: every gateway read also writes the hourly health record; missing fields stay NULL;
+    /// it is kept for 400 days (gateway samples: 7).
+    func testGatewayHealthRecord() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let full = GatewayInfo(serial: "ZT1", model: "PVS6", softwareVersion: "2025.10.20.61846", hardwareVersion: "6.02",
+                               uptimeSeconds: 3102, cpuPercent: 31, ramPercent: 6, flashPercent: 73, flashWearPercent: 50)
+        let sparse = GatewayInfo(serial: nil, model: nil, softwareVersion: nil, hardwareVersion: nil,
+                                 uptimeSeconds: 6702, cpuPercent: nil, ramPercent: nil, flashPercent: 73, flashWearPercent: nil)
+        try db.insertGateway(full, at: t0.addingTimeInterval(-30 * 86_400))
+        try db.insertGateway(full, at: t0)
+        try db.insertGateway(sparse, at: t0.addingTimeInterval(3600))
+        let rows = try db.gatewayHealth(since: t0.addingTimeInterval(-60))
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[0].cpuPercent, 31); XCTAssertEqual(rows[0].softwareVersion, "2025.10.20.61846")
+        XCTAssertEqual(rows[1].uptimeSeconds, 6702)
+        XCTAssertNil(rows[1].cpuPercent); XCTAssertNil(rows[1].ramPercent); XCTAssertNil(rows[1].flashWearPercent)
+        try db.applyRetention(now: t0.addingTimeInterval(3600))
+        XCTAssertEqual(try db.count("gateway_sample"), 2)
+        XCTAssertEqual(try db.gatewayHealth(since: .distantPast).count, 3) // the 30-day-old record is kept
+        try db.applyRetention(now: t0.addingTimeInterval(371 * 86_400))
+        XCTAssertEqual(try db.gatewayHealth(since: .distantPast).count, 2)
+    }
+
+    /// Hourly samples: a restart in between shows as uptime shorter than expected, even when it
+    /// is larger than the previous value.
+    func testRebootsFromTimedSamples() {
+        let h: Int64 = 3600
+        XCTAssertEqual(SunPulseDatabase.reboots([(0, 1000), (h, 1000 + 3600), (2 * h, 1000 + 7200)]), 0)
+        XCTAssertEqual(SunPulseDatabase.reboots([(0, 1000), (h, 3000)]), 1) // restarted 50 min ago: 3000 > 1000
+        XCTAssertEqual(SunPulseDatabase.reboots([(0, 5000), (h, 200), (2 * h, 3800)]), 1)
+        XCTAssertEqual(SunPulseDatabase.reboots([(0, 5000), (300, 5302)]), 0) // clock jitter
+    }
+
+    /// Stored polling values faster than the new defaults are dropped, slower ones kept.
+    func testPollSettingsMigration() throws {
+        let db = try SunPulseDatabase.inMemory()
+        typealias K = SiteSettings.Key
+        try db.setSettings([K.liveInterval: "10", K.deviceInterval: "900", K.gatewayInterval: "300",
+                            K.probeCapMinutes: "3", K.apiPort: "8790"])
+        try db.writer.write { try SunPulseDatabase.dropFasterPollSettings($0) }
+        let s = SiteSettings(try db.settings())
+        XCTAssertNil(s[K.liveInterval]); XCTAssertEqual(s.liveInterval, 20)
+        XCTAssertEqual(s.deviceInterval, 900)
+        XCTAssertNil(s[K.gatewayInterval]); XCTAssertEqual(s.gatewayInterval, 3600)
+        XCTAssertNil(s[K.probeCapMinutes]); XCTAssertEqual(s.probeCapMinutes, 5)
+        XCTAssertEqual(s.apiPort, 8790)
+        try db.setSettings([K.liveInterval: "30"])
+        try db.writer.write { try SunPulseDatabase.dropFasterPollSettings($0) }
+        XCTAssertEqual(SiteSettings(try db.settings()).liveInterval, 30)
+    }
 }

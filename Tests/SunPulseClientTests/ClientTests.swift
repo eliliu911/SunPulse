@@ -121,4 +121,12 @@ final class ClientTests: XCTestCase {
             XCTAssertNotNil(locs?["en"], "missing en: \(key)")
         }
     }
+
+    func testGatewayHealthRestartsAndDecoding() throws {
+        let json = #"[{"ts":0,"uptimeSeconds":5000,"cpuPercent":31,"ramPercent":6,"flashPercent":73},{"ts":3600,"uptimeSeconds":200},{"ts":7200,"uptimeSeconds":3800,"flashWearPercent":50}]"#
+        let rows = try JSONDecoder().decode([APIGatewayHealth].self, from: Data(json.utf8))
+        XCTAssertNil(rows[1].cpuPercent)
+        XCTAssertEqual(APIGatewayHealth.restarts(rows).map(\.ts), [3600])
+        XCTAssertTrue(APIGatewayHealth.restarts([rows[0]]).isEmpty)
+    }
 }
