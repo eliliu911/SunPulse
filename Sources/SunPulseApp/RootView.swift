@@ -465,6 +465,16 @@ struct Page<Content: View>: View {
             .frame(maxWidth: .infinity)
         }
         .scrollContentBackground(.hidden)
+        .defaultScrollAnchor(Self.devAnchor)
+    }
+
+    /// Dev screenshots: `-SunPulsePageScroll bottom` opens pages scrolled to the end.
+    private static var devAnchor: UnitPoint? {
+        #if DEBUG || SUNPULSE_DEV
+        UserDefaults.standard.string(forKey: "SunPulsePageScroll") == "bottom" ? .bottom : nil
+        #else
+        nil
+        #endif
     }
 }
 

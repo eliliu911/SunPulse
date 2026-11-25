@@ -310,6 +310,10 @@ struct RoofFrame {
     var hotspots: [String: Double] = [:]   // serial → °C above its facing's median
     /// Facings with too few readings to judge.
     var unjudged: [PanelOrientation.Facing] = []
+    /// The moon from the site at the displayed time, its phase, and an eclipse in progress.
+    var moon: Moon.Position?
+    var moonPhase: Moon.Phase?
+    var eclipse: Moon.Eclipse?
 }
 
 /// Iron colour ramp for the thermal view, over a range fitted to the current temperatures.
@@ -354,6 +358,9 @@ struct RoofRenderer {
     var confidence: (PanelOrientation) -> Double
     var selected: String?
     var sunTrack: [V3]
+    /// Today's moon path (pieces above the horizon) and whether the moon layer is on.
+    var moonTrack: [[V3]] = []
+    var showMoon = false
     var t: Double              // animation clock (seconds)
     var motion: Bool           // false with Reduce Motion
     /// Thermal view: panels coloured by heat-sink temperature (overrides the colour mode).
@@ -395,6 +402,7 @@ struct RoofRenderer {
         drawCompass(&ctx)
         drawHouseBase(&ctx)
         drawSun(&ctx)
+        drawMoon(&ctx)
         if thermal { drawHeatHalos(&ctx) }
         // Painter's algorithm: panels and wall boxes from far to near.
         var items: [(Double, Int)] = geo.panels.indices.map { (cam.project(geo.panels[$0].center, size).1, $0) }
@@ -472,18 +480,8 @@ struct RoofRenderer {
             ctx.stroke(polyline(sunTrack), with: .color(pal.gold.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
         }
         let el = frame.sun.elevation * .pi / 180, az = frame.sun.azimuth * .pi / 180
-        if frame.night {
-            // Moon: opposite the sun, fixed height, so the night view has a clear cue.
-            let m = V3(x: 13 * cos(0.6) * sin(az + .pi), y: 13 * cos(0.6) * cos(az + .pi), z: 13 * sin(0.6))
-            let c = p(m)
-            // Crescent: the second disc is cut out, so the card behind shows through.
-            ctx.drawLayer { l in
-                l.fill(Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(pal.text.opacity(0.85)))
-                l.blendMode = .destinationOut
-                l.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 13, width: 22, height: 22)), with: .color(.black))
-            }
-            return
-        }
+        // At night the moon (drawMoon) takes over.
+        if frame.night { return }
         let s = V3(x: 13 * cos(el) * sin(az), y: 13 * cos(el) * cos(az), z: 13 * sin(el))
         let c = p(s)
         // Ground line from the centre toward the sun's azimuth.

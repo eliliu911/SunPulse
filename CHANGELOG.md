@@ -5,6 +5,24 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.0] - 2026-11-24
+
+### 简体中文
+- 全息屋顶图加入月亮：按站点经纬度和时区在本机计算（Meeus《Astronomical Algorithms》第 47 章月球位置，含视差和大气折射），不联网。当天月轨用银蓝色虚线弧画在太阳轨迹同一天球上，地平线以下的部分隐藏；当前月亮按真实方位和高度显示，并按月相画出明暗，亮边朝向和天空中看到的一致。
+- 夜间月亮是主角（较大、带光晕和指向月亮方位的地面线）；白天月亮在天上时也显示，但淡一些。标题栏新增“月轨”开关，可单独关闭月亮图层，选择会被记住。
+- 侧栏新增“月亮”卡片：月相名和照明百分比、月龄、当前方位和高度、当天月升 / 中天 / 月落（没有月升或月落的日子会注明），以及下一次满月、新月的时间。
+- 月食：按 Meeus 第 54 章的判据，用地影几何（Danjon 规则，与 NASA 一致）推算下一次月食的类型（半影 / 偏食 / 全食）、全程、本影或全食时段、食甚时刻，并注明本站是否可见；月食进行中时信息栏和月亮卡片显示醒目的“月食中”，月亮在本影内画成古铜色。
+- 时间轴回放时月亮位置、月相和月食状态随回放时间同步。
+- 精度（单元测试对照 JPL Horizons 和 NASA 月食资料）：方位 / 高度误差约 0.002°，月升月落和中天在 1 分钟内，满月时刻和月食各接触时刻在 1 分钟内。
+
+### English
+- The roof hologram now shows the moon, computed on this Mac from the site's location and time zone (Meeus, *Astronomical Algorithms*, ch. 47 lunar position, with parallax and refraction); nothing goes online. The day's moon path is a dashed silver-blue arc on the same sky as the sun's path, hidden below the horizon; the moon itself sits at its real azimuth and altitude and is drawn in its current phase, lit limb turned as you would see it in the sky.
+- At night the moon leads (larger, with a glow and a ground line toward it); by day it is shown fainter while it is up. A new “Moon” switch in the header turns the layer off on its own, and is remembered.
+- New “Moon” card in the side column: phase name and percent lit, age, current azimuth and altitude, today's moonrise / transit / moonset (days without a rise or set say so), and the next full and new moon.
+- Lunar eclipses: Meeus's ch. 54 criterion, worked out from the Earth's shadow (Danjon's rule, as NASA uses) — the next eclipse's type (penumbral / partial / total), whole span, umbral or total phase, greatest eclipse and whether it is visible from the site. While one is under way the info bar and the card show a prominent “Eclipse now” and the moon turns copper inside the umbra.
+- Replaying the day on the timeline moves the moon, its phase and any eclipse with the replay time.
+- Accuracy (unit tests against JPL Horizons and NASA eclipse data): azimuth / altitude within about 0.002°, rise, set and transit within a minute, full moon and eclipse contacts within a minute.
+
 ## [0.10.0] - 2026-11-24
 
 ### 简体中文

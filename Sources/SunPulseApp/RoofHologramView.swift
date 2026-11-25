@@ -25,6 +25,8 @@ struct RoofHologramCard: View {
     @AppStorage("roof.colorMode") private var modeRaw = RoofColorMode.power.rawValue
     /// Thermal view on top of the colour mode (remembered).
     @AppStorage("roof.thermal") private var thermal = false
+    /// Moon path layer (remembered).
+    @AppStorage("roof.moon") private var showMoon = true
     /// Dev builds only: `-SunPulseRoofDaysBack 1` replays yesterday (for screenshots).
     private var dayOffset: Int {
         #if DEBUG || SUNPULSE_DEV
@@ -107,12 +109,14 @@ struct RoofHologramCard: View {
                 CapsuleSegments(items: views, selection: viewBinding)
                 CapsuleSegments(items: modes, selection: $modeRaw).opacity(thermal ? 0.5 : 1)
                 ThermalToggle(on: $thermal)
+                MoonToggle(on: $showMoon)
             }
             HStack(spacing: 10) {
                 CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
                 CapsuleSegments(items: views, selection: viewBinding, compact: true)
                 CapsuleSegments(items: modes, selection: $modeRaw, compact: true).opacity(thermal ? 0.5 : 1)
                 ThermalToggle(on: $thermal, compact: true)
+                MoonToggle(on: $showMoon, compact: true)
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) { CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats }
@@ -121,6 +125,7 @@ struct RoofHologramCard: View {
                     CapsuleSegments(items: views, selection: viewBinding)
                     CapsuleSegments(items: modes, selection: $modeRaw).opacity(thermal ? 0.5 : 1)
                     ThermalToggle(on: $thermal)
+                    MoonToggle(on: $showMoon)
                 }
             }
         }
@@ -134,6 +139,7 @@ struct RoofHologramCard: View {
         let orientations = Dictionary(model.orientations.map { ($0.serial, $0) }, uniquingKeysWith: { a, _ in a })
         let labels = Dictionary(model.panelSummary.panels.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
         let track = sunTrack()
+        let moonTrack = showMoon ? moonSky(frame.time).track : []
         let animating = fast || playing || (camera.orbit && !reduceMotion)
         // The moving parts (scan ring, current flow, status light, sun halo) run on their own clock
         // whenever the window can be seen — whether or not anyone is interacting or the app is
@@ -146,6 +152,8 @@ struct RoofHologramCard: View {
                                  selected: selected, sunTrack: track, t: t.timeIntervalSinceReferenceDate, motion: !reduceMotion)
             r.layer = layer
             r.thermal = thermal
+            r.moonTrack = moonTrack
+            r.showMoon = showMoon
             return r
         }
         return GeometryReader { box in
@@ -198,8 +206,17 @@ struct RoofHologramCard: View {
         let text = frame.night
             ? String(format: L("roof.info.night"), time)
             : String(format: L("roof.info.sun"), Int(frame.sun.azimuth.rounded()), Int(frame.sun.elevation.rounded()), time)
+        let moonUp = showMoon ? frame.moon.flatMap { $0.altitude > -0.5 ? $0 : nil } : nil
         return HStack(spacing: 6) {
             Text(text).font(T.mono(11, .medium)).foregroundStyle(frame.night ? pal.text : pal.goldBright)
+            if let m = moonUp {
+                Text(String(format: L("roof.info.moon"), Int(m.azimuth.rounded()), Int(m.altitude.rounded())))
+                    .font(T.mono(11, .medium)).foregroundStyle(pal.moon)
+            }
+            if showMoon, frame.eclipse != nil {
+                Text(L("roof.moon.eclipse.now")).font(T.mono(9, .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(pal.eclipse))
+            }
             if !frame.isLive { Text(L("roof.replay")).font(T.mono(9, .bold)).foregroundStyle(pal.cyanBright)
                 .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(pal.cyan.opacity(0.18))) }
         }
@@ -347,6 +364,7 @@ struct RoofHologramCard: View {
                     .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
             }
             .subCard()
+            if showMoon { MoonCard(frame: frame, sky: moonSky(frame.time), timeZone: model.siteTimeZone) }
             // Actions
             VStack(alignment: .leading, spacing: 10) {
                 SubCardTitle(text: L("roof.actions"))
@@ -423,6 +441,9 @@ struct RoofHologramCard: View {
 
     private func finish(_ f: inout RoofFrame, _ loc: SiteLocation) {
         f.sun = ArrayModel.sun(at: f.time, latitude: loc.latitude, longitude: loc.longitude)
+        f.moon = Moon.position(at: f.time, latitude: loc.latitude, longitude: loc.longitude)
+        f.moonPhase = Moon.phase(at: f.time)
+        f.eclipse = moonSky(f.time).eclipse.flatMap { $0.inProgress(at: f.time) ? $0 : nil }
         if f.night { for k in f.kW.keys { f.kW[k] = 0 } }
         f.totalKW = f.kW.values.reduce(0, +)
         // Inverters do not report at night: no temperature then.
@@ -482,6 +503,9 @@ struct RoofHologramCard: View {
             model.selectedPanel = p.id; pendingSelect = nil
         }
     }
+
+    /// The moon's day (site time zone) for the displayed time: path, rise / set, next events.
+    func moonSky(_ t: Date) -> MoonSky { MoonSky.at(t, model.location, model.siteTimeZone) }
 
     /// Today's sun path at 13 m (above the horizon), for the dashed gold track.
     func sunTrack() -> [V3] {
@@ -602,6 +626,7 @@ struct RoofHologramCard: View {
         if let v = d.string(forKey: "SunPulseRoofView").flatMap(ViewMode.init(rawValue:)) { setView(v); camera.current = camera.target }
         if let m = d.string(forKey: "SunPulseRoofMode"), RoofColorMode(rawValue: m) != nil { modeRaw = m }
         if d.object(forKey: "SunPulseRoofThermal") != nil { thermal = d.bool(forKey: "SunPulseRoofThermal") }
+        if d.object(forKey: "SunPulseRoofMoon") != nil { showMoon = d.bool(forKey: "SunPulseRoofMoon") }
         if let hm = d.string(forKey: "SunPulseRoofReplay") {
             let parts = hm.split(separator: ":").compactMap { Double($0) }
             if parts.count == 2 {
