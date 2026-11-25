@@ -70,7 +70,7 @@ final class VarserverParserTests: XCTestCase {
         let low = AlertEvent(code: .panelLowOutput, level: .warning,
                              params: ["panel": "C3", "percent": "62", "threshold": "70"])
         XCTAssertEqual(low.message(locale: Locale(identifier: "en")),
-                       "Panel C3 is at 62% of the array median (threshold 70%)")
+                       "Panel C3 is at 62% of its facing's median (threshold 70%)")
         XCTAssertEqual(AlertEvent(code: .gatewayFlashWear, level: .info, params: ["percent": "80"])
                         .message(locale: Locale(identifier: "zh-Hans")), "网关闪存磨损已达 80%")
     }

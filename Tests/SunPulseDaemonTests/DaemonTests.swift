@@ -137,6 +137,7 @@ final class CollectorTests: XCTestCase {
     func testBackoffOfflineAlertAndRecovery() async throws {
         let (c, src, db, clock) = try make()
         await c.tick(.live)
+        let lastContact = clock.date
         src.lock.withLock { src.fail = true }
         var waits: [TimeInterval] = []
         for _ in 0..<6 { clock.advance(60); waits.append(await c.tick(.live)) }
@@ -144,14 +145,57 @@ final class CollectorTests: XCTestCase {
         let status = await c.currentStatus()
         XCTAssertFalse(status.online)
         XCTAssertEqual(status.live.consecutiveFailures, 6)
-        let open = try db.alerts(openOnly: true)
+        // 5 minutes down: yellow (pending warning), dated from the last contact.
+        var open = try db.alerts(openOnly: true)
         XCTAssertEqual(open.map(\.code), ["gateway.offline"])
-        XCTAssertEqual(open.first?.params["minutes"], "5") // raised at the first failure ≥ 5 min down
+        XCTAssertEqual(open.first?.status, "pending")
+        XCTAssertEqual(open.first?.level, "warning")
+        XCTAssertEqual(open.first?.startedAt, Int64(lastContact.timeIntervalSince1970))
+        XCTAssertEqual(open.first?.params["minutes"], "6")
 
+        // 16 minutes down (the evaluation loop runs between the backed-off polls): critical.
+        for _ in 0..<10 { clock.advance(60); await c.evaluateAlerts(now: clock.date) }
+        open = try db.alerts(openOnly: true)
+        XCTAssertEqual(open.first?.status, "active")
+        XCTAssertEqual(open.first?.level, "critical")
+        XCTAssertEqual(open.first?.params["minutes"], "16")
+
+        // Recovery has to hold 5 minutes; the alert is then resolved at the moment it recovered.
         src.lock.withLock { src.fail = false }
         clock.advance(60)
+        let recoveredAt = Int64(clock.date.timeIntervalSince1970)
         let recovered = await c.tick(.live)
         XCTAssertEqual(recovered, 10)
+        XCTAssertEqual(try db.alerts(openOnly: true).first?.clearingSince, recoveredAt)
+        for _ in 0..<4 { clock.advance(60); await c.tick(.live) }
+        XCTAssertFalse(try db.alerts(openOnly: true).isEmpty)
+        clock.advance(60); await c.tick(.live)
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
+        let done = try XCTUnwrap(db.alerts().first)
+        XCTAssertEqual(done.resolvedAt, recoveredAt)
+        XCTAssertEqual(done.status, "resolved")
+        XCTAssertEqual((done.resolvedAt! - done.startedAt!) / 60, 17)
+    }
+
+    /// A short blip (< 5 min) never shows; a flap during the recovery debounce keeps the same alert.
+    func testOfflineFlapKeepsOneAlert() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.live)
+        src.lock.withLock { src.fail = true }
+        for _ in 0..<3 { clock.advance(60); await c.tick(.live) }
+        XCTAssertTrue(try db.alerts().isEmpty)
+        src.lock.withLock { src.fail = false }
+        clock.advance(60); await c.tick(.live)
+        XCTAssertTrue(try db.alerts().isEmpty)
+        src.lock.withLock { src.fail = true }
+        for _ in 0..<16 { clock.advance(60); await c.evaluateAlerts(now: clock.date); await c.tick(.live) }
+        src.lock.withLock { src.fail = false }
+        clock.advance(60); await c.tick(.live)                    // recovered …
+        src.lock.withLock { src.fail = true }
+        clock.advance(60); await c.tick(.live)                    // … down again within the debounce
+        src.lock.withLock { src.fail = false }
+        for _ in 0..<6 { clock.advance(60); await c.tick(.live) }
+        XCTAssertEqual(try db.alerts().filter { $0.code == "gateway.offline" }.count, 1)
         XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
     }
 
@@ -196,20 +240,26 @@ final class CollectorTests: XCTestCase {
             src.panels = ["E00000000000001": 0.25, "E00000000000002": 0.26, "E00000000000003": 0.24, "E00000000000004": 0.10]
         }
         await cycle(c, src, clock)
-        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // low, but not yet for 60 minutes
-        for _ in 0..<31 { clock.advance(60); await cycle(c, src, clock) }
-        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // 30 min is not enough any more
-        for _ in 0..<30 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertTrue(try db.alerts(openOnly: true).isEmpty) // low, but not yet for 30 minutes
+        for _ in 0..<29 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        // The fake meters never change: after 20 minutes that is a stale-meter warning.
+        XCTAssertEqual(Set(try db.alerts(openOnly: true).filter { $0.code == "meter.stale" }.map { $0.params["meter"] }),
+                       ["consumption", "production"])
+        for _ in 0..<2 { clock.advance(60); await cycle(c, src, clock) }
         let low = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
         XCTAssertEqual(low.params["panel"], "P04")
         XCTAssertEqual(low.params["percent"], "41") // 0.10 / median 0.245
-        XCTAssertEqual(low.params["threshold"], "60")
+        XCTAssertEqual(low.params["threshold"], "70")
 
-        // Recovery resolves it. A panel that stops reporting in daytime is offline only after 30 minutes.
+        // Recovery resolves it after the 5-minute debounce. A panel that stops reporting in daytime
+        // is offline only after 30 minutes.
         src.lock.withLock { src.panels["E00000000000004"] = 0.25; src.frozen = ["E00000000000002"] }
         clock.advance(60); await cycle(c, src, clock)
+        XCTAssertNotNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" }?.clearingSince)
+        for _ in 0..<5 { clock.advance(60); await cycle(c, src, clock) }
         XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
-        for _ in 0..<28 { clock.advance(60); await cycle(c, src, clock) }
+        for _ in 0..<23 { clock.advance(60); await cycle(c, src, clock) }
         XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.silent" })
         XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[1].status, "producing")
         for _ in 0..<3 { clock.advance(60); await cycle(c, src, clock) }
@@ -248,8 +298,8 @@ final class CollectorTests: XCTestCase {
         XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" }) // 0.9 kW < 15 % of 7.848
         try db.raiseAlert(AlertEvent(code: .panelLowOutput, level: .warning, deviceSerial: "E00000000000004",
                                      params: [:], raisedAt: clock.date))
-        clock.advance(8 * 3600) // 20:00 PST
-        await c.maintain()
+        clock.advance(8 * 3600) // 21:00 PST: panel rules are not judged at night
+        await c.evaluateAlerts(now: clock.date)
         XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
     }
 
@@ -417,6 +467,50 @@ final class APITests: XCTestCase {
 
     func json(_ r: TestResponse) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(buffer: r.body)) as? [String: Any])
+    }
+
+    func testAlertActionsAndRules() async throws {
+        let (app, db) = try await makeApp()
+        let id = try XCTUnwrap(db.alerts(openOnly: true).first?.id)
+        try await app.test(.router) { client in
+            try await client.execute(uri: "/api/v1/alerts/\(id)/ack", method: .post, headers: self.auth) { r in
+                XCTAssertEqual(r.status, .ok)
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual(d["status"] as? String, "acknowledged")
+            }
+            var h = self.auth; h[.contentType] = "application/json"
+            try await client.execute(uri: "/api/v1/alerts/\(id)/mute", method: .post, headers: h,
+                                     body: ByteBuffer(string: #"{"kind":"recovery"}"#)) { r in
+                let d = try XCTUnwrap(try self.json(r)["data"] as? [String: Any])
+                XCTAssertEqual(d["muteKind"] as? String, "recovery")
+            }
+            try await client.execute(uri: "/api/v1/alerts/\(id)/mute", method: .post, headers: h,
+                                     body: ByteBuffer(string: #"{"kind":"forever"}"#)) { XCTAssertEqual($0.status, .badRequest) }
+            try await client.execute(uri: "/api/v1/alerts/\(id)/unmute", method: .post, headers: self.auth) { r in
+                XCTAssertEqual(r.status, .ok)
+            }
+            try await client.execute(uri: "/api/v1/alerts/999/ack", method: .post, headers: self.auth) { XCTAssertEqual($0.status, .notFound) }
+            try await client.execute(uri: "/api/v1/alerts?level=warning&code=panel.silent", method: .get, headers: self.auth) { r in
+                XCTAssertEqual((try self.json(r)["data"] as? [Any])?.count, 1)
+            }
+            try await client.execute(uri: "/api/v1/alerts?level=critical", method: .get, headers: self.auth) { r in
+                XCTAssertEqual((try self.json(r)["data"] as? [Any])?.count, 0)
+            }
+            try await client.execute(uri: "/api/v1/alerts/rules", method: .get, headers: self.auth) { r in
+                let rules = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                XCTAssertEqual(rules.count, AlertRule.all.count)
+                XCTAssertEqual(rules.first { $0["id"] as? String == "gateway.offline" }?["min"] as? Double, 15)
+            }
+            try await client.execute(uri: "/api/v1/alerts/rules/panel.low_output", method: .put, headers: h,
+                                     body: ByteBuffer(string: #"{"value":80,"min":45}"#)) { r in
+                let rules = try XCTUnwrap(try self.json(r)["data"] as? [[String: Any]])
+                let low = try XCTUnwrap(rules.first { $0["id"] as? String == "panel.low_output" })
+                XCTAssertEqual(low["value"] as? Double, 80); XCTAssertEqual(low["min"] as? Double, 45)
+            }
+            try await client.execute(uri: "/api/v1/alerts/rules/nope", method: .put, headers: h,
+                                     body: ByteBuffer(string: "{}")) { XCTAssertEqual($0.status, .notFound) }
+        }
+        XCTAssertEqual(SiteSettings(try db.settings()).panelLowPercent, 20)
     }
 
     func testRequiresBearerToken() async throws {

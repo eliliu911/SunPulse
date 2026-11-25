@@ -59,6 +59,8 @@ public struct MenuBarInput: Equatable, Sendable {
     public var phase: DayPhase?
     /// Unresolved alerts (panel low / offline, gateway offline, certificate …): drawn as a dot.
     public var openAlerts: Int
+    /// Alert centre state: red (flashing / solid) or a yellow dot.
+    public var alert: MenuBarAlert = .none
     public init(pvKW: Double? = nil, loadKW: Double? = nil, gridKW: Double? = nil, todayPVKWh: Double? = nil,
                 selfSufficiency: Double? = nil, serviceRunning: Bool = true, ratedKW: Double? = nil, phase: DayPhase? = nil,
                 openAlerts: Int = 0) {
@@ -67,6 +69,10 @@ public struct MenuBarInput: Equatable, Sendable {
         self.selfSufficiency = selfSufficiency; self.serviceRunning = serviceRunning
         self.ratedKW = ratedKW; self.phase = phase
     }
+}
+
+extension MenuBarInput {
+    public func with(alert: MenuBarAlert) -> MenuBarInput { var c = self; c.alert = alert; return c }
 }
 
 public struct MenuBarContent: Equatable, Sendable {
@@ -83,8 +89,9 @@ public struct MenuBarContent: Equatable, Sendable {
     public var dimmed: Bool
     /// Picks the sun icon's symbol (moon at night, sunrise / sunset in twilight).
     public var phase: DayPhase = .day
-    /// Alert dot next to the item (also when only the icon is shown).
-    public var alert = false
+    /// Alert indicator next to the item (also when only the icon is shown).
+    public var alertLevel: MenuBarAlert = .none
+    public var alert: Bool { alertLevel != .none }
 
     /// Plain text for tests and accessibility: icon → ☀ (or ⚡︎ / ◉), house → ⌂.
     public func plain(icon: MenuBarIcon) -> String {
@@ -123,7 +130,7 @@ public enum MenuBarFormat {
     public static func content(_ input: MenuBarInput, _ o: MenuBarOptions) -> MenuBarContent {
         var c = body(input, o)
         c.phase = phase(input)
-        c.alert = input.serviceRunning && input.openAlerts > 0
+        c.alertLevel = input.alert
         return c
     }
 

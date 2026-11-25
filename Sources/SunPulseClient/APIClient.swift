@@ -33,9 +33,28 @@ public struct SunPulseAPIClient: Sendable {
     public func gateway() async throws -> APIGateway? { try await get("gateway") }
     /// Suggested panel → array assignment (sunpulsed builds with the array model; 404 before).
     public func panelAssignment() async throws -> APIAssignment { try await get("panels/assignment") }
-    public func alerts(openOnly: Bool = false) async throws -> [APIAlert] {
-        try await get("alerts", [URLQueryItem(name: "open", value: openOnly ? "true" : "false")])
+    public func alerts(openOnly: Bool) async throws -> [APIAlert] {
+        try await get("alerts", openOnly ? [URLQueryItem(name: "open", value: "true")] : [])
     }
+    /// History / filtered list: level, code, overlapping [from, to), or open + changed since.
+    public func alerts(level: String? = nil, code: String? = nil, from: Date? = nil, to: Date? = nil,
+                       since: Date? = nil, limit: Int = 500) async throws -> [APIAlert] {
+        var q = [URLQueryItem(name: "limit", value: String(limit))]
+        if let level { q.append(URLQueryItem(name: "level", value: level)) }
+        if let code { q.append(URLQueryItem(name: "code", value: code)) }
+        if let from { q.append(URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970)))) }
+        if let to { q.append(URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970)))) }
+        if let since { q.append(URLQueryItem(name: "since", value: String(Int(since.timeIntervalSince1970)))) }
+        return try await get("alerts", q)
+    }
+    public func acknowledgeAlert(_ id: Int64) async throws -> APIAlert? { try await get("alerts/\(id)/ack", method: "POST") }
+    /// kind: hour | today | recovery
+    public func muteAlert(_ id: Int64, kind: String) async throws -> APIAlert? {
+        try await get("alerts/\(id)/mute", method: "POST", body: try JSONEncoder().encode(["kind": kind]))
+    }
+    public func unmuteAlert(_ id: Int64) async throws -> APIAlert? { try await get("alerts/\(id)/unmute", method: "POST") }
+    public func alertRules() async throws -> [APIAlertRule] { try await get("alerts/rules") }
+
     public func power(from: Date, to: Date, step: Int) async throws -> [APIPowerPoint] {
         try await get("history/power", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
                                         URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970))),
@@ -104,7 +123,7 @@ public struct SunPulseAPIClient: Sendable {
     /// Asks sunpulsed to poll the gateway now (sunpulsed ≥ 0.8.0; older ones answer 404).
     public func pollNow() async throws { let _: Bool = try await get("poll", method: "POST") }
 
-    func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = [], method: String = "GET") async throws -> T {
+    func get<T: Decodable>(_ path: String, _ query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil) async throws -> T {
         guard let token, !token.isEmpty else { throw APIClientError.missingToken }
         var c = URLComponents(url: baseURL.appendingPathComponent("api/v1/\(path)"), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { c.queryItems = query }
@@ -112,6 +131,7 @@ public struct SunPulseAPIClient: Sendable {
         req.httpMethod = method
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body { req.httpBody = body; req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: req) } catch { throw APIClientError.unreachable }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0

@@ -148,6 +148,51 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertTrue(try db.raiseAlert(a)) // can open again after resolving
     }
 
+    func testAlertLifecycleAckMuteHistoryAndRetention() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let start = t0.addingTimeInterval(-960)
+        let ids = try db.apply([.open(key: AlertKey("gateway.offline"), level: .critical, status: .active, params: ["minutes": "16"],
+                                      startedAt: start, parentID: nil),
+                                .open(key: AlertKey("panel.silent", "E1"), level: .warning, status: .active, params: [:],
+                                      startedAt: t0, parentID: AlertEngine.newParent)], now: t0)
+        XCTAssertEqual(ids.count, 2)
+        var open = try db.openAlertStates()
+        XCTAssertEqual(open.first { $0.key.code == "panel.silent" }?.parentID, ids[0]) // same-batch parent
+        XCTAssertEqual(open.first { $0.key.code == "gateway.offline" }?.startedAt, start)
+
+        XCTAssertTrue(try db.acknowledgeAlert(id: ids[0], at: t0.addingTimeInterval(60)))
+        XCTAssertEqual(try db.alert(id: ids[0])?.status, "acknowledged")
+        XCTAssertTrue(try db.muteAlert(id: ids[1], kind: .hour, until: t0.addingTimeInterval(3600), at: t0))
+        XCTAssertEqual(try db.alert(id: ids[1])?.muteKind, "hour")
+        XCTAssertTrue(try db.unmuteAlert(id: ids[1], at: t0))
+        XCTAssertNil(try db.alert(id: ids[1])?.mutedUntil)
+
+        try db.apply([.startClearing(id: ids[0], at: t0.addingTimeInterval(120))], now: t0.addingTimeInterval(120))
+        try db.apply([.resolve(id: ids[0], at: t0.addingTimeInterval(120))], now: t0.addingTimeInterval(420))
+        XCTAssertFalse(try db.acknowledgeAlert(id: ids[0], at: t0.addingTimeInterval(500))) // resolved: nothing to acknowledge
+        let done = try XCTUnwrap(db.alert(id: ids[0]))
+        XCTAssertEqual(done.status, "resolved")
+        XCTAssertNil(done.clearingSince)
+        XCTAssertEqual(done.resolvedAt, Int64(t0.timeIntervalSince1970) + 120)
+        open = try db.openAlertStates()
+        XCTAssertEqual(open.map(\.key.code), ["panel.silent"])
+
+        // Filters: level, code, overlapping range, changed-since.
+        let ts = Int64(t0.timeIntervalSince1970)
+        XCTAssertEqual(try db.alerts(AlertFilter(level: "critical")).map(\.id), [ids[0]])
+        XCTAssertEqual(try db.alerts(AlertFilter(code: "panel.silent")).map(\.id), [ids[1]])
+        XCTAssertEqual(try db.alerts(AlertFilter(from: ts + 200, to: ts + 900)).map(\.id), [ids[1]]) // offline ended at +120
+        XCTAssertEqual(Set(try db.alerts(AlertFilter(updatedSince: ts + 400)).map(\.id)), Set(ids))
+
+        // Resolved alerts are kept for a year.
+        try db.applyRetention(now: t0.addingTimeInterval(364 * 86_400))
+        XCTAssertNotNil(try db.alert(id: ids[0]))
+        try db.applyRetention(now: t0.addingTimeInterval(366 * 86_400))
+        XCTAssertNil(try db.alert(id: ids[0]))
+        XCTAssertNotNil(try db.alert(id: ids[1])) // still open: never deleted
+        XCTAssertEqual(SunPulseDatabase.reboots([100, 400, 50, 300, 20, 30]), 2)
+    }
+
     func testRetention() throws {
         let db = try SunPulseDatabase.inMemory()
         let p = SitePower(time: t0, pvKW: 1, gridKW: nil, loadKW: nil, pvSource: .meter, gridSource: nil)

@@ -1,36 +1,223 @@
 {
-  "sourceLanguage" : "zh-Hans",
-  "strings" : {
-    "alert.gateway.certificate_mismatch %@ %@" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway certificate differs from the pinned one (pinned %1$@…, received %2$@…). After a gateway restart this clears by itself; if it persists, check Settings › Device." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "网关证书与已固定的不一致（已固定 %1$@…，收到 %2$@…）。网关刚重启时会自动恢复；若持续，请在「设置 › 设备」检查。" } }
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "alert.gateway.certificate_mismatch %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway certificate differs from the pinned one (pinned %1$@…, received %2$@…). After a gateway restart this clears by itself; if it persists, check Settings › Device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关证书与已固定的不一致（已固定 %1$@…，收到 %2$@…）。网关刚重启时会自动恢复；若持续，请在「设置 › 设备」检查。"
+          }
+        }
       }
     },
-    "alert.gateway.flash_wear %lld" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway flash wear has reached %lld%%" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "网关闪存磨损已达 %lld%%" } }
+    "alert.gateway.flash_wear %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway flash wear has reached %lld%%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关闪存磨损已达 %lld%%"
+          }
+        }
       }
     },
-    "alert.gateway.offline %lld" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gateway unreachable for %lld min" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "网关已 %lld 分钟无法连接" } }
+    "alert.gateway.offline %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway unreachable for %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关已 %lld 分钟无法连接"
+          }
+        }
       }
     },
-    "alert.panel.low_output %@ %lld %lld" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Panel %1$@ is at %2$lld%% of the array median (threshold %3$lld%%)" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "面板 %1$@ 产量为同阵列中位数的 %2$lld%%（阈值 %3$lld%%）" } }
+    "alert.panel.low_output %@ %lld %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板 %1$@ 产量为同朝向中位数的 %2$lld%%（阈值 %3$lld%%）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel %1$@ is at %2$lld%% of its facing's median (threshold %3$lld%%)"
+          }
+        }
       }
     },
-    "alert.panel.silent %@ %lld" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Panel %1$@ has not reported for %2$lld min" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "面板 %1$@ 已 %2$lld 分钟没有报文" } }
+    "alert.panel.silent %@ %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel %1$@ has not reported for %2$lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板 %1$@ 已 %2$lld 分钟没有报文"
+          }
+        }
+      }
+    },
+    "alert.service.stopped %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SunPulse 后台服务（sunpulsed）已 %@ 分钟无响应"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SunPulse background service (sunpulsed) has not responded for %@ min"
+          }
+        }
+      }
+    },
+    "alert.meter.production": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发电电表"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "production meter"
+          }
+        }
+      }
+    },
+    "alert.meter.consumption": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用电电表"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "consumption meter"
+          }
+        }
+      }
+    },
+    "alert.meter.stale %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@读数已 %2$@ 分钟没有变化"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %1$@ readings have not changed for %2$@ min"
+          }
+        }
+      }
+    },
+    "alert.panel.hotspot %@ %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板 %1$@ 散热片比同朝向中位数高 %2$@ °C（连续 %3$@ 次读数）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel %1$@ heat sink is %2$@ °C above its facing's median (%3$@ readings in a row)"
+          }
+        }
+      }
+    },
+    "alert.gateway.reboots %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关 24 小时内重启了 %@ 次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The gateway restarted %@ times in 24 h"
+          }
+        }
+      }
+    },
+    "alert.gateway.flash_full %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关闪存已用 %@%%"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway flash storage is %@%% full"
+          }
+        }
+      }
+    },
+    "alert.consumption.night_import %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜间从电网取电 %1$@ kW，已持续 %2$@ 分钟"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night-time grid import of %1$@ kW for %2$@ min"
+          }
+        }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

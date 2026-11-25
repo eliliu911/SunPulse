@@ -164,6 +164,29 @@ public struct AlertRow: Codable, Sendable, Equatable {
     public var params: [String: String]
     public var raisedAt: Int64
     public var resolvedAt: Int64?
+    /// pending | active | acknowledged | resolved
+    public var status: String = "active"
+    /// When the condition began (≤ raisedAt, which is when the alert opened).
+    public var startedAt: Int64?
+    public var ackedAt: Int64?
+    /// Reminders stop until then; with muteKind "recovery" until it resolves.
+    public var mutedUntil: Int64?
+    public var muteKind: String?
+    /// Recovered, waiting out the debounce.
+    public var clearingSince: Int64?
+    /// Grouped under this alert (gateway offline).
+    public var parentID: Int64?
+    public var updatedAt: Int64?
+
+    public init(id: Int64, code: String, level: String, deviceSerial: String?, params: [String: String], raisedAt: Int64,
+                resolvedAt: Int64?, status: String = "active", startedAt: Int64? = nil, ackedAt: Int64? = nil,
+                mutedUntil: Int64? = nil, muteKind: String? = nil, clearingSince: Int64? = nil, parentID: Int64? = nil,
+                updatedAt: Int64? = nil) {
+        self.id = id; self.code = code; self.level = level; self.deviceSerial = deviceSerial; self.params = params
+        self.raisedAt = raisedAt; self.resolvedAt = resolvedAt; self.status = status; self.startedAt = startedAt
+        self.ackedAt = ackedAt; self.mutedUntil = mutedUntil; self.muteKind = muteKind; self.clearingSince = clearingSince
+        self.parentID = parentID; self.updatedAt = updatedAt
+    }
 }
 
 public enum EnergyPeriod: String, Sendable, CaseIterable { case day, month, year }
@@ -401,17 +424,37 @@ extension SunPulseDatabase {
     }
 
     public func alerts(openOnly: Bool = false, limit: Int = 200) throws -> [AlertRow] {
-        try writer.read { db in
-            try Row.fetchAll(db, sql: """
-                SELECT * FROM alert \(openOnly ? "WHERE resolved_at IS NULL" : "")
-                ORDER BY raised_at DESC, id DESC LIMIT ?
-                """, arguments: [limit]).map { r in
-                let json: String = r["params"]
-                let params = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: String] ?? [:]
-                return AlertRow(id: r["id"], code: r["code"], level: r["level"], deviceSerial: r["device_serial"],
-                                params: params, raisedAt: r["raised_at"], resolvedAt: r["resolved_at"])
-            }
+        try alerts(AlertFilter(openOnly: openOnly, limit: limit))
+    }
+
+    public func alerts(_ f: AlertFilter) throws -> [AlertRow] {
+        var clauses: [String] = [], args: [DatabaseValueConvertible?] = []
+        if f.openOnly { clauses.append("resolved_at IS NULL") }
+        if let l = f.level { clauses.append("level = ?"); args.append(l) }
+        if let c = f.code { clauses.append("code = ?"); args.append(c) }
+        if let from = f.from { clauses.append("COALESCE(resolved_at, 9223372036854775807) >= ?"); args.append(from) }
+        if let to = f.to { clauses.append("raised_at < ?"); args.append(to) }
+        if let u = f.updatedSince { clauses.append("(resolved_at IS NULL OR updated_at >= ?)"); args.append(u) }
+        args.append(f.limit)
+        let sql = "SELECT * FROM alert" + (clauses.isEmpty ? "" : " WHERE " + clauses.joined(separator: " AND "))
+            + " ORDER BY raised_at DESC, id DESC LIMIT ?"
+        return try writer.read { db in
+            try Row.fetchAll(db, sql: sql, arguments: StatementArguments(args)).map(Self.alertRow)
         }
+    }
+
+    public func alert(id: Int64) throws -> AlertRow? {
+        try writer.read { db in try Row.fetchOne(db, sql: "SELECT * FROM alert WHERE id = ?", arguments: [id]).map(Self.alertRow) }
+    }
+
+    static func alertRow(_ r: Row) -> AlertRow {
+        let json: String = r["params"]
+        let params = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: String] ?? [:]
+        return AlertRow(id: r["id"], code: r["code"], level: r["level"], deviceSerial: r["device_serial"],
+                        params: params, raisedAt: r["raised_at"], resolvedAt: r["resolved_at"],
+                        status: r["status"] ?? "active", startedAt: r["started_at"], ackedAt: r["acked_at"],
+                        mutedUntil: r["muted_until"], muteKind: r["mute_kind"], clearingSince: r["clearing_since"],
+                        parentID: r["parent_id"], updatedAt: r["updated_at"])
     }
 
     public func count(_ table: String) throws -> Int {

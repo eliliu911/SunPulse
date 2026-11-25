@@ -179,12 +179,53 @@ public enum SunPulseAPI {
             return Envelope(data: try db.inverterMedianHistory(from: from, to: to, step: step))
         }
 
-        // /alerts[?open=true&limit=n]
+        // /alerts[?open=true&level=&code=&from=&to=&since=&limit=n] — since: open alerts plus those changed since.
         api.get("alerts") { req, _ -> Envelope<[AlertRow]> in
             let q = req.uri.queryParameters
             let open = q.get("open").map { $0 == "true" || $0 == "1" } ?? false
-            let limit = min(max(q.get("limit", as: Int.self) ?? 200, 1), 1000)
-            return Envelope(data: try db.alerts(openOnly: open, limit: limit))
+            let limit = min(max(q.get("limit", as: Int.self) ?? 200, 1), 5000)
+            return Envelope(data: try db.alerts(AlertFilter(
+                openOnly: open, level: q.get("level").map { String($0) }, code: q.get("code").map { String($0) },
+                from: q.get("from", as: Int64.self), to: q.get("to", as: Int64.self),
+                updatedSince: q.get("since", as: Int64.self), limit: limit)))
+        }
+        // The alert centre's only writes: acknowledge, mute {kind: hour | today | recovery}, unmute.
+        api.post("alerts/:id/ack") { _, ctx -> Envelope<AlertRow?> in
+            let id = try SunPulseAPI.alertID(ctx)
+            guard try db.acknowledgeAlert(id: id, at: now()) else { throw HTTPError(.notFound) }
+            return Envelope(data: try db.alert(id: id))
+        }
+        api.post("alerts/:id/mute") { req, ctx -> Envelope<AlertRow?> in
+            let id = try SunPulseAPI.alertID(ctx)
+            let body = try await req.decode(as: MuteRequest.self, context: ctx)
+            guard let kind = AlertMute(rawValue: body.kind) else {
+                throw HTTPError(.badRequest, message: "kind must be hour, today or recovery")
+            }
+            let tz = collector?.config.resolvedTimeZone ?? .current
+            guard try db.muteAlert(id: id, kind: kind, until: kind.until(now: now(), timeZone: tz), at: now()) else {
+                throw HTTPError(.notFound)
+            }
+            return Envelope(data: try db.alert(id: id))
+        }
+        api.post("alerts/:id/unmute") { _, ctx -> Envelope<AlertRow?> in
+            let id = try SunPulseAPI.alertID(ctx)
+            guard try db.unmuteAlert(id: id, at: now()) else { throw HTTPError(.notFound) }
+            return Envelope(data: try db.alert(id: id))
+        }
+        // Rule switches and thresholds (stored in the settings table; sunpulsed reloads them).
+        api.get("alerts/rules") { _, _ -> Envelope<[RuleInfo]> in
+            Envelope(data: RuleInfo.all(SiteSettings(try db.settings())))
+        }
+        api.put("alerts/rules/:id") { req, ctx -> Envelope<[RuleInfo]> in
+            guard let raw = ctx.parameters.get("id"), let id = AlertRule.ID(rawValue: raw) else { throw HTTPError(.notFound) }
+            let body = try await req.decode(as: RuleUpdate.self, context: ctx)
+            var c = SiteSettings(try db.settings()).alertRule(id)
+            if let on = body.on { c.on = on }
+            if let m = body.min { c.min = m }
+            if let v = body.value { c.value = v }
+            c = c.clamped(for: AlertRule.rule(id))
+            try db.setSettings([AlertRuleConfig.key(id): SiteSettings.alertRuleJSON(c)])
+            return Envelope(data: RuleInfo.all(SiteSettings(try db.settings())))
         }
 
         // Read-only diagnostic: which device lists the gateway answers (also saved as inventory.json).
@@ -195,6 +236,11 @@ public enum SunPulseAPI {
                             body: .init(byteBuffer: ByteBuffer(bytes: data)))
         }
         return router
+    }
+
+    static func alertID(_ ctx: BasicRequestContext) throws -> Int64 {
+        guard let s = ctx.parameters.get("id"), let id = Int64(s) else { throw HTTPError(.badRequest) }
+        return id
     }
 
     /// Longest history range (1 year), most points per series, longest 15-minute slot range.
@@ -213,5 +259,33 @@ public enum SunPulseAPI {
         let requested = max(q.get("step", as: Int.self) ?? 300, 60)
         let step = max(requested, Int((span / Double(maxPoints)).rounded(.up)))
         return (from, to, step)
+    }
+}
+
+struct MuteRequest: Decodable { var kind: String }
+struct RuleUpdate: Decodable { var on: Bool?; var min: Double?; var value: Double? }
+
+/// A rule as the API shows it: identity, level, current and default settings.
+public struct RuleInfo: Codable, Sendable, Equatable, ResponseEncodable {
+    public var id: String
+    public var category: String
+    public var level: String
+    public var on: Bool
+    public var min: Double?
+    public var value: Double?
+    public var unit: String?
+    public var defaultOn: Bool
+    public var defaultMin: Double?
+    public var defaultValue: Double?
+    public var daytimeOnly: Bool
+    public var availableFrom: String?
+
+    static func all(_ s: SiteSettings) -> [RuleInfo] {
+        AlertRule.all.map { r in
+            let c = s.alertRule(r.id)
+            return RuleInfo(id: r.id.rawValue, category: r.category.rawValue, level: r.level.rawValue, on: c.on, min: c.min,
+                            value: c.value, unit: r.unit?.rawValue, defaultOn: r.defaultOn, defaultMin: r.defaultMinutes,
+                            defaultValue: r.defaultValue, daytimeOnly: r.daytimeOnly, availableFrom: r.availableFrom)
+        }
     }
 }

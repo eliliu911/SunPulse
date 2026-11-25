@@ -10,6 +10,18 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         case gatewayFlashWear = "gateway.flash_wear"
         /// The gateway presented a certificate other than the pinned one (params: expected, actual — 16-char prefixes).
         case gatewayCertificate = "gateway.certificate_mismatch"
+        /// The app cannot reach sunpulsed (params: minutes). Raised by the app itself.
+        case serviceStopped = "service.stopped"
+        /// A meter's readings stopped changing (params: meter = production | consumption, minutes).
+        case meterStale = "meter.stale"
+        /// Heat sink this many °C above the facing's median (params: panel, delta, readings).
+        case panelHotspot = "panel.hotspot"
+        /// The gateway's uptime reset this often in 24 h (params: count).
+        case gatewayReboots = "gateway.reboots"
+        /// Flash storage use (params: percent).
+        case gatewayFlashFull = "gateway.flash_full"
+        /// Grid import at night (params: kw, minutes).
+        case nightImport = "consumption.night_import"
     }
     public enum Level: String, Sendable, Codable { case info, warning, critical }
 
@@ -47,6 +59,22 @@ public struct AlertEvent: Sendable, Equatable, Codable {
                           bundle: bundle, locale: locale)
         case .gatewayCertificate:
             return String(localized: "alert.gateway.certificate_mismatch \(p["expected"] ?? "?") \(p["actual"] ?? "?")",
+                          bundle: bundle, locale: locale)
+        case .serviceStopped:
+            return String(localized: "alert.service.stopped \(p["minutes"] ?? "?")", bundle: bundle, locale: locale)
+        case .meterStale:
+            let meter = p["meter"] == "production" ? String(localized: "alert.meter.production", bundle: bundle, locale: locale)
+                : String(localized: "alert.meter.consumption", bundle: bundle, locale: locale)
+            return String(localized: "alert.meter.stale \(meter) \(p["minutes"] ?? "?")", bundle: bundle, locale: locale)
+        case .panelHotspot:
+            return String(localized: "alert.panel.hotspot \(p["panel"] ?? "?") \(p["delta"] ?? "?") \(p["readings"] ?? "?")",
+                          bundle: bundle, locale: locale)
+        case .gatewayReboots:
+            return String(localized: "alert.gateway.reboots \(p["count"] ?? "?")", bundle: bundle, locale: locale)
+        case .gatewayFlashFull:
+            return String(localized: "alert.gateway.flash_full \(p["percent"] ?? "?")", bundle: bundle, locale: locale)
+        case .nightImport:
+            return String(localized: "alert.consumption.night_import \(p["kw"] ?? "?") \(p["minutes"] ?? "?")",
                           bundle: bundle, locale: locale)
         }
     }

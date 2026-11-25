@@ -20,7 +20,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     /// IANA zone for daily/monthly energy; defaults to the Mac's zone.
     public var timeZone: String?
     /// panel.low_output when a panel is this many percent below the array median …
-    public var panelLowPercent: Double = 40
+    public var panelLowPercent: Double = 30
     /// … for at least this long. Also the panel.silent threshold.
     public var panelAlertMinutes: Double = 30
     /// Array rating (kW DC); site PV above 5 % of it counts as daytime for panel status.
@@ -36,6 +36,13 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     public var longitude: Double?
     /// Degrees added to every array azimuth (the house's measured rotation); from the settings table.
     public var roofAzimuthOffset: Double = 0
+    /// Alert centre rules (switches and thresholds) from the settings table.
+    public var alertRules: [AlertRule.ID: AlertRuleConfig] = DaemonConfig.alertRules(SiteSettings())
+
+    public static func alertRules(_ s: SiteSettings) -> [AlertRule.ID: AlertRuleConfig] {
+        Dictionary(uniqueKeysWithValues: AlertRule.ID.allCases.map { ($0, s.alertRule($0)) })
+    }
+    public func rule(_ id: AlertRule.ID) -> AlertRuleConfig { alertRules[id] ?? SiteSettings().alertRule(id) }
 
     public init(host: String) { self.host = host }
 
@@ -104,6 +111,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         c.latitude = s.latitude
         c.longitude = s.longitude
         c.roofAzimuthOffset = s.roofAzimuthOffset
+        c.alertRules = alertRules(s)
         return c
     }
 

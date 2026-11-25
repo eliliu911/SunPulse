@@ -198,6 +198,79 @@ public struct APIAlert: Codable, Sendable, Equatable, Identifiable {
     public var params: [String: String]
     public var raisedAt: Int64
     public var resolvedAt: Int64?
+    /// pending | active | acknowledged | resolved (older sunpulsed: absent → from resolvedAt).
+    public var status: String
+    public var startedAt: Int64?
+    public var ackedAt: Int64?
+    public var mutedUntil: Int64?
+    public var muteKind: String?
+    public var clearingSince: Int64?
+    public var parentID: Int64?
+    public var updatedAt: Int64?
+
+    public init(id: Int64, code: String, level: String, deviceSerial: String? = nil, params: [String: String] = [:],
+                raisedAt: Int64, resolvedAt: Int64? = nil, status: String? = nil, startedAt: Int64? = nil, ackedAt: Int64? = nil,
+                mutedUntil: Int64? = nil, muteKind: String? = nil, clearingSince: Int64? = nil, parentID: Int64? = nil,
+                updatedAt: Int64? = nil) {
+        self.id = id; self.code = code; self.level = level; self.deviceSerial = deviceSerial; self.params = params
+        self.raisedAt = raisedAt; self.resolvedAt = resolvedAt
+        self.status = status ?? (resolvedAt == nil ? "active" : "resolved")
+        self.startedAt = startedAt; self.ackedAt = ackedAt; self.mutedUntil = mutedUntil; self.muteKind = muteKind
+        self.clearingSince = clearingSince; self.parentID = parentID; self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, code, level, deviceSerial, params, raisedAt, resolvedAt, status, startedAt, ackedAt, mutedUntil, muteKind,
+             clearingSince, parentID, updatedAt
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(Int64.self, forKey: .id), code: try c.decode(String.self, forKey: .code),
+                  level: try c.decode(String.self, forKey: .level),
+                  deviceSerial: try c.decodeIfPresent(String.self, forKey: .deviceSerial),
+                  params: try c.decodeIfPresent([String: String].self, forKey: .params) ?? [:],
+                  raisedAt: try c.decode(Int64.self, forKey: .raisedAt),
+                  resolvedAt: try c.decodeIfPresent(Int64.self, forKey: .resolvedAt),
+                  status: try c.decodeIfPresent(String.self, forKey: .status),
+                  startedAt: try c.decodeIfPresent(Int64.self, forKey: .startedAt),
+                  ackedAt: try c.decodeIfPresent(Int64.self, forKey: .ackedAt),
+                  mutedUntil: try c.decodeIfPresent(Int64.self, forKey: .mutedUntil),
+                  muteKind: try c.decodeIfPresent(String.self, forKey: .muteKind),
+                  clearingSince: try c.decodeIfPresent(Int64.self, forKey: .clearingSince),
+                  parentID: try c.decodeIfPresent(Int64.self, forKey: .parentID),
+                  updatedAt: try c.decodeIfPresent(Int64.self, forKey: .updatedAt))
+    }
+
+    public var isOpen: Bool { resolvedAt == nil }
+    public var isPending: Bool { status == "pending" }
+    public var isAcknowledged: Bool { ackedAt != nil || status == "acknowledged" }
+    /// Reminders muted at `now` (still listed).
+    public func isMuted(at now: Date) -> Bool {
+        if muteKind == "recovery" { return isOpen }
+        guard let u = mutedUntil else { return false }
+        return Double(u) > now.timeIntervalSince1970
+    }
+    /// When the condition began (older rows: when the alert opened).
+    public var start: Int64 { startedAt ?? raisedAt }
+    /// Whole minutes from start to recovery (or `now` while open).
+    public func minutes(now: Date) -> Int {
+        Int(max(0, Double(resolvedAt ?? Int64(now.timeIntervalSince1970)) - Double(start)) / 60)
+    }
+}
+
+public struct APIAlertRule: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var category: String
+    public var level: String
+    public var on: Bool
+    public var min: Double?
+    public var value: Double?
+    public var unit: String?
+    public var defaultOn: Bool
+    public var defaultMin: Double?
+    public var defaultValue: Double?
+    public var daytimeOnly: Bool
+    public var availableFrom: String?
 }
 
 public struct APIEnergySlot: Codable, Sendable, Equatable {

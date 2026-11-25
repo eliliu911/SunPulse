@@ -24,11 +24,13 @@ final class MenuBarFormatTests: XCTestCase {
 
     func testAlertDot() {
         var input = day; input.openAlerts = 2
-        XCTAssertTrue(MenuBarFormat.content(input, .init(preset: .solar)).alert)
-        XCTAssertTrue(MenuBarFormat.content(input, .init(preset: .iconOnly)).alert) // also icon-only
+        XCTAssertFalse(MenuBarFormat.content(input, .init(preset: .solar)).alert) // only the alert centre's level counts
+        input.alert = .warning
+        XCTAssertEqual(MenuBarFormat.content(input, .init(preset: .solar)).alertLevel, .warning)
+        input.serviceRunning = false; input.alert = .critical(acknowledged: false)
+        XCTAssertEqual(MenuBarFormat.content(input, .init(preset: .solar)).alertLevel, .critical(acknowledged: false))
+        XCTAssertTrue(MenuBarFormat.content(input, .init(preset: .iconOnly)).alert) // also icon-only, and while stopped
         XCTAssertFalse(MenuBarFormat.content(day, .init(preset: .solar)).alert)
-        input.serviceRunning = false
-        XCTAssertFalse(MenuBarFormat.content(input, .init()).alert) // dimmed state says enough
     }
 
     func testShowDataOffIsIconOnly() {

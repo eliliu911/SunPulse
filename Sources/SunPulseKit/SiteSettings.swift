@@ -59,7 +59,7 @@ public struct SiteSettings: Equatable, Sendable {
         public static let gatewayInterval = 300.0
         public static let requestTimeout = 30.0
         public static let apiPort = 8787
-        public static let panelLowPercent = 40.0
+        public static let panelLowPercent = 30.0
         public static let panelAlertMinutes = 30.0
         public static let hotspotDeltaC = 8.0
         public static let refreshSeconds = 10.0
@@ -88,8 +88,10 @@ public struct SiteSettings: Equatable, Sendable {
     public var gatewayInterval: Double { double(Key.gatewayInterval).map { max($0, 60) } ?? Defaults.gatewayInterval }
     public var requestTimeout: Double { double(Key.requestTimeout).map { min(max($0, 5), 120) } ?? Defaults.requestTimeout }
     public var apiPort: Int { int(Key.apiPort).flatMap { (1024...65535).contains($0) ? $0 : nil } ?? Defaults.apiPort }
-    public var panelLowPercent: Double { double(Key.panelLowPercent) ?? Defaults.panelLowPercent }
-    public var panelAlertMinutes: Double { double(Key.panelAlertMinutes) ?? Defaults.panelAlertMinutes }
+    /// Low = this many percent below the facing's median: the panel-low alert rule's threshold.
+    public var panelLowPercent: Double { 100 - (alertRule(.panelLow).value ?? 100 - Defaults.panelLowPercent) }
+    /// Panel offline after this long without a report in daytime: the panel-offline rule's duration.
+    public var panelAlertMinutes: Double { alertRule(.panelSilent).min ?? Defaults.panelAlertMinutes }
     public var hotspotDeltaC: Double { double(Key.hotspotDeltaC).map { min(max($0, 2), 30) } ?? Defaults.hotspotDeltaC }
     public var refreshSeconds: Double { double(Key.refreshSeconds) ?? Defaults.refreshSeconds }
     public var panelNameplateW: Double? { double(Key.panelNameplateW).flatMap { $0 > 0 ? $0 : nil } }

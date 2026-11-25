@@ -68,7 +68,8 @@ final class AppModel {
     var ratedKW: Double { SiteSettings.effectiveRatedKW(setting: ratedSetting, observedMaxKW: observedMaxKW).kW }
     var ratedIsEstimate: Bool { ratedSetting == nil }
     var refreshSeconds: Double { didSet { site.set(Key.refreshSeconds, SiteSettings.text(refreshSeconds)); restart() } }
-    var panelLowPercent: Double { didSet { site.set(Key.panelLowPercent, SiteSettings.text(panelLowPercent)) } }
+    /// The panel-low rule's threshold (Settings › 预警).
+    var panelLowPercent: Double
     /// The house's measured rotation (Settings table, from a site seed); the roof view turns by it.
     var roofAzimuthOffset: Double = 0
     var hotspotDeltaC: Double { didSet { site.set(Key.hotspotDeltaC, SiteSettings.text(hotspotDeltaC)) } }
@@ -235,7 +236,7 @@ final class AppModel {
     }
 
 
-    var unresolvedAlerts: Int { alerts.filter { $0.resolvedAt == nil }.count }
+    var unresolvedAlerts: Int { alerts.filter { $0.resolvedAt == nil && $0.parentID == nil }.count }
     var isLive: Bool { replayTime == nil }
     var dayString: String { LocalDay.string(Date()) }
 
@@ -283,6 +284,9 @@ final class AppModel {
 
     func start() {
         guard loop == nil else { return }
+        NotificationCenter.default.addObserver(forName: .sunPulseOpenAlerts, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.section = .alerts }
+        }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -319,7 +323,13 @@ final class AppModel {
             default: connection = .daemonStopped
             }
         } catch { connection = .daemonStopped }
+        // Alert centre: every fast refresh (alerts are cheap and the menu bar should be current).
+        // Token problems are not "service stopped": sunpulsed answers, the app just cannot read it.
+        await alertCenter.refresh(client: c, reachable: connection != .daemonStopped)
+        if alertCenter.alerts != alerts { alerts = alertCenter.alerts }
     }
+
+    var alertCenter: AlertCenter { AlertCenter.shared }
 
     func refreshSlow() async {
         reloadSite()
@@ -348,7 +358,6 @@ final class AppModel {
         inverters = (try? await c.inverters()) ?? inverters
         meters = (try? await c.meters()) ?? meters
         gateway = (try? await c.gateway()) ?? gateway
-        alerts = (try? await c.alerts()) ?? alerts
         if now.timeIntervalSince(lastAssignment) >= 600 {
             lastAssignment = now
             assignment = try? await c.panelAssignment()
@@ -437,11 +446,7 @@ final class AppModel {
 
     // MARK: Alerts
 
-    func alertMessage(_ a: APIAlert) -> String {
-        guard let code = AlertEvent.Code(rawValue: a.code) else { return a.code }
-        return AlertEvent(code: code, level: AlertEvent.Level(rawValue: a.level) ?? .info,
-                          deviceSerial: a.deviceSerial, params: a.params).message(locale: uiLocale)
-    }
+    func alertMessage(_ a: APIAlert) -> String { alertCenter.message(a) }
 
     static var configURL: URL { SiteStore.configURL }
 

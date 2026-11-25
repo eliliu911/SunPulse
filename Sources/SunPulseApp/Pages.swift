@@ -3,60 +3,6 @@ import SwiftUI
 import SunPulseClient
 import SunPulseKit
 
-// MARK: - Alerts
-
-struct AlertsPage: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let open = model.alerts.filter { $0.resolvedAt == nil }
-        let resolved = model.alerts.filter { $0.resolvedAt != nil }
-        Page(header: nil) {
-            if model.alerts.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill").font(.system(size: 30)).foregroundStyle(T.export)
-                    Text(L("alerts.empty")).foregroundStyle(T.text2)
-                }
-                .frame(maxWidth: .infinity, minHeight: 240).card()
-            }
-            if !open.isEmpty { group(L("alerts.open") + " · \(open.count)", open) }
-            if !resolved.isEmpty { group(L("alerts.resolved") + " · \(resolved.count)", resolved).opacity(0.6) }
-        }
-    }
-
-    func group(_ title: String, _ items: [APIAlert]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CardTitle(text: title)
-            ForEach(items) { a in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: icon(a.level)).font(.system(size: 18, weight: .semibold)).foregroundStyle(color(a.level))
-                        .frame(width: 30, height: 30).background(RoundedRectangle(cornerRadius: 8).fill(color(a.level).opacity(0.15)))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.alertMessage(a)).font(.system(size: 13, weight: .medium)).foregroundStyle(T.text)
-                        Text(a.code + (a.params.isEmpty ? "" : "  " + a.params.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")))
-                            .font(T.mono(10)).foregroundStyle(T.text3).textSelection(.enabled)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text(Date(timeIntervalSince1970: TimeInterval(a.raisedAt)).formatted(date: .abbreviated, time: .shortened))
-                        if let r = a.resolvedAt {
-                            Text(L("alerts.resolved") + " " + Date(timeIntervalSince1970: TimeInterval(r)).formatted(date: .omitted, time: .shortened))
-                        }
-                    }
-                    .font(T.mono(10)).foregroundStyle(T.text2)
-                }
-                if a.id != items.last?.id { Divider().overlay(T.stroke) }
-            }
-        }
-        .card()
-    }
-
-    func icon(_ level: String) -> String {
-        level == "critical" ? "xmark.octagon.fill" : level == "warning" ? "exclamationmark.triangle.fill" : "info.circle.fill"
-    }
-    func color(_ level: String) -> Color { level == "critical" ? T.alert : level == "warning" ? T.warn : T.home }
-}
-
 // MARK: - Gateway & meters
 
 struct GatewayPage: View {
@@ -337,6 +283,7 @@ struct SettingsPage: View {
             }
             ServiceSettingsSection()
             MenuBarSettingsSection()
+            AlertSettingsSection().id("alerts")
             LocationSettingsSection()
             Section(L("settings.display")) {
                 Picker(L("settings.refresh"), selection: $model.refreshSeconds) {
@@ -358,12 +305,6 @@ struct SettingsPage: View {
                     .onChange(of: loginItem) { _, v in model.launchAtLogin = v }
             }
             Section(L("settings.panels")) {
-                HStack {
-                    Text(L("settings.panelLow"))
-                    Slider(value: $model.panelLowPercent, in: 10...80, step: 5)
-                    Text("\(Int(model.panelLowPercent))%").font(T.mono(12)).frame(width: 40)
-                }
-                Text(L("settings.panelLow.note")).font(.caption).foregroundStyle(T.text3)
                 HStack {
                     Text(L("settings.hotspot"))
                     Slider(value: $model.hotspotDeltaC, in: 4...20, step: 1)
@@ -393,6 +334,15 @@ struct SettingsPage: View {
         .onAppear {
             loginItem = model.launchAtLogin
             if model.scrollToAbout { scrollToAbout(proxy) }
+            #if DEBUG || SUNPULSE_DEV
+            // Dev screenshots: `-SunPulseSettingsScroll alerts` opens Settings at the alert sections.
+            if let anchor = UserDefaults.standard.string(forKey: "SunPulseSettingsScroll") {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    proxy.scrollTo(anchor, anchor: .top)
+                }
+            }
+            #endif
         }
         .onChange(of: model.scrollToAbout) { _, v in if v { scrollToAbout(proxy) } }
         }

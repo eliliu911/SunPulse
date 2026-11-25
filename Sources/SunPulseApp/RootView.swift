@@ -89,6 +89,7 @@ struct RootView: View {
                 Sidebar().frame(width: model.sidebarCompact ? Sidebar.compactWidth : Sidebar.fullWidth, alignment: .leading)
                     .clipped()
                 VStack(spacing: 0) {
+                    CriticalAlertBanner()
                     UpdateBanner()
                     UpdatedBanner()
                     DemoBanner()

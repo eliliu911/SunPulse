@@ -230,6 +230,24 @@ public final class SunPulseDatabase: Sendable {
                 UPDATE panel_orientation SET array_confirmed = 1 WHERE slot_confirmed = 1;
                 """)
         }
+        m.registerMigration("v10") { db in
+            // Alert centre: lifecycle (pending → active → acknowledged → resolved), when the
+            // condition began, acknowledgement, mute, recovery debounce and grouping under a parent
+            // (gateway offline).
+            try db.execute(sql: """
+                ALTER TABLE alert ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+                ALTER TABLE alert ADD COLUMN started_at INTEGER;
+                ALTER TABLE alert ADD COLUMN acked_at INTEGER;
+                ALTER TABLE alert ADD COLUMN muted_until INTEGER;
+                ALTER TABLE alert ADD COLUMN mute_kind TEXT;
+                ALTER TABLE alert ADD COLUMN clearing_since INTEGER;
+                ALTER TABLE alert ADD COLUMN parent_id INTEGER;
+                ALTER TABLE alert ADD COLUMN updated_at INTEGER;
+                UPDATE alert SET started_at = raised_at, updated_at = COALESCE(resolved_at, raised_at);
+                UPDATE alert SET status = 'resolved' WHERE resolved_at IS NOT NULL;
+                CREATE INDEX alert_time ON alert(raised_at);
+                """)
+        }
         return m
     }
 
@@ -455,8 +473,10 @@ extension SunPulseDatabase {
                 """, arguments: [a.code.rawValue, a.deviceSerial]) ?? 0
             guard open == 0 else { return false }
             try db.execute(sql: """
-                INSERT INTO alert (code, level, device_serial, params, raised_at) VALUES (?, ?, ?, ?, ?)
-                """, arguments: [a.code.rawValue, a.level.rawValue, a.deviceSerial, params, Self.ts(a.raisedAt)])
+                INSERT INTO alert (code, level, device_serial, params, raised_at, started_at, updated_at, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
+                """, arguments: [a.code.rawValue, a.level.rawValue, a.deviceSerial, params, Self.ts(a.raisedAt),
+                                 Self.ts(a.raisedAt), Self.ts(a.raisedAt)])
             return true
         }
     }
@@ -464,7 +484,8 @@ extension SunPulseDatabase {
     public func resolveAlerts(code: AlertEvent.Code, deviceSerial: String? = nil, at time: Date) throws {
         try writer.write { db in
             try db.execute(sql: """
-                UPDATE alert SET resolved_at = ? WHERE code = ? AND device_serial IS ? AND resolved_at IS NULL
+                UPDATE alert SET resolved_at = ?1, updated_at = ?1, status = 'resolved', clearing_since = NULL
+                WHERE code = ?2 AND device_serial IS ?3 AND resolved_at IS NULL
                 """, arguments: [Self.ts(time), code.rawValue, deviceSerial])
         }
     }
@@ -472,8 +493,10 @@ extension SunPulseDatabase {
     /// Resolves every open alert with `code`, whatever device it belongs to.
     public func resolveAllAlerts(code: AlertEvent.Code, at time: Date) throws {
         try writer.write { db in
-            try db.execute(sql: "UPDATE alert SET resolved_at = ? WHERE code = ? AND resolved_at IS NULL",
-                           arguments: [Self.ts(time), code.rawValue])
+            try db.execute(sql: """
+                UPDATE alert SET resolved_at = ?1, updated_at = ?1, status = 'resolved', clearing_since = NULL
+                WHERE code = ?2 AND resolved_at IS NULL
+                """, arguments: [Self.ts(time), code.rawValue])
         }
     }
 
@@ -482,15 +505,18 @@ extension SunPulseDatabase {
     public struct Retention: Sendable {
         public var live: TimeInterval = 30 * 86_400
         public var raw: TimeInterval = 7 * 86_400
+        public var alerts: TimeInterval = AlertRule.retention
         public init() {}
     }
 
     /// Deletes live samples older than `live` and meter/inverter/gateway samples older than `raw`.
-    /// Energy tables and alerts are kept.
+    /// Energy tables are kept; resolved alerts for a year.
     public func applyRetention(_ r: Retention = Retention(), now: Date = Date()) throws {
         let liveCut = Self.ts(now.addingTimeInterval(-r.live))
         let rawCut = Self.ts(now.addingTimeInterval(-r.raw))
+        let alertCut = Self.ts(now.addingTimeInterval(-r.alerts))
         try writer.write { db in
+            try db.execute(sql: "DELETE FROM alert WHERE resolved_at IS NOT NULL AND resolved_at < ?", arguments: [alertCut])
             try db.execute(sql: "DELETE FROM live_sample WHERE ts < ?", arguments: [liveCut])
             for t in ["meter_sample", "inverter_sample", "gateway_sample"] {
                 try db.execute(sql: "DELETE FROM \(t) WHERE ts < ?", arguments: [rawCut])

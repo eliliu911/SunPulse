@@ -5,6 +5,26 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.9.0] - 2026-11-24
+
+### 简体中文
+- 新的预警中心，在原有告警上扩展：分紧急、警告、提示三级。紧急时菜单栏图标闪红，确认后常红（开启“减弱动态效果”时不闪、直接常红），并弹系统通知，App 顶部出现红条，预警页置顶；警告在菜单栏图标右下显示黄点，系统通知不响铃，勿扰时段不弹；提示只记在预警页。
+- 规则由 sunpulsed 判断并记入数据库，App 没开也照样记录：网关离线 5 分钟先显示黄点（不通知），15 分钟升为紧急（夜间也照样提醒）；App 连不上 sunpulsed 2 分钟为“服务停止”（由 App 判断）；电表读数 20 分钟不变；白天面板 30 分钟无报文；面板低于同朝向中位数 70% 持续 30 分钟；散热片比同朝向中位数高 8 °C 连续 3 次读数；网关 24 小时重启 3 次；闪存超过 90%；夜间取电超过 3 kW 持续 30 分钟（默认关）。面板类规则只在本地算出的日出后 1 小时到日落前 1 小时判断。
+- 生命周期：待定 → 活动 → 已确认 → 已恢复。条件要持续满足设定时长才触发，恢复要稳定 5 分钟才算恢复，中间反复不会刷出新预警。可静音 1 小时、到今天结束或直到恢复，静音期间照常记录。未确认的紧急预警每 30 分钟再提醒一次；紧急预警恢复后通知“已恢复，共 X 分钟”。网关离线期间，面板离线、电表停更等不单独提醒，合并在网关离线预警下面。
+- 预警页：当前预警（紧急置顶、合并项缩进在下）可直接确认、静音；历史保留一年，可按级别、规则和日期筛选，导出 CSV。断线期间的电量照旧记入“历史”页的数据缺口。
+- 设置新增“预警通知”“勿扰时段”“预警规则”三节：每条规则可单独开关、改时长和阈值；通知可分别开关菜单栏图标、系统通知、紧急提示音（默认关）、30 分钟重复提醒、恢复通知；勿扰默认 22:00–07:00，紧急预警在勿扰时仍弹出（可关），菜单栏图标不受勿扰影响。邮件/短信“暂不开通”，Webhook 预留。
+- 原“面板偏低”滑块并入预警规则（默认改为低于同朝向中位数 70%，即比中位数低 30%）。
+- 0.9.1 再做：整站正午低产、今日偏低、每日摘要（设置里已列出，暂为灰色）。
+
+### English
+- A new alert centre, built on the existing alerts, with three levels. Critical: the menu bar icon flashes red and turns solid red once acknowledged (solid straight away with Reduce Motion), a notification, a red bar at the top of the app and the alert pinned on the alerts page. Warning: a yellow dot at the bottom right of the menu bar icon and a silent notification, none during quiet hours. Info: listed on the alerts page only.
+- sunpulsed judges the rules and records alerts in the database, so they are kept even when the app is closed: gateway offline for 5 min shows the yellow dot (no notification) and becomes critical at 15 min (also at night); the app unable to reach sunpulsed for 2 min is “service stopped” (judged by the app); meter readings unchanged for 20 min; a panel silent for 30 min in daytime; a panel below 70 % of its facing's median for 30 min; a heat sink 8 °C above its facing's median for 3 readings in a row; 3 gateway reboots in 24 h; flash storage above 90 %; night-time grid import above 3 kW for 30 min (off by default). Panel rules are judged from 1 h after sunrise to 1 h before sunset, computed locally.
+- Lifecycle: pending → active → acknowledged → resolved. A condition must hold for its set time before it alerts, and recovery must hold for 5 min; flapping in between does not create new alerts. Alerts can be muted for 1 hour, until the end of today or until they recover; muted alerts are still recorded. An unacknowledged critical alert reminds again every 30 min, and a recovered critical alert notifies “recovered after X min”. While the gateway is offline, panel-offline, stale-meter and similar alerts are grouped under it instead of notifying on their own.
+- Alerts page: current alerts (critical first, grouped ones indented below) can be acknowledged and muted in place; the history is kept for a year, filtered by level, rule and date, and exported as CSV. Energy during an outage is still recorded as a data gap on the History page.
+- Settings gains “Alert notifications”, “Quiet hours” and “Alert rules”: every rule can be switched off and its duration and threshold changed; the menu bar icon, notifications, the critical sound (off by default), the 30-minute reminder and recovery notices each have a switch; quiet hours default to 22:00–07:00, critical alerts still notify during them (can be turned off), and the menu bar icon ignores them. Email/SMS is “not available yet”, Webhook is reserved.
+- The old “panel low” slider moved into the alert rules (default now below 70 % of the facing's median, i.e. 30 % under it).
+- Coming in 0.9.1: site low at midday, today low and the daily summary (listed in Settings, greyed out for now).
+
 ## [0.8.6] - 2026-11-24
 
 ### 简体中文

@@ -95,11 +95,20 @@ final class MenuBarImage {
         guard let model else { return }
         let (o, colored) = Self.options
         let content = MenuBarFormat.content(model.menuBarInput, o)
-        let key = "\(content)|\(o)|\(colored)"
+        let red = content.alertLevel.redVisible(now: Date(), reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        // Red and the yellow dot need a coloured (non-template) image: pick the text colour for the
+        // menu bar's appearance ourselves then.
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let key = "\(content)|\(o)|\(colored)|\(red)|\(dark)"
         guard key != lastKey else { return }
         lastKey = key
-        image = MenuBarRenderer.image(content, icon: o.icon, colored: colored)
-        accessibilityText = "SunPulse " + content.plain(icon: o.icon)
+        image = MenuBarRenderer.image(content, icon: o.icon, colored: colored, red: red, dark: dark)
+        let level: String = switch content.alertLevel {
+        case .none: ""
+        case .warning: " · " + L("alerts.level.warning")
+        case .critical(let acked): " · " + L("alerts.level.critical") + (acked ? "" : " · " + L("alerts.unacknowledged"))
+        }
+        accessibilityText = "SunPulse " + content.plain(icon: o.icon) + level
             + (content.alert ? " · " + String(format: L("menuBar.alerts"), model.unresolvedAlerts) : "")
     }
 }
@@ -111,6 +120,7 @@ extension AppModel {
                             selfSufficiency: today.flatMap(EnergyRatios.selfSufficiency), serviceRunning: running,
                             ratedKW: ratedKW, phase: dayPhase(),
                             openAlerts: unresolvedAlerts)
+            .with(alert: alertCenter.menuBarAlert)
     }
 }
 
@@ -136,15 +146,15 @@ struct MenuBarLine: View {
             }
         }
         .frame(height: 18)
-        .padding(.trailing, content.alert ? 5 : 0)
-        .overlay(alignment: .topTrailing) {
-            // Alert dot: orange when coloured; in monochrome it is part of the template shape.
-            if content.alert {
-                Circle().fill(tint ?? Color(nsColor: NSColor(hex: 0xFF9F0A))).frame(width: 5, height: 5).offset(y: 2)
+        .padding(.trailing, content.alertLevel == .warning ? 5 : 0)
+        .overlay(alignment: .bottomTrailing) {
+            // Warning: a yellow dot at the bottom right (critical turns the whole item red instead).
+            if content.alertLevel == .warning {
+                Circle().fill(Color(nsColor: NSColor(hex: 0xFFC400))).frame(width: 6, height: 6).offset(y: -1)
             }
         }
         .fixedSize()
-        .opacity(content.dimmed ? 0.4 : 1)
+        .opacity(content.dimmed && content.alertLevel == .none ? 0.4 : 1)
     }
 
     @ViewBuilder var iconView: some View {
@@ -178,12 +188,15 @@ struct MenuBarLine: View {
 enum MenuBarRenderer {
     /// Renders the line to an 18 pt image. Monochrome images are templates, so the system tints them
     /// like other menu bar icons (light / dark menu bar, highlighted state).
-    static func image(_ content: MenuBarContent, icon: MenuBarIcon, colored: Bool) -> NSImage {
-        let view = MenuBarLine(content: content, icon: icon, tint: colored ? nil : .black)
+    static func image(_ content: MenuBarContent, icon: MenuBarIcon, colored: Bool, red: Bool = false, dark: Bool = true) -> NSImage {
+        // Template (system-tinted) unless something must stay coloured: user's coloured mode, red, the yellow dot.
+        let template = !colored && !red && content.alertLevel != .warning
+        let tint: Color? = red ? Color(nsColor: NSColor(hex: 0xFF3B30)) : colored ? nil : template ? .black : (dark ? .white : .black)
+        let view = MenuBarLine(content: content, icon: icon, tint: tint)
         let r = ImageRenderer(content: view)
         r.scale = NSScreen.main?.backingScaleFactor ?? 2
         let img = r.nsImage ?? NSImage(systemSymbolName: "sun.max.fill", accessibilityDescription: nil)!
-        img.isTemplate = !colored
+        img.isTemplate = template
         // Debug aid for screenshots: `--args -SunPulseMenuBarDump /path/to.png` writes the rendered image.
         if let path = UserDefaults.standard.string(forKey: "SunPulseMenuBarDump"),
            let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {

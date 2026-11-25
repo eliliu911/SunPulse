@@ -66,7 +66,7 @@ public actor Collector {
     public nonisolated var config: DaemonConfig { box.value }
     private nonisolated let box: ConfigBox
     let clock: @Sendable () -> Date
-    private(set) var status: CollectorStatus
+    var status: CollectorStatus
     private var lastCounters: EnergyCounters?
 
     /// Meter fields shown live but not stored (they never change between polls).
@@ -78,12 +78,15 @@ public actor Collector {
     public static func mask(_ serial: String) -> String { "•••" + serial.suffix(4) }
     private var lastRetention = Date.distantPast
     private var lastCheckpoint = Date.distantPast
-    private(set) var maintenanceError: String?
-    /// When each panel first dropped below the low-output threshold (cleared when it recovers).
-    private var lowSince: [String: Date] = [:]
+    var maintenanceError: String?
+    /// Alert centre state: when each condition began, meter change times, hot-spot streaks.
+    var alerts = AlertEngine()
+    var meterChanged: [String: (signature: String, at: Date)] = [:]
+    var meterKinds: [String: String] = [:]
+    var hotStreak: [String: (count: Int, delta: Double)] = [:]
+    var lastMeasured: [String: Date] = [:]
+    var lastAlertRun = Date.distantPast
 
-    /// Raise `gateway.offline` after this long without a successful live poll.
-    public var offlineAfter: TimeInterval = 300
     /// Raise `gateway.flash_wear` at or above this percent.
     public var flashWearThreshold: Double = 80
 
@@ -128,53 +131,37 @@ public actor Collector {
         try db.insertMeters(meters, at: now)
         meterExtras = Dictionary(meters.map { ($0.serial, MeterExtras(ctScaleFactor: $0.ctScaleFactor, model: $0.model)) },
                                  uniquingKeysWith: { a, _ in a })
+        for m in meters {
+            meterKinds[m.serial] = m.kind.rawValue
+            let sig = [m.totalKW, m.importedKWh, m.exportedKWh, m.l1KW, m.l2KW, m.l1nVolts, m.frequencyHz].map { $0.map { String($0) } ?? "-" }.joined(separator: "|")
+            if meterChanged[m.serial]?.signature != sig { meterChanged[m.serial] = (sig, now) }
+        }
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
-        try evaluatePanels(inverters, now: now)
+        try trackHotspots(inverters)
     }
 
-    /// panel.low_output: below the median of the panels with the same facing (at least 3 of them;
-    /// a smaller facing is never judged low) by `panelLowPercent`, for at least max(`panelAlertMinutes`, 60) minutes, and only
-    /// while the sun is ≥ 20° up and the array makes ≥ 15 % of its rating — at a low sun the
-    /// differences are orientation and shading. Outside those conditions open alerts are resolved.
-    /// panel.silent: the panel is `offline` (daytime for 30 min and no report for 30 min).
-    /// Panels the gateway stops listing at night stay in the inventory as `sleeping`.
-    func evaluatePanels(_ inverters: [InverterReading], now: Date) throws {
-        let (panels, peers, judged) = try PanelInventory.evaluate(db: db, config: config, now: now)
-        guard !panels.isEmpty else { return }
-        let labels = PanelAnalysis.labels(serials: panels.map(\.serial))
-        let window = max(config.panelAlertMinutes, PanelAnalysis.minLowMinutes) * 60
-        let silentWindow = config.panelAlertMinutes * 60
-        for p in panels {
-            let label = labels[p.serial] ?? p.serial
-            switch PanelState(rawValue: p.status ?? "") ?? .sleeping {
-            case .offline:
-                let minutes = Int(now.timeIntervalSince1970 - Double(p.ts)) / 60
-                try db.raiseAlert(AlertEvent(code: .panelSilent, level: .warning, deviceSerial: p.serial,
-                                             params: ["panel": label, "minutes": String(minutes)], raisedAt: now))
-                lowSince[p.serial] = nil
-            case .low:
-                try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
-                let since = lowSince[p.serial] ?? now
-                lowSince[p.serial] = since
-                if now.timeIntervalSince(since) >= window, let median = peers[p.serial], median > 0 {
-                    try db.raiseAlert(AlertEvent(
-                        code: .panelLowOutput, level: .warning, deviceSerial: p.serial,
-                        params: ["panel": label, "percent": String(Int((p.acKW / median * 100).rounded())),
-                                 "threshold": String(Int(100 - config.panelLowPercent))], raisedAt: now))
-                }
-            case .producing:
-                lowSince[p.serial] = nil
-                try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
-                try db.resolveAlerts(code: .panelLowOutput, deviceSerial: p.serial, at: now)
-            case .sleeping:
-                // Normal at night; a reporting panel resolves "silent", low judgement waits for daylight.
-                lowSince[p.serial] = nil
-                if !judged { try db.resolveAlerts(code: .panelLowOutput, deviceSerial: p.serial, at: now) }
-                if now.timeIntervalSince1970 - Double(p.ts) < silentWindow {
-                    try db.resolveAlerts(code: .panelSilent, deviceSerial: p.serial, at: now)
-                }
+    /// Hot-spot streaks: a new reading counts when the panel's heat sink is `value` °C above the
+    /// median of the panels facing the same way (at least 3 of them) in this report.
+    func trackHotspots(_ inverters: [InverterReading]) throws {
+        let delta = config.rule(.panelHotspot).value ?? 8
+        let keys = try PanelInventory.orientationKeys(db: db)
+        var temps: [String: Double] = [:]
+        for inv in inverters {
+            guard let c = inv.heatsinkC else { continue }
+            if let m = inv.measuredAt, lastMeasured[inv.serial] == m { continue } // same report as last time
+            if let m = inv.measuredAt { lastMeasured[inv.serial] = m }
+            temps[inv.serial] = c
+        }
+        guard !temps.isEmpty else { return }
+        var groups: [String: [Double]] = [:]
+        for inv in inverters { if let c = inv.heatsinkC, let k = keys[inv.serial] { groups[k, default: []].append(c) } }
+        for (serial, c) in temps {
+            guard let k = keys[serial], let g = groups[k], g.count >= 3, let med = PanelAnalysis.median(g) else {
+                hotStreak[serial] = nil; continue
             }
+            let d = c - med
+            hotStreak[serial] = d >= delta ? ((hotStreak[serial]?.count ?? 0) + 1, d) : nil
         }
     }
 
@@ -193,14 +180,6 @@ public actor Collector {
     /// raw device samples 7 days) and a WAL checkpoint(TRUNCATE) daily.
     public func maintain() {
         let now = clock()
-        // Low-output alerts only hold under the judgement conditions (high sun, working array);
-        // the gateway lists no panels at night, so close them here rather than at the next poll.
-        let loc = config.location
-        let elevation = SolarClock.elevation(at: now, latitude: loc.latitude, longitude: loc.longitude)
-        let pv = (try? db.latestLive())?.map(\.pvKW) ?? nil
-        if !PanelAnalysis.lowJudgementAllowed(sunElevation: elevation, arrayKW: pv, ratedKW: config.daylightRatedKW) {
-            try? db.resolveAllAlerts(code: .panelLowOutput, at: now)
-        }
         if now.timeIntervalSince(lastRetention) >= 3600 {
             // Summarize finished days before their live samples age out.
             do { try db.summarizeFinishedDays(now: now) } catch { maintenanceError = "\(error)" }
@@ -228,10 +207,7 @@ public actor Collector {
             task.lastError = nil
             task.consecutiveFailures = 0
             self[kind] = task
-            if kind == .live {
-                try? db.resolveAlerts(code: .gatewayOffline, at: now)
-                try? db.resolveAlerts(code: .gatewayCertificate, at: now)
-            }
+            if kind == .live { try? db.resolveAlerts(code: .gatewayCertificate, at: now) }
         } catch {
             if case PVSError.certificateMismatch(let expected, let actual) = error {
                 _ = try? db.raiseAlert(AlertEvent(code: .gatewayCertificate, level: .critical,
@@ -241,18 +217,10 @@ public actor Collector {
             task.lastError = "\(error)"
             task.consecutiveFailures += 1
             self[kind] = task
-            if kind == .live { checkOffline(now: now) }
         }
+        // Alerts after every device / gateway poll, and at most every 30 s from the live loop.
+        if kind != .live || now.timeIntervalSince(lastAlertRun) >= 30 { evaluateAlerts(now: now) }
         return Self.delay(interval: interval(kind), failures: task.consecutiveFailures)
-    }
-
-    private func checkOffline(now: Date) {
-        let since = status.live.lastSuccess.map { Date(timeIntervalSince1970: TimeInterval($0)) }
-            ?? Date(timeIntervalSince1970: TimeInterval(status.startedAt))
-        let down = now.timeIntervalSince(since)
-        guard down >= offlineAfter else { return }
-        _ = try? db.raiseAlert(AlertEvent(code: .gatewayOffline, level: .critical,
-                                      params: ["minutes": String(Int(down / 60))], raisedAt: now))
     }
 
     /// interval × 2^failures, capped at 5 minutes (or the interval, if longer).
@@ -287,6 +255,13 @@ public actor Collector {
                         let wait = await self.tick(kind)
                         await self.alarm.sleep(wait)
                     }
+                }
+            }
+            group.addTask {
+                // Alert rules also run while every poll is waiting out a long back-off.
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 30 * 1_000_000_000)
+                    await self.evaluateAlerts(now: self.clock())
                 }
             }
             group.addTask {
