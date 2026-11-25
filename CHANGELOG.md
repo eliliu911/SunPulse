@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.3] - 2026-11-25
+
+### 简体中文
+- 修复：sunpulsed 恢复后，“后台服务停止”告警和顶部红条还会多挂约 5 分钟（0.11.2 安装后出现，红条写着“已 11 分钟无响应，自 11:33 起”）。现在 App 一连上服务 API 就当场结束该告警，结束时间记为恢复的那一刻，红条随即收起；之后服务再停，会开一条新的告警，重新计时。
+- 顶部红条不再显示条件已经消失、正在确认恢复的告警（例如“仪表数据过期”在数据回来后的观察期），这些告警仍在告警列表里显示为“恢复中”。
+- 网关断线告警在读到真实数据后立即结束（0.11.1 起），并补充了单元测试。
+
+### English
+- Fixed: after sunpulsed came back, the "background service stopped" alert and the red banner stayed for about 5 more minutes (seen after 0.11.2 installed, reading "unresponsive for 11 minutes, since 11:33"). The alert now ends as soon as the app reaches the service API again, dated at that moment, and the banner goes away. A later outage opens a new alert and starts counting again.
+- The red banner no longer shows alerts whose condition has already stopped and whose recovery is being confirmed (for example "meter data stale" once data is back). These alerts still appear in the alert list as recovering.
+- The gateway-offline alert ends as soon as real data arrives (since 0.11.1). Unit tests added.
+
 ## [0.11.2] - 2026-11-25
 
 ### 简体中文

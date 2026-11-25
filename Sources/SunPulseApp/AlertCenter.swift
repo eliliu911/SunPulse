@@ -40,7 +40,10 @@ final class AlertCenter {
 
     var openAlerts: [APIAlert] { alerts.filter(\.isOpen) }
     /// Top-level open critical alerts (red banner, pinned on the alerts page).
-    var openCritical: [APIAlert] { openAlerts.filter { $0.level == "critical" && !$0.isPending && $0.parentID == nil } }
+    /// An alert whose condition has stopped (recovery being confirmed) is not shown as a red banner.
+    var openCritical: [APIAlert] {
+        openAlerts.filter { $0.level == "critical" && !$0.isPending && $0.parentID == nil && $0.clearingSince == nil }
+    }
 
     // MARK: Refresh
 
@@ -63,7 +66,9 @@ final class AlertCenter {
     private func judgeService(reachable: Bool, now: Date) {
         guard let db = SiteStore.shared.db else { return }
         let rule = AlertRule.rule(.serviceStopped), cfg = SiteStore.shared.settings.alertRule(.serviceStopped)
-        var e = AlertEngine.Evaluation(code: rule.code, stages: cfg.on ? [.init(after: cfg.minutes, level: rule.level)] : [])
+        // Reaching the API is proof sunpulsed is back: resolve at once (no 5-minute hold).
+        var e = AlertEngine.Evaluation(code: rule.code, stages: cfg.on ? [.init(after: cfg.minutes, level: rule.level)] : [],
+                                       resolvesAtOnce: true)
         if !reachable {
             e.conditions[AlertKey(rule.code)] = .init(params: ["minutes": String(Int(now.timeIntervalSince(lastReachable) / 60))],
                                                       since: lastReachable)

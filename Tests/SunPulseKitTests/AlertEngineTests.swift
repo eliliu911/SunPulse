@@ -84,6 +84,28 @@ final class AlertEngineTests: XCTestCase {
         XCTAssertEqual(s.next, 2)            // never a second alert
     }
 
+    /// service.stopped / gateway.offline: proof of recovery (API answers, real data) resolves the
+    /// alert in the same evaluation, dated then, with no debounce; a later failure is a new alert.
+    func testResolvesAtOnceSkipsDebounce() {
+        var e = AlertEngine(), s = Store()
+        func ev(_ on: Bool) -> AlertEngine.Evaluation {
+            var x = lowEval(on); x.resolvesAtOnce = true; return x
+        }
+        run(&e, &s, [ev(true)], at: t0)
+        run(&e, &s, [ev(true)], at: t0.addingTimeInterval(1800))
+        XCTAssertEqual(s.rows.count, 1)
+        let back = t0.addingTimeInterval(1900)
+        run(&e, &s, [ev(false)], at: back)
+        XCTAssertTrue(s.rows.isEmpty)
+        XCTAssertEqual(s.resolved[1], back)
+        // Down again: a new alert, counted from its own start.
+        let again = back.addingTimeInterval(600)
+        run(&e, &s, [ev(true)], at: again)
+        run(&e, &s, [ev(true)], at: again.addingTimeInterval(1800))
+        XCTAssertEqual(s.rows.count, 1)
+        XCTAssertEqual(s.next, 3)
+    }
+
     func testOfflinePendingThenCritical() {
         let code = "gateway.offline", k = AlertKey(code)
         let stages: [AlertEngine.Stage] = [.init(after: 300, level: .warning, status: .pending), .init(after: 900, level: .critical)]
