@@ -14,6 +14,12 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     var imported = 10000.0
     var exported = 11000.0
     var fail = false
+    /// Fail like an unreachable host: every request times out.
+    var timeout = false
+    /// Requests that reached the "gateway" (each method = one request here).
+    var requests = 0
+    var probes = 0
+    var logins = 0
     var certMismatch = false
     var flashWear: Double? = 30
     /// Site PV (livedata pv_p), kW.
@@ -44,6 +50,8 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     }
 
     func check() throws {
+        lock.withLock { requests += 1 }
+        if lock.withLock({ timeout }) { throw URLError(.timedOut) }
         if lock.withLock({ certMismatch }) { throw PVSError.certificateMismatch(expected: String(repeating: "a", count: 64), actual: String(repeating: "b", count: 64)) }
         if lock.withLock({ fail }) { throw PVSError.http(status: 503, body: "") }
     }
@@ -60,6 +68,9 @@ final class FakeSource: PVSSource, @unchecked Sendable {
             }
         }
     }
+    func probe() async throws { lock.withLock { probes += 1 }; try check() }
+    func relogin() async throws { lock.withLock { logins += 1 }; try check() }
+    func requestCount() async -> Int { lock.withLock { requests } }
     func gateway() async throws -> GatewayInfo {
         try check()
         return GatewayInfo(serial: "ZT00000000000TEST", model: "PVS6", softwareVersion: "2025.10.20.61846",

@@ -89,6 +89,7 @@ struct DeviceSettingsSection: View {
     @State private var live = SiteSettings.Defaults.liveInterval
     @State private var device = SiteSettings.Defaults.deviceInterval
     @State private var gateway = SiteSettings.Defaults.gatewayInterval
+    @State private var probeCap = SiteSettings.Defaults.probeCapMinutes
     @State private var port = SiteSettings.Defaults.apiPort
     @State private var pin: String?
     @State private var observedPin: String?
@@ -109,6 +110,10 @@ struct DeviceSettingsSection: View {
             Stepper(value: $live, in: 2...300, step: 1) { LabeledContent(L("device.poll.live"), value: "\(Int(live)) s") }
             Stepper(value: $device, in: 15...3600, step: 15) { LabeledContent(L("device.poll.devices"), value: "\(Int(device)) s") }
             Stepper(value: $gateway, in: 60...3600, step: 60) { LabeledContent(L("device.poll.gateway"), value: "\(Int(gateway)) s") }
+            Stepper(value: $probeCap, in: 1...5) {
+                LabeledContent(L("device.poll.probeCap"), value: String(format: L("device.poll.minutes"), probeCap))
+            }
+            .help(L("device.poll.probeCap.help"))
             TextField(L("device.apiPort"), value: $port, format: .number.grouping(.never)).font(T.mono(12))
             HStack {
                 Text(saved ? L("device.saved") : L("device.note")).font(.caption).foregroundStyle(saved ? T.export : T.text3)
@@ -147,13 +152,15 @@ struct DeviceSettingsSection: View {
     private var changed: Bool {
         let s = model.site.settings
         return ConnectionTest.normalizedHost(host) != (s.host ?? "") || effectiveUser != s.username ||
-            live != s.liveInterval || device != s.deviceInterval || gateway != s.gatewayInterval || port != s.apiPort
+            live != s.liveInterval || device != s.deviceInterval || gateway != s.gatewayInterval || port != s.apiPort ||
+            probeCap != s.probeCapMinutes
     }
 
     private func load() {
         let s = model.site.settings
         host = s.host ?? ""; username = s[SiteSettings.Key.username] ?? ""
         live = s.liveInterval; device = s.deviceInterval; gateway = s.gatewayInterval; port = s.apiPort
+        probeCap = s.probeCapMinutes
         pin = s[SiteSettings.Key.certificateSHA256]
     }
 
@@ -164,6 +171,7 @@ struct DeviceSettingsSection: View {
                         K.username: username.isEmpty ? nil : username,
                         K.liveInterval: SiteSettings.text(live), K.deviceInterval: SiteSettings.text(device),
                         K.gatewayInterval: SiteSettings.text(gateway),
+                        K.probeCapMinutes: probeCap == SiteSettings.Defaults.probeCapMinutes ? nil : String(probeCap),
                         K.apiPort: (1024...65535).contains(port) ? String(port) : nil])
         #if !(DEBUG || SUNPULSE_DEV)
         model.apiAddress = "http://127.0.0.1:\(model.site.settings.apiPort)"

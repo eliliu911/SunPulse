@@ -28,6 +28,8 @@ public struct SiteSettings: Equatable, Sendable {
         public static let deviceInterval = "poll.deviceSeconds"
         public static let gatewayInterval = "poll.gatewaySeconds"
         public static let requestTimeout = "poll.timeoutSeconds"
+        /// Longest wait between reachability probes while the gateway is down (minutes, 1–5).
+        public static let probeCapMinutes = "poll.probeCapMinutes"
         public static let apiPort = "api.port"
         public static let panelLowPercent = "panels.lowPercent"
         public static let panelAlertMinutes = "panels.alertMinutes"
@@ -58,6 +60,7 @@ public struct SiteSettings: Equatable, Sendable {
         public static let deviceInterval = 60.0
         public static let gatewayInterval = 300.0
         public static let requestTimeout = 30.0
+        public static let probeCapMinutes = 3
         public static let apiPort = 8787
         public static let panelLowPercent = 30.0
         public static let panelAlertMinutes = 30.0
@@ -87,6 +90,7 @@ public struct SiteSettings: Equatable, Sendable {
     public var deviceInterval: Double { double(Key.deviceInterval).map { max($0, 15) } ?? Defaults.deviceInterval }
     public var gatewayInterval: Double { double(Key.gatewayInterval).map { max($0, 60) } ?? Defaults.gatewayInterval }
     public var requestTimeout: Double { double(Key.requestTimeout).map { min(max($0, 5), 120) } ?? Defaults.requestTimeout }
+    public var probeCapMinutes: Int { int(Key.probeCapMinutes).map { min(max($0, 1), 5) } ?? Defaults.probeCapMinutes }
     public var apiPort: Int { int(Key.apiPort).flatMap { (1024...65535).contains($0) ? $0 : nil } ?? Defaults.apiPort }
     /// Low = this many percent below the facing's median: the panel-low alert rule's threshold.
     public var panelLowPercent: Double { 100 - (alertRule(.panelLow).value ?? 100 - Defaults.panelLowPercent) }

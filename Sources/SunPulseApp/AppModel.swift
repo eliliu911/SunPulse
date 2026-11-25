@@ -91,7 +91,10 @@ final class AppModel {
     /// First run: no device configured in the settings table, and nothing is answering already
     /// (an older install whose daemon still runs from config.json is not asked again).
     var needsOnboarding: Bool {
-        !site.settings.isConfigured && !isDemoData && connection != .online && connection != .connecting
+        #if DEBUG || SUNPULSE_DEV
+        if UserDefaults.standard.string(forKey: "SunPulseSimulateLink") != nil { return false }
+        #endif
+        return !site.settings.isConfigured && !isDemoData && connection != .online && connection != .connecting
     }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -304,6 +307,10 @@ final class AppModel {
         return SunPulseAPIClient(baseURL: URL(string: apiAddress) ?? URL(string: "http://127.0.0.1:\(site.settings.apiPort)")!, token: token)
     }
 
+    #if DEBUG || SUNPULSE_DEV
+    @ObservationIgnored private var simulatedNextAt: Int64?
+    #endif
+
     func refreshFast() async {
         let c = client()
         do {
@@ -316,6 +323,22 @@ final class AppModel {
             live = newLive
             lastUpdate = Date()
             connection = (status?.online ?? false) ? .online : .gatewayOffline
+            #if DEBUG || SUNPULSE_DEV
+            // `-SunPulseSimulateLink probing:102` / `recovering:1`: show the probe state without an outage.
+            if let spec = UserDefaults.standard.string(forKey: "SunPulseSimulateLink"), status != nil {
+                let parts = spec.split(separator: ":").map(String.init)
+                var link = APIStatus.Link(state: parts[0], since: Int64(Date().timeIntervalSince1970) - 600)
+                if parts[0] == "probing" {
+                    link.nextAt = Int64(Date().timeIntervalSince1970) + Int64(parts.count > 1 ? Int(parts[1]) ?? 102 : 102)
+                    if let prev = simulatedNextAt { link.nextAt = prev } else { simulatedNextAt = link.nextAt }
+                    link.interval = 180
+                } else { link.rounds = parts.count > 1 ? Int(parts[1]) : 1 }
+                link.cap = 180
+                status?.link = link
+                status?.live.lastError = "Error Domain=NSURLErrorDomain Code=-1001 \"The request timed out.\""
+                connection = .gatewayOffline
+            }
+            #endif
         } catch let e as APIClientError {
             switch e {
             case .missingToken: connection = .noToken

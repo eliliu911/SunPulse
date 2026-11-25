@@ -8,9 +8,23 @@ public protocol PVSSource: Sendable {
     func meters() async throws -> [MeterReading]
     func inverters() async throws -> [InverterReading]
     func gateway() async throws -> GatewayInfo
+    /// One light reachability request while the gateway is down (throws when unreachable).
+    func probe() async throws
+    /// One fresh login after an outage.
+    func relogin() async throws
+    /// HTTP requests sent so far (0 if not counted).
+    func requestCount() async -> Int
 }
 
-extension PVSClient: PVSSource {}
+extension PVSSource {
+    public func probe() async throws { _ = try await liveData() }
+    public func relogin() async throws {}
+    public func requestCount() async -> Int { 0 }
+}
+
+extension PVSClient: PVSSource {
+    public func requestCount() async -> Int { requestCount }
+}
 
 /// Health of the collector, served at /api/v1/status.
 public struct CollectorStatus: Codable, Sendable, Equatable {
@@ -26,6 +40,24 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
     public var gateway = Task()
     public var online: Bool { live.consecutiveFailures == 0 && live.lastSuccess != nil }
 
+    /// Connection state machine (see `GatewayLink`).
+    public struct Link: Codable, Sendable, Equatable {
+        public var state: GatewayLink.State = .online
+        /// When the outage started probing.
+        public var since: Int64?
+        /// Next probe / recovery step (epoch s).
+        public var nextAt: Int64?
+        /// Current probe interval before jitter (s).
+        public var interval: Double?
+        public var probes = 0
+        public var cap: Double = GatewayLink.defaultCap
+        /// Recovery rounds done (of `GatewayLink.roundsNeeded`).
+        public var rounds = 0
+    }
+    public var link = Link()
+    /// HTTP requests to the gateway since sunpulsed started (logins included).
+    public var requests = 0
+
     /// sunpulsed version (from ./VERSION at build time).
     public var version: String { SunPulseVersion.version }
 
@@ -33,7 +65,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
     /// permanent "demo data" banner.
     public var demo = false
 
-    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, demo }
+    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, demo, link, requests }
     public init(startedAt: Int64) { self.startedAt = startedAt }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -42,6 +74,8 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         devices = try c.decode(Task.self, forKey: .devices)
         gateway = try c.decode(Task.self, forKey: .gateway)
         demo = try c.decodeIfPresent(Bool.self, forKey: .demo) ?? false
+        link = try c.decodeIfPresent(Link.self, forKey: .link) ?? Link()
+        requests = try c.decodeIfPresent(Int.self, forKey: .requests) ?? 0
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -52,6 +86,8 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         try c.encode(online, forKey: .online)
         try c.encode(version, forKey: .version)
         if demo { try c.encode(true, forKey: .demo) }
+        try c.encode(link, forKey: .link)
+        try c.encode(requests, forKey: .requests)
     }
 }
 
@@ -92,19 +128,28 @@ public actor Collector {
 
     /// Cuts the loops' waits short (the app's Retry button, via POST /api/v1/poll).
     private nonisolated let alarm = Alarm()
-    /// Poll everything now instead of after the current (back-off) wait.
-    public nonisolated func pollNow() { alarm.wakeAll() }
+    /// The app's Retry / POST /api/v1/poll. Online: poll everything now. While probing: one probe
+    /// now, at most once a minute, without resetting the probe backoff. Recovering: ignored.
+    public nonisolated func pollNow() { Task { await self.manualPoll() } }
+
+    /// Online / probing / recovering.
+    public private(set) var link: GatewayLink
+    /// The last live failure was a timeout (starts probing at once).
+    private var lastTimedOut = false
+    let random: @Sendable () -> Double
 
     public init(source: PVSSource, db: SunPulseDatabase, config: DaemonConfig,
-                clock: @escaping @Sendable () -> Date = { Date() }) {
-        self.source = source; self.db = db; self.box = ConfigBox(config); self.clock = clock
+                clock: @escaping @Sendable () -> Date = { Date() },
+                random: @escaping @Sendable () -> Double = { Double.random(in: 0...1) }) {
+        self.source = source; self.db = db; self.box = ConfigBox(config); self.clock = clock; self.random = random
+        self.link = GatewayLink(cap: config.probeCap)
         self.status = CollectorStatus(startedAt: Int64(clock().timeIntervalSince1970))
         self.lastCounters = try? db.lastCounters()
     }
 
     public func currentStatus() -> CollectorStatus { status }
     /// New intervals / thresholds / rating take effect from the next poll.
-    public func update(config: DaemonConfig) { box.value = config }
+    public func update(config: DaemonConfig) { box.value = config; link.cap = GatewayLink.clampCap(config.probeCap); syncLink() }
     /// Marks this collector as fed by a mock gateway (reported as `demo: true` in /status).
     public func markDemo() { status.demo = true }
 
@@ -216,11 +261,86 @@ public actor Collector {
             }
             task.lastError = "\(error)"
             task.consecutiveFailures += 1
+            if kind == .live { lastTimedOut = Self.isTimeout(error) }
             self[kind] = task
         }
         // Alerts after every device / gateway poll, and at most every 30 s from the live loop.
         if kind != .live || now.timeIntervalSince(lastAlertRun) >= 30 { evaluateAlerts(now: now) }
         return Self.delay(interval: interval(kind), failures: task.consecutiveFailures)
+    }
+
+    static func isTimeout(_ error: Error) -> Bool {
+        if let u = error as? URLError { return u.code == .timedOut }
+        return (error as NSError).domain == NSURLErrorDomain && (error as NSError).code == NSURLErrorTimedOut
+    }
+
+    /// One scheduling step of a loop, with the connection state machine. Online this is `tick`;
+    /// while the gateway is down only the live loop acts (one probe at a time) and the device /
+    /// gateway loops send nothing. Returns the wait before the next step.
+    @discardableResult
+    public func step(_ kind: Kind) async -> TimeInterval {
+        let wait = await stepBody(kind)
+        status.requests = await source.requestCount()
+        return wait
+    }
+
+    private func stepBody(_ kind: Kind) async -> TimeInterval {
+        guard kind == .live else {
+            guard link.state == .online else { return interval(kind) }
+            return await tick(kind)
+        }
+        let now = clock()
+        switch link.state {
+        case .online:
+            let wait = await tick(.live)
+            if status.live.consecutiveFailures == 0 { link.liveSucceeded(); return wait }
+            if link.liveFailed(now: now, timedOut: lastTimedOut, random: random()) {
+                syncLink()
+                evaluateAlerts(now: now)
+                return link.wait(now: now) ?? wait
+            }
+            return wait
+        case .probing, .recovering:
+            switch link.due(now: now) {
+            case .none: break
+            case .probe:
+                var ok = true
+                do { try await source.probe() } catch { ok = false; status.live.lastError = "\(error)" }
+                status.live.lastAttempt = Int64(now.timeIntervalSince1970)
+                link.probeResult(ok: ok, now: clock(), random: random())
+                syncLink()
+                // Recovery is dated from the probe that answered.
+                if ok { evaluateAlerts(now: now) }
+            case .relogin:
+                var ok = true
+                do { try await source.relogin() } catch { ok = false; status.live.lastError = "\(error)" }
+                link.reloginResult(ok: ok, now: clock(), random: random())
+                syncLink()
+                if !ok { evaluateAlerts(now: clock()) }
+            case .round:
+                await tick(.live)
+                let ok = status.live.consecutiveFailures == 0
+                let back = link.roundResult(ok: ok, now: clock(), random: random())
+                syncLink()
+                if back { alarm.wakeAll() } // device / gateway loops resume now
+            }
+            return link.wait(now: clock()) ?? interval(.live)
+        }
+    }
+
+    func manualPoll() {
+        switch link.state {
+        case .online: alarm.wakeAll()
+        case .probing: if link.manualRetry(now: clock()) { syncLink(); alarm.wakeAll() }
+        case .recovering: break
+        }
+    }
+
+    func syncLink() {
+        status.link = CollectorStatus.Link(state: link.state, since: link.since.map { Int64($0.timeIntervalSince1970) },
+                                           nextAt: link.nextAt.map { Int64($0.timeIntervalSince1970) },
+                                           interval: link.interval > 0 ? link.interval : nil, probes: link.probes,
+                                           cap: link.cap, rounds: link.roundsDone)
     }
 
     /// interval × 2^failures, capped at 5 minutes (or the interval, if longer).
@@ -252,7 +372,7 @@ public actor Collector {
             for kind in [Kind.live, .devices, .gateway] {
                 group.addTask {
                     while !Task.isCancelled {
-                        let wait = await self.tick(kind)
+                        let wait = await self.step(kind)
                         await self.alarm.sleep(wait)
                     }
                 }

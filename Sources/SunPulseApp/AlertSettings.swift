@@ -18,13 +18,14 @@ struct AlertSettingsSection: View {
 
     var body: some View {
         Section(L("alerts.settings.channels")) {
+            NotificationPermissionCard(compact: true)
             Toggle(L("alerts.settings.menuBar"), isOn: flag(K.menuBar) { $0.menuBar })
             Toggle(L("alerts.settings.system"), isOn: flag(K.system) { $0.system })
             Toggle(L("alerts.settings.sound"), isOn: flag(K.sound) { $0.sound }).disabled(!prefs.system)
             Toggle(L("alerts.settings.repeat"), isOn: flag(K.repeatCritical) { $0.repeatCritical }).disabled(!prefs.system)
             Toggle(L("alerts.settings.recovery"), isOn: flag(K.recovery) { $0.recovery }).disabled(!prefs.system)
             Toggle(isOn: .constant(false)) {
-                HStack { Text(L("alerts.settings.dailySummary")); Soon(text: "0.9.1") }
+                HStack { Text(L("alerts.settings.dailySummary")); Soon(text: "0.9.2") }
             }
             .disabled(true)
             LabeledContent(L("alerts.settings.email")) { Text(L("alerts.settings.notAvailable")).foregroundStyle(T.text3) }

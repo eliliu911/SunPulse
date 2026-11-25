@@ -390,6 +390,12 @@ struct ConnectionBanner: View {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(color)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.headline).foregroundStyle(T.text)
+                    if let link = model.status?.link, !link.state.isEmpty, link.state != "online", model.connection == .gatewayOffline {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            Text(LinkText.describe(link, now: ctx.date)).font(.callout.weight(.medium)).foregroundStyle(T.text)
+                                .monospacedDigit()
+                        }
+                    }
                     Text(detail).font(.callout).foregroundStyle(T.text2)
                     if let raw, !raw.isEmpty {
                         DisclosureGroup(L("conn.details"), isExpanded: $showDetails) {
@@ -489,5 +495,24 @@ struct StatCard: View {
             Text(sub ?? " ").font(T.mono(10)).foregroundStyle(T.text3).lineLimit(1)
         }
         .card(padding: 14)
+    }
+}
+
+/// The probe state machine in words: "网关无响应 · 下次探测 1:42 后".
+enum LinkText {
+    static func describe(_ link: APIStatus.Link, now: Date) -> String {
+        switch link.state {
+        case "probing":
+            guard let s = link.secondsToNext(now: now), s > 0 else { return L("link.probingNow") }
+            return String(format: L("link.probing"), String(format: "%d:%02d", s / 60, s % 60))
+        case "recovering":
+            return String(format: L("link.recovering"), link.rounds ?? 0, 2)
+        default: return L("gateway.polling.ok")
+        }
+    }
+
+    /// Below the state: why it is slow on purpose.
+    static func note(_ link: APIStatus.Link) -> String {
+        String(format: L("link.note"), Int((link.cap ?? 180) / 60))
     }
 }

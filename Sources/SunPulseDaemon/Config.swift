@@ -11,6 +11,8 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     public var deviceInterval: Double = 60
     public var gatewayInterval: Double = 300
     public var requestTimeout: Double = 30
+    /// Cap of the probe interval while the gateway is unreachable (seconds; settings table, 1–5 min).
+    public var probeCap: Double = GatewayLink.defaultCap
     public var apiHost: String = "127.0.0.1"
     public var apiPort: Int = 8787
     /// SHA-256 of the gateway certificate. nil = trust on first use (the daemon logs the fingerprint).
@@ -104,6 +106,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         c.deviceInterval = s.deviceInterval
         c.gatewayInterval = s.gatewayInterval
         c.requestTimeout = s.requestTimeout
+        c.probeCap = Double(s.probeCapMinutes) * 60
         c.apiPort = s.apiPort
         c.panelLowPercent = s.panelLowPercent
         c.panelAlertMinutes = s.panelAlertMinutes

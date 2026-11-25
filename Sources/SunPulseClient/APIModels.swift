@@ -20,6 +20,25 @@ public struct APIStatus: Codable, Sendable, Equatable {
     public var version: String?
     /// true only from the development demo server (mock gateway).
     public var demo: Bool?
+    /// Connection state machine (sunpulsed ≥ 0.9.1).
+    public struct Link: Codable, Sendable, Equatable {
+        /// "online", "probing" or "recovering".
+        public var state: String
+        public var since: Int64?
+        public var nextAt: Int64?
+        public var interval: Double?
+        public var probes: Int?
+        public var cap: Double?
+        public var rounds: Int?
+        public init(state: String, since: Int64? = nil, nextAt: Int64? = nil) { self.state = state; self.since = since; self.nextAt = nextAt }
+        public var probing: Bool { state == "probing" }
+        public var recovering: Bool { state == "recovering" }
+        /// Seconds until the next probe / recovery step.
+        public func secondsToNext(now: Date) -> Int? { nextAt.map { max(0, Int($0) - Int(now.timeIntervalSince1970)) } }
+    }
+    public var link: Link?
+    /// Gateway requests since sunpulsed started (sunpulsed ≥ 0.9.1).
+    public var requests: Int?
 }
 
 public struct APILive: Codable, Sendable, Equatable {

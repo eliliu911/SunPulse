@@ -175,8 +175,10 @@ final class AlertCenter {
         if askedPermission { post(); return }
         askedPermission = true
         // First use: macOS asks once; afterwards the user's choice in System Settings applies.
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            DispatchQueue.main.async { Self.devLog("notification permission granted=\(granted)"); post() }
+        Task { @MainActor in
+            await NotificationAuth.shared.refresh()
+            if NotificationAuth.shared.status == .notDetermined { await NotificationAuth.shared.request() }
+            post()
         }
     }
 

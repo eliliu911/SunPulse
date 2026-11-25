@@ -11084,13 +11084,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0.9.1 推出：正午 2 小时整站低于晴空预期。"
+            "value": "0.9.2 推出：正午 2 小时整站低于晴空预期。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coming in 0.9.1: the site below clear-sky expectation for 2 h at midday."
+            "value": "Coming in 0.9.2: the site below clear-sky expectation for 2 h at midday."
           }
         }
       }
@@ -11101,13 +11101,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0.9.1 推出：今日低于近 7 个晴天的中位数。"
+            "value": "0.9.2 推出：今日低于近 7 个晴天的中位数。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coming in 0.9.1: today below the median of the last 7 clear days."
+            "value": "Coming in 0.9.2: today below the median of the last 7 clear days."
           }
         }
       }
@@ -11159,6 +11159,465 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grid import above this power after sunset, for this long."
+          }
+        }
+      }
+    },
+    "device.poll.probeCap": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断线时探测间隔上限"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probe interval cap while offline"
+          }
+        }
+      }
+    },
+    "device.poll.minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 分钟"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d min"
+          }
+        }
+      }
+    },
+    "device.poll.probeCap.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关无响应时，SunPulse 停止常规轮询，只发一个轻量探测请求：30 秒 → 1 分钟 → 2 分钟 → 上限，直到网关恢复。上限越长，网关重启时负担越小，恢复后发现得越晚。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While the gateway does not answer, SunPulse stops regular polling and sends one light probe: 30 s → 1 min → 2 min → this cap, until it is back. A longer cap puts less load on a rebooting gateway but notices recovery later."
+          }
+        }
+      }
+    },
+    "link.probing": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关无响应 · 下次探测 %@ 后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway not responding · next probe in %@"
+          }
+        }
+      }
+    },
+    "link.probingNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关无响应 · 正在探测…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway not responding · probing…"
+          }
+        }
+      }
+    },
+    "link.recovering": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关已响应 · 恢复观察中（%d/%d 轮）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway answered · confirming recovery (%d/%d rounds)"
+          }
+        }
+      }
+    },
+    "link.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断线时暂停常规轮询，只做轻量探测（最长每 %d 分钟一次），避免网关重启时被请求拖垮"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular polling is paused; only a light probe (at most every %d min), so a rebooting gateway is not swamped"
+          }
+        }
+      }
+    },
+    "notif.status.notDetermined": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知：未请求"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications: not requested yet"
+          }
+        }
+      }
+    },
+    "notif.status.denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知：已拒绝"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications: turned off"
+          }
+        }
+      }
+    },
+    "notif.status.authorized": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知：已开启"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications: on"
+          }
+        }
+      }
+    },
+    "notif.status.silent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知：已允许，但不弹出"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications: allowed, but not shown"
+          }
+        }
+      }
+    },
+    "notif.status.provisional": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知：静默送达"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications: delivered quietly"
+          }
+        }
+      }
+    },
+    "notif.status.checking": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知：正在读取…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications: checking…"
+          }
+        }
+      }
+    },
+    "notif.detail.notDetermined": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SunPulse 还没有向 macOS 申请通知权限。点“开启系统通知”，macOS 会弹出询问，由你选择“允许”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SunPulse has not asked macOS for permission yet. Click “Turn On Notifications” and choose “Allow” in the macOS prompt."
+          }
+        }
+      }
+    },
+    "notif.detail.denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 已关闭 SunPulse 的通知，预警只会显示在菜单栏和本页。macOS 不会再次弹出询问，需要在系统设置里打开："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS has notifications for SunPulse turned off; alerts only show in the menu bar and on this page. macOS will not ask again — turn them on in System Settings:"
+          }
+        }
+      }
+    },
+    "notif.detail.authorized": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "严重与警告预警会以系统通知提醒你（可在下方“预警通知”里调整）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Critical and warning alerts are sent as system notifications (adjust under Alert notifications)."
+          }
+        }
+      }
+    },
+    "notif.detail.silent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知已允许，但提醒样式为“无”，只会进通知中心、不会弹出。可在系统设置里改成“横幅”或“提醒”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are allowed, but the alert style is “None”: they go to Notification Center without showing. Choose “Banners” or “Alerts” in System Settings."
+          }
+        }
+      }
+    },
+    "notif.detail.provisional": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知静默送达通知中心，不弹出。想要横幅提醒，请在系统设置里打开“允许通知”并选“横幅”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications go quietly to Notification Center. For banners, turn on Allow Notifications and pick Banners in System Settings."
+          }
+        }
+      }
+    },
+    "notif.enable": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启系统通知"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On Notifications"
+          }
+        }
+      }
+    },
+    "notif.openSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统设置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        }
+      }
+    },
+    "notif.test": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送测试通知"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Test Notification"
+          }
+        }
+      }
+    },
+    "notif.test.sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
+          }
+        }
+      }
+    },
+    "notif.test.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SunPulse 测试通知"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SunPulse test notification"
+          }
+        }
+      }
+    },
+    "notif.test.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看到这条，说明预警会以系统通知送达。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you can see this, alerts will reach you as system notifications."
+          }
+        }
+      }
+    },
+    "notif.steps.show": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置步骤"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to change"
+          }
+        }
+      }
+    },
+    "notif.steps.hide": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        }
+      }
+    },
+    "notif.steps": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 13 及以上：苹果菜单 › 系统设置… › 通知 › 在“应用程序通知”列表里点 SunPulse › 打开“允许通知” › 提醒样式选“横幅”（几秒后自动消失）或“提醒”（停留到你关闭）› 按需打开“播放通知声音”“在通知中心中显示”“在锁定屏幕上显示”。\nmacOS 12 及更早：苹果菜单 › 系统偏好设置… › 通知与专注模式 › 通知 › SunPulse › 打开“允许通知”，样式选“横幅”或“提醒”。\n列表里没有 SunPulse：先在这里点一次“开启系统通知”。开发版在列表里叫“SunPulse Dev”，和正式版分开设置。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 13 and later: Apple menu › System Settings… › Notifications › click SunPulse under Application Notifications › turn on Allow Notifications › pick Banners (go away after a few seconds) or Alerts (stay until you close them) › turn on Play sound, Show in Notification Center and Show on Lock Screen as you like.\nmacOS 12 and earlier: Apple menu › System Preferences… › Notifications & Focus › Notifications › SunPulse › Allow Notifications, style Banners or Alerts.\nSunPulse not in the list: click “Turn On Notifications” here once first. The development build is listed separately as “SunPulse Dev”."
           }
         }
       }

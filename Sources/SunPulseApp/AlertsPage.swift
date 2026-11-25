@@ -24,6 +24,7 @@ struct AlertsPage: View {
     var body: some View {
         let open = AlertPresentation.ordered(center.openAlerts)
         Page(header: nil) {
+            NotificationPermissionCard().card()
             if open.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.seal.fill").font(.system(size: 22)).foregroundStyle(T.export)
@@ -43,49 +44,89 @@ struct AlertsPage: View {
             }
             historyCard
         }
+        .task { await NotificationAuth.shared.requestIfUndecided() }
         .task(id: "\(level)|\(code)|\(from.timeIntervalSince1970)|\(to.timeIntervalSince1970)") { await loadHistory() }
     }
 
     // MARK: History
 
+    /// Rows shown; the rest is in the CSV.
+    static let historyLimit = 300
+
     var historyCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let rows = Array(history.prefix(Self.historyLimit))
+        return VStack(alignment: .leading, spacing: 12) {
+            // Title and export stay put while the list scrolls.
             HStack(spacing: 10) {
                 CardTitle(text: L("alerts.history") + " · \(history.count)")
                 if loading { ProgressView().controlSize(.small) }
-                Spacer()
+                Spacer(minLength: 8)
                 Button { export() } label: { Label(L("alerts.export"), systemImage: "square.and.arrow.up") }
                     .disabled(history.isEmpty)
             }
-            HStack(spacing: 12) {
-                Picker(L("alerts.filter.level"), selection: $level) {
-                    Text(L("alerts.filter.all")).tag("")
-                    ForEach(["critical", "warning", "info"], id: \.self) { Text(AlertPresentation.levelName($0)).tag($0) }
+            FlowLayout(spacing: 10) {
+                filter(L("alerts.filter.level"), width: 96) {
+                    choice($level, [("", L("alerts.filter.all"))] + ["critical", "warning", "info"].map { ($0, AlertPresentation.levelName($0)) })
                 }
-                .frame(maxWidth: 180)
-                Picker(L("alerts.filter.rule"), selection: $code) {
-                    Text(L("alerts.filter.all")).tag("")
-                    ForEach(AlertPresentation.codes, id: \.self) { Text(AlertPresentation.ruleName($0)).tag($0) }
+                filter(L("alerts.filter.rule"), width: 200) {
+                    choice($code, [("", L("alerts.filter.all"))] + AlertPresentation.codes.map { ($0, AlertPresentation.ruleName($0)) })
                 }
-                .frame(maxWidth: 260)
-                DatePicker(L("alerts.filter.from"), selection: $from, displayedComponents: .date).frame(maxWidth: 190)
-                DatePicker(L("alerts.filter.to"), selection: $to, displayedComponents: .date).frame(maxWidth: 170)
+                filter(L("alerts.filter.from")) { DatePicker("", selection: $from, displayedComponents: .date) }
+                filter(L("alerts.filter.to")) { DatePicker("", selection: $to, displayedComponents: .date) }
             }
-            .font(.system(size: 12))
             if let exportError { Text(exportError).font(.caption).foregroundStyle(T.alert) }
             if history.isEmpty && !loading {
                 Text(L("alerts.history.empty")).font(.callout).foregroundStyle(T.text3).padding(.vertical, 6)
+            } else if !rows.isEmpty {
+                Divider().overlay(T.stroke)
+                if rows.count > 8 {
+                    ScrollView { historyRows(rows) }.frame(height: 8 * HistoryRow.minHeight + 40)
+                } else {
+                    historyRows(rows)
+                }
             }
-            ForEach(history.prefix(300)) { a in
-                HistoryRow(alert: a)
-                if a.id != history.prefix(300).last?.id { Divider().overlay(T.stroke) }
-            }
-            if history.count > 300 {
-                Text(String(format: L("alerts.history.more"), history.count - 300)).font(.caption).foregroundStyle(T.text3)
+            if history.count > Self.historyLimit {
+                Text(String(format: L("alerts.history.more"), history.count - Self.historyLimit)).font(.caption).foregroundStyle(T.text3)
             }
             Text(L("alerts.history.note")).font(.caption).foregroundStyle(T.text3)
         }
         .card()
+    }
+
+    func historyRows(_ rows: [APIAlert]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { a in
+                HistoryRow(alert: a)
+                if a.id != rows.last?.id { Divider().overlay(T.stroke.opacity(0.6)) }
+            }
+        }
+    }
+
+    /// A drop-down of (value, title) pairs; the title of the current value is the button label.
+    func choice(_ value: Binding<String>, _ options: [(String, String)]) -> some View {
+        Menu {
+            ForEach(options, id: \.0) { o in
+                Button { value.wrappedValue = o.0 } label: {
+                    if o.0 == value.wrappedValue { Label(o.1, systemImage: "checkmark") } else { Text(o.1) }
+                }
+            }
+        } label: {
+            Text(options.first { $0.0 == value.wrappedValue }?.1 ?? "")
+        }
+        .menuStyle(FilterMenuStyle())
+    }
+
+    /// "级别 [全部 ▾]": label and control as one unit, so the row wraps between filters.
+    func filter<C: View>(_ label: String, width: CGFloat? = nil, @ViewBuilder _ control: () -> C) -> some View {
+        HStack(spacing: 6) {
+            Text(label).font(.system(size: 12)).foregroundStyle(T.text2)
+            if let width {
+                control().frame(width: width)
+            } else {
+                control().labelsHidden().fixedSize()
+            }
+        }
+        .padding(.vertical, 1)
     }
 
     /// Range: whole local days from `from` to the end of `to`.
@@ -136,6 +177,25 @@ struct AlertsPage: View {
             try (Data([0xEF, 0xBB, 0xBF]) + Data(AlertCSV.csv(rows).utf8)).write(to: url, options: .atomic)
             exportError = nil
         } catch { exportError = error.localizedDescription }
+    }
+}
+
+/// Filter drop-down drawn by SwiftUI (AppKit's pop-up kept the system's dark text colour when the
+/// app was set to light, leaving the title unreadable).
+struct FilterMenuStyle: MenuStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Menu(configuration)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .overlay(alignment: .trailing) {
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(T.text2).padding(.trailing, 8).allowsHitTesting(false)
+            }
+            .padding(.leading, 9).padding(.trailing, 22).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(T.text.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.stroke))
+            .foregroundStyle(T.text)
+            .font(.system(size: 12))
     }
 }
 
@@ -198,23 +258,34 @@ struct AlertRowView: View {
 struct HistoryRow: View {
     @Environment(AppModel.self) private var model
     var alert: APIAlert
+    static let minHeight: CGFloat = 52
+
     var body: some View {
         let a = alert
-        HStack(alignment: .top, spacing: 10) {
-            AlertIcon(level: a.level, pending: a.isPending, size: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.alertCenter.message(a)).font(.system(size: 12, weight: .medium)).foregroundStyle(T.text)
+        HStack(alignment: .center, spacing: 12) {
+            AlertIcon(level: a.level, pending: a.isPending, size: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.alertCenter.message(a)).font(.system(size: 13, weight: .medium)).foregroundStyle(T.text)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(AlertPresentation.ruleName(a.code) + (a.parentID != nil ? " · " + L("alerts.nested.short") : ""))
-                    .font(.system(size: 10)).foregroundStyle(T.text3)
+                    .font(.system(size: 11)).foregroundStyle(T.text3).lineLimit(1)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            VStack(alignment: .trailing, spacing: 4) {
                 Text(AlertPresentation.time(a.start) + " → " + (a.resolvedAt.map(AlertPresentation.time) ?? L("alerts.ongoing")))
-                Text(String(format: L("alerts.duration"), a.minutes(now: Date())) + " · " + AlertPresentation.statusName(a, now: Date()))
-                    .foregroundStyle(T.text3)
+                    .font(T.mono(11)).foregroundStyle(T.text2)
+                HStack(spacing: 6) {
+                    Text(String(format: L("alerts.duration"), a.minutes(now: Date()))).font(T.mono(10)).foregroundStyle(T.text3)
+                    AlertStatusChip(alert: a)
+                }
             }
-            .font(T.mono(10)).foregroundStyle(T.text2)
+            .lineLimit(1)
+            .fixedSize()
         }
+        .padding(.vertical, 9)
+        .frame(minHeight: Self.minHeight)
+        .contentShape(Rectangle())
     }
 }
 

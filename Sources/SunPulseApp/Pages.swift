@@ -8,6 +8,9 @@ import SunPulseKit
 struct GatewayPage: View {
     @Environment(AppModel.self) private var model
     static let spacing: CGFloat = 14
+    /// Ticks once a second while the gateway is being probed (the countdown).
+    @State private var now = Date()
+    private var probing: Bool { (model.status?.link?.state ?? "online") != "online" }
 
     var body: some View {
         let gw = model.gateway
@@ -37,10 +40,26 @@ struct GatewayPage: View {
                     Sparkline(values: model.latencyHistory, color: T.home).frame(height: 30)
                 }
             }
+            if probing, let link = model.status?.link {
+                HStack(spacing: 8) {
+                    Image(systemName: link.recovering ? "arrow.triangle.2.circlepath" : "antenna.radiowaves.left.and.right.slash")
+                        .foregroundStyle(T.warn)
+                    Text(LinkText.describe(link, now: now)).font(.callout.weight(.medium)).monospacedDigit()
+                    Text(LinkText.note(link)).font(.caption).foregroundStyle(T.text3)
+                    Spacer(minLength: 0)
+                }
+                .card()
+            }
             if model.meters.isEmpty {
                 Text(L("chart.empty")).foregroundStyle(T.text3).card()
             } else {
                 EqualRow { ForEach(model.meters) { MeterCard(meter: $0) } }
+            }
+        }
+        .task(id: probing) {
+            while probing && !Task.isCancelled {
+                now = Date()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
     }
@@ -60,9 +79,10 @@ struct GatewayPage: View {
         return last.map { Clock.hms(Date(timeIntervalSince1970: TimeInterval($0))) }
     }
 
-    /// Polling health: all three polls answering, or how many consecutive failures.
+    /// Polling health: all three polls answering, how many consecutive failures, or the probe state.
     var pollingHealth: String? {
         guard let st = model.status else { return nil }
+        if let link = st.link, link.state != "online" { return LinkText.describe(link, now: now) }
         let failures = max(st.live.consecutiveFailures, st.devices.consecutiveFailures, st.gateway.consecutiveFailures)
         return failures == 0 ? L("gateway.polling.ok") : String(format: L("gateway.polling.failing"), failures)
     }

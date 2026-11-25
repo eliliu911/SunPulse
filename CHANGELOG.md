@@ -5,6 +5,28 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.9.1] - 2026-11-24
+
+### 简体中文
+- 网关无响应时不再按原节奏轮询：连续 2 轮实时读取失败（或 1 次超时）后，sunpulsed 停止实时、设备、网关的全部常规轮询，只发一个最轻的探测请求（一次 /vars 查询，不登录、不并发），间隔 30 秒 → 1 分钟 → 2 分钟 → 3 分钟封顶，每次 ±10% 随机抖动，避免网关重启时被大量请求和反复登录拖垮。
+- 探测到网关有回应后进入“恢复观察”：先等 60 秒让网关把服务起完，再登录一次，然后隔 30 秒连续成功读取 2 轮，才恢复每 10 秒的正常轮询；中途失败就回到探测，从 1 分钟间隔重新开始。
+- 断线时手动“重试”（或 POST /api/v1/poll）只触发一次探测，每分钟最多一次，不会打乱退避；在线时照旧立即全部轮询。
+- 网关离线预警照旧从最后一次成功读到数据算起（5 分钟待定、15 分钟紧急），恢复时间记为探测成功的那一刻；恢复发现最多晚约 3 分钟，断线期间照旧记为数据缺口。
+- 设置 › 设备新增“断线时探测间隔上限”（1–5 分钟，默认 3 分钟）。连接横幅和网关页显示当前状态，例如“网关无响应 · 下次探测 1:42 后”“网关已响应 · 恢复观察中（1/2 轮）”。
+- 系统通知权限：预警页顶部和设置 › 预警通知显示当前状态。“未请求”时可点“开启系统通知”（打开预警页时也会自动请求一次，由你在 macOS 弹窗里选择）；“已拒绝”时说明原因并可一键打开系统设置里 SunPulse 的通知页；已允许时可“发送测试通知”。附按 macOS 版本的手动设置步骤。以前只在第一次真正要发通知时才申请权限，所以只有提示级预警时从未弹出询问。
+- 预警历史列表重排：行高随内容自适应，不再被截断；左侧为级别图标、标题和规则名，右侧两行右对齐显示起止时间和“时长 + 状态”标签；筛选条按“标签 + 控件”成组对齐，窗口窄时自动换行；条目多时列表在卡片内滚动，“导出 CSV”按钮固定在标题行。
+- 整站正午低产、今日偏低和每日摘要顺延到 0.9.2（设置里仍为灰色）。
+
+### English
+- No more full-rate polling of a gateway that does not answer: after 2 failed live rounds in a row (or one timeout), sunpulsed stops all regular polling (live, devices, gateway) and sends one light probe at a time (a single /vars query, no login, nothing in parallel) at 30 s → 1 min → 2 min → 3 min (cap), each ±10 % jitter, so a rebooting gateway is not swamped by requests and repeated logins.
+- Once a probe is answered, recovery is confirmed first: 60 s for the gateway to finish starting, one login, then 2 good live rounds 30 s apart before the normal 10-second polling resumes. A failure on the way goes back to probing, starting at 1 min.
+- Retry (or POST /api/v1/poll) while the gateway is down triggers a single probe, at most once a minute, and does not reset the backoff; while online it still polls everything at once.
+- The gateway-offline alert is still timed from the last successful reading (5 min pending, 15 min critical); the recovery time is the moment a probe was answered. Recovery may be noticed up to ~3 min later; the outage is still recorded as a data gap.
+- Settings › Device: new “Probe interval cap while offline” (1–5 min, default 3). The connection banner and the Gateway page show the state, e.g. “Gateway not responding · next probe in 1:42” or “Gateway answered · confirming recovery (1/2 rounds)”.
+- Notification permission: the alerts page and Settings › Alert notifications show the current state. “Not requested”: a “Turn On Notifications” button (opening the alerts page also asks once; you choose in the macOS prompt). “Turned off”: why, and a button to SunPulse's page in System Settings › Notifications. Allowed: “Send Test Notification”. Step-by-step instructions per macOS version are included. Previously permission was only requested when the first notification was due, so with only info alerts the prompt never appeared.
+- Alert history list redone: rows grow with their content instead of being clipped; level icon, title and rule on the left; start → end and “duration + status” chip as two right-aligned lines on the right; filters grouped as label + control, aligned and wrapping in narrow windows; long lists scroll inside the card with “Export CSV” fixed in the title row.
+- Site low at midday, today low and the daily summary move to 0.9.2 (still greyed out in Settings).
+
 ## [0.9.0] - 2026-11-24
 
 ### 简体中文
@@ -14,7 +36,7 @@ without one. The app shows the latest entries in Settings › About.
 - 预警页：当前预警（紧急置顶、合并项缩进在下）可直接确认、静音；历史保留一年，可按级别、规则和日期筛选，导出 CSV。断线期间的电量照旧记入“历史”页的数据缺口。
 - 设置新增“预警通知”“勿扰时段”“预警规则”三节：每条规则可单独开关、改时长和阈值；通知可分别开关菜单栏图标、系统通知、紧急提示音（默认关）、30 分钟重复提醒、恢复通知；勿扰默认 22:00–07:00，紧急预警在勿扰时仍弹出（可关），菜单栏图标不受勿扰影响。邮件/短信“暂不开通”，Webhook 预留。
 - 原“面板偏低”滑块并入预警规则（默认改为低于同朝向中位数 70%，即比中位数低 30%）。
-- 0.9.1 再做：整站正午低产、今日偏低、每日摘要（设置里已列出，暂为灰色）。
+- 0.9.1 再做（已顺延到 0.9.2）：整站正午低产、今日偏低、每日摘要（设置里已列出，暂为灰色）。
 
 ### English
 - A new alert centre, built on the existing alerts, with three levels. Critical: the menu bar icon flashes red and turns solid red once acknowledged (solid straight away with Reduce Motion), a notification, a red bar at the top of the app and the alert pinned on the alerts page. Warning: a yellow dot at the bottom right of the menu bar icon and a silent notification, none during quiet hours. Info: listed on the alerts page only.

@@ -78,6 +78,8 @@ public actor PVSClient {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// Requests currently on the wire (0 or 1) and the most ever seen, for tests and diagnostics.
     public private(set) var inFlight = 0
+    /// Every HTTP request sent (logins included), for the request-rate figures in /status.
+    public private(set) var requestCount = 0
     public private(set) var maxInFlight = 0
 
     public init(configuration: PVSConfiguration) {
@@ -234,6 +236,23 @@ public actor PVSClient {
         return String(text[r])
     }
 
+    // MARK: Reachability probe
+
+    /// The lightest possible check while the gateway is down: one `GET /vars?name=/sys/info/sw_rev`
+    /// on the current session, no login, no cache, no fallback. Any varserver answer (200, or the
+    /// 400 / 401 / 403 of a dropped session) means it is back up; the caller then logs in once.
+    /// 5xx (still booting), timeouts and refused connections throw.
+    public func probe() async throws {
+        let (data, status) = try await send(url("/vars", query: [URLQueryItem(name: "name", value: "/sys/info/sw_rev"),
+                                                                 URLQueryItem(name: "fmt", value: "obj")]))
+        if status == 200 { return }
+        if [400, 401, 403].contains(status) { loggedIn = false; return }
+        throw PVSError.http(status: status, body: Self.snippet(data))
+    }
+
+    /// One fresh login (recovery after an outage).
+    public func relogin() async throws { try await login() }
+
     // MARK: Diagnostics (read-only GETs on the existing session)
 
     /// Plain `GET /vars?match=<m>&fmt=obj` without a cache. Returns the HTTP status and, on 200, the
@@ -309,6 +328,7 @@ public actor PVSClient {
         await acquire()
         trust.resetMismatch()
         inFlight += 1
+        requestCount += 1
         maxInFlight = max(maxInFlight, inFlight)
         defer { inFlight -= 1; release() }
         return try await session.data(for: req)
