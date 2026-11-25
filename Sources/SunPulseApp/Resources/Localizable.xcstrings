@@ -9224,6 +9224,108 @@
           }
         }
       }
+    },
+    "menuBar.hideDock": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭窗口后隐藏程序坞图标"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the Dock icon when the window is closed"
+          }
+        }
+      }
+    },
+    "menuBar.hideDock.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭主窗口后 SunPulse 只留在菜单栏；从菜单栏、启动台或访达打开时程序坞图标回来。⌘Q 才会退出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After you close the main window SunPulse stays in the menu bar only; opening it from the menu bar, Launchpad or Finder brings the Dock icon back. ⌘Q quits."
+          }
+        }
+      }
+    },
+    "menuBar.hideDock.needsIcon": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要显示菜单栏图标，否则关窗后无法找回 SunPulse。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs the menu bar icon, or SunPulse could not be reached after closing the window."
+          }
+        }
+      }
+    },
+    "roof.arrayRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所属阵列"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Array"
+          }
+        }
+      }
+    },
+    "roof.arrayRow.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同朝向阵列未区分"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not told apart from the same-facing array"
+          }
+        }
+      }
+    },
+    "roof.position.shading": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占位 · 依据阴影顺序推断"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placeholder · inferred from the shadow order"
+          }
+        }
+      }
     }
   }
 }

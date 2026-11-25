@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import SunPulseClient
+import SunPulseKit
 
 /// Menu bar settings, all in `@AppStorage` so changes apply immediately.
 enum MenuBarKeys {
@@ -245,6 +246,14 @@ struct MenuBarSettingsSection: View {
     var body: some View {
         Section(L("menuBar.title")) {
             Toggle(L("menuBar.show"), isOn: $show)
+                .onChange(of: show) { _, _ in DispatchQueue.main.async { DockIcon.update() } }
+            Toggle(L("menuBar.hideDock"), isOn: Binding(get: { SiteStore.shared.settings.hideDockWhenClosed },
+                                                        set: { v in
+                                                            SiteStore.shared.set(SiteSettings.Key.hideDockWhenClosed, v ? nil : "0")
+                                                            DockIcon.update()
+                                                        }))
+                .disabled(!show)
+            Text(LD(show ? "menuBar.hideDock.note" : "menuBar.hideDock.needsIcon")).font(.caption).foregroundStyle(T.text3)
             Toggle(L("menuBar.showData"), isOn: $showData).disabled(!show)
             Group {
                 Picker(L("menuBar.content"), selection: $preset) {

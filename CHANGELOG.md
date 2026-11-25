@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.8.6] - 2026-11-24
+
+### 简体中文
+- 关闭主窗口后，SunPulse 只留在菜单栏，程序坞图标消失；从菜单栏“打开 SunPulse”、启动台或访达再次打开时，图标回来，窗口放到最前。关于面板等其他窗口打开时同样显示程序坞图标。⌘Q 仍然完全退出；后台服务 sunpulsed 不受影响。
+- 开机作为登录项自动启动时，如果上次是关着窗口的，就直接只在菜单栏运行，不弹窗口；自动更新后的重启也一样。手动打开 App 总是显示窗口。
+- 设置 › 菜单栏新增开关“关闭窗口后隐藏程序坞图标”，默认开启；关闭后恢复以前的行为。不显示菜单栏图标时，程序坞图标始终保留。
+- 面板分组（用户 2026-11-25 同意按两天分析的结果）：南向 AR-02 = P03、P05、P07，AR-01 = P01、P02、P10、P22，所属阵列标为已确认，阵列内槽位仍是占位（P01、P02 已确认的槽位不变）。西坡按下午阴影推进的顺序排槽位：P06/P16 → P14 → P12 → P21 → P11 相邻，下午不被遮的 6 块在另一侧；这些槽位显示为“占位 · 依据阴影顺序推断”。调整写在本机的调整文件里，只应用一次。
+- 检查器新增“所属阵列”一行：同朝向有两个阵列时，显示是否已确认属于哪一个。
+
+### English
+- Closing the main window leaves SunPulse in the menu bar only, without a Dock icon; opening it again from the menu bar (“Open SunPulse”), Launchpad or Finder brings the icon back and the window to the front. Other windows, such as the About panel, also bring the Dock icon back. ⌘Q still quits; the background service sunpulsed is not affected.
+- When SunPulse starts as a login item and its window was closed last time, it starts in the menu bar only, with no window; so does the relaunch after an automatic update. Opening the app by hand always shows the window.
+- New switch in Settings › Menu bar: “Hide the Dock icon when the window is closed”, on by default; turning it off restores the old behaviour. Without the menu bar icon the Dock icon always stays.
+- Panel grouping (agreed by the user on 2026-11-25 from the two-day analysis): south AR-02 = P03, P05, P07 and AR-01 = P01, P02, P10, P22, with the array marked confirmed and the slots within it still placeholders (P01's and P02's confirmed slots are unchanged). On the west slope the slots follow the order in which the afternoon shadow arrives: P06/P16 → P14 → P12 → P21 → P11 next to each other, the six panels never shaded in the afternoon on the other side; these slots read “Placeholder · inferred from the shadow order”. The changes live in the local corrections file and apply once.
+- The inspector gains an “Array” row: where two arrays share a facing, it shows whether the panel's array is confirmed.
+
 ## [0.8.5] - 2026-11-24
 
 ### 简体中文

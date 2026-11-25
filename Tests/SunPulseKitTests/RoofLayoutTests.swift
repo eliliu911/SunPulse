@@ -131,6 +131,35 @@ final class RoofLayoutTests: XCTestCase {
         XCTAssertEqual(try swap().applied(to: out, layout: layout()).get(), out)
     }
 
+    /// The user confirms the array but not the slot: the slot stays a placeholder with its basis.
+    func testCorrectionConfirmsArrayOnly() throws {
+        let c = PanelCorrections.Correction(id: "order", source: "用户确认", panels: [
+            .init(serial: "A", array: "W", slot: 2, slotConfirmed: false, slotBasis: PanelOrientation.SlotBasis.shading),
+            .init(serial: "C", array: "W", slot: 0, slotConfirmed: false, slotBasis: PanelOrientation.SlotBasis.shading),
+            .init(serial: "D", array: "S", slot: 0, slotConfirmed: false)])
+        let out = try c.applied(to: rows(), layout: layout()).get()
+        let by = Dictionary(uniqueKeysWithValues: out.map { ($0.serial, $0) })
+        XCTAssertEqual([by["A"]!.slot, by["C"]!.slot], [2, 0])
+        XCTAssertTrue(["A", "C", "D"].allSatisfy { by[$0]!.confirmed && by[$0]!.arrayIsConfirmed && !by[$0]!.slotConfirmed })
+        XCTAssertEqual(by["A"]!.slotBasis, "shading")
+        XCTAssertNil(by["D"]!.slotBasis)
+        XCTAssertFalse(by["B"]!.arrayIsConfirmed)
+        // Moving a panel by hand afterwards drops the basis; the moved panel's array is the user's word.
+        let moved = try XCTUnwrap(PanelOrientation.moving(out.map { var o = $0; if o.serial == "B" { o.confirmed = false }; return o },
+                                                          serial: "E", to: "W", facing: .west))
+        let m = Dictionary(uniqueKeysWithValues: moved.map { ($0.serial, $0) })
+        XCTAssertTrue(m["E"]!.arrayConfirmed); XCTAssertNil(m["E"]!.slotBasis)
+        XCTAssertFalse(m["B"]!.arrayConfirmed)
+    }
+
+    func testOrientationDecodesWithoutNewFields() throws {
+        let json = #"{"serial":"X","probabilities":[1,0,0,0],"array":"S","slot":0,"confirmed":true,"slotConfirmed":true}"#
+        let o = try JSONDecoder().decode(PanelOrientation.self, from: Data(json.utf8))
+        XCTAssertFalse(o.arrayConfirmed); XCTAssertNil(o.slotBasis); XCTAssertTrue(o.arrayIsConfirmed)
+        let m = try JSONDecoder().decode(PanelCorrections.Move.self, from: Data(#"{"serial":"X","array":"S","slot":0}"#.utf8))
+        XCTAssertNil(m.slotConfirmed) // = exact slot, as before
+    }
+
     func testCorrectionRefusesUnsafeMoves() {
         var c = swap(); c.panels.removeLast() // B stays on W#1, which E would also take
         XCTAssertEqual(c.applied(to: rows(), layout: layout()), .failure(.slotTaken("W", 1)))

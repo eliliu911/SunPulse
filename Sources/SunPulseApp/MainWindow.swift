@@ -15,6 +15,8 @@ enum MainWindow {
     static var exists: Bool { current.map { $0.isVisible || $0.isMiniaturized } ?? false }
 
     static func show() {
+        DockIcon.becomeRegular() // the Dock icon first, or the window cannot become key
+        DockIcon.noteMainWindow(open: true)
         if let w = current, exists {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
@@ -33,6 +35,15 @@ enum MainWindow {
             return false
         }
         current = w
+        if DockIcon.suppressFirstWindow {
+            // Login-item start with the window closed last time: stay in the menu bar.
+            DockIcon.suppressFirstWindow = false
+            w.alphaValue = 0
+            DispatchQueue.main.async { w.close(); w.alphaValue = 1; DockIcon.update() }
+        } else {
+            DockIcon.noteMainWindow(open: true)
+            DockIcon.update()
+        }
         w.isRestorable = false               // no window restoration (it stacked windows up)…
         w.setFrameAutosaveName(autosaveName)  // …but the position and size are remembered
         return true

@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             handOver(to: other.processIdentifier)
         }
         acquireOrQuit()
+        DockIcon.prepareLaunch()
     }
 
     private func acquireOrQuit() {
@@ -59,20 +60,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Dock icon (or `open` of the running app) brings back the one main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        guard MainWindow.open != nil || MainWindow.exists else { return true }
+        DockIcon.becomeRegular()
+        guard MainWindow.open != nil || MainWindow.exists else { NSApp.activate(ignoringOtherApps: true); return true }
         MainWindow.show()
         return false
     }
 
-    /// The menu bar item keeps running when the window is closed.
+    /// The menu bar item (and its alert blinking) keeps running when the window is closed; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Older versions saved window restoration state, which reopened every stacked window.
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
-        // Running from `swift run` has no Info.plist; make sure we get a Dock icon and menus.
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        // Running from `swift run` has no Info.plist; make sure we get a Dock icon and menus —
+        // unless this is a login-item start that stays in the menu bar.
+        if !DockIcon.suppressFirstWindow {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        DockIcon.startObserving()
         // `open SunPulse.app --args -SunPulseShowAbout YES` opens the About panel (used for screenshots).
         if UserDefaults.standard.bool(forKey: "SunPulseShowAbout") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { AppVersion.showAboutPanel() }
@@ -96,14 +102,7 @@ struct SunPulseApp: App {
                 .environment(model)
                 .environment(service)
                 .environment(updater)
-                .task { model.start(); menuBarImage.attach(model); updater.start() }
-                .task {
-                    // The API answering is enough (the gateway may be unreachable for other reasons).
-                    service.onlineCheck = { [model] in
-                        do { _ = try await model.client().status(); return true } catch { return false }
-                    }
-                    await service.bootstrapIfNeeded()
-                }
+                .task { startBackground() }
                 // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
                 .frame(minWidth: 900, minHeight: 548)
         }
@@ -128,8 +127,22 @@ struct SunPulseApp: App {
         } label: {
             MenuBarLabel(store: menuBarImage)
                 .modifier(MainWindowOpener())
-                .task { menuBarImage.attach(model); model.start() }
+                // Also when the app starts in the menu bar only (no window).
+                .task { startBackground() }
         }
         .menuBarExtraStyle(.window)
+    }
+
+    /// Data, menu bar image, updates and the background service: started by whichever appears
+    /// first (window or menu bar item); every step runs once.
+    @MainActor private func startBackground() {
+        model.start(); menuBarImage.attach(model); updater.start()
+        // The API answering is enough (the gateway may be unreachable for other reasons).
+        if service.onlineCheck == nil {
+            service.onlineCheck = { [model] in
+                do { _ = try await model.client().status(); return true } catch { return false }
+            }
+        }
+        service.bootstrapOnce()
     }
 }

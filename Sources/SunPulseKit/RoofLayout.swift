@@ -123,17 +123,29 @@ public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
     /// The user also confirmed which slot it is in. Arrays facing the same way, and the order of
     /// panels on one slope, look the same to the sun: only shading clues or the user can tell.
     public var slotConfirmed: Bool
-    public init(serial: String, probabilities: [Double], array: String, slot: Int, confirmed: Bool = false, slotConfirmed: Bool = false) {
+    /// The user confirmed which of the same-facing arrays it belongs to (e.g. AR-01 vs AR-02),
+    /// without confirming the slot. A confirmed slot implies this too (see `arrayIsConfirmed`).
+    public var arrayConfirmed: Bool
+    /// Why an unconfirmed slot was chosen: nil = placeholder, `SlotBasis.shading` = inferred
+    /// from the order in which shadows reach the panels.
+    public var slotBasis: String?
+    public enum SlotBasis { public static let shading = "shading" }
+    public var arrayIsConfirmed: Bool { arrayConfirmed || slotConfirmed }
+
+    public init(serial: String, probabilities: [Double], array: String, slot: Int, confirmed: Bool = false, slotConfirmed: Bool = false,
+                arrayConfirmed: Bool = false, slotBasis: String? = nil) {
         self.serial = serial; self.probabilities = probabilities; self.array = array; self.slot = slot; self.confirmed = confirmed
-        self.slotConfirmed = slotConfirmed
+        self.slotConfirmed = slotConfirmed; self.arrayConfirmed = arrayConfirmed; self.slotBasis = slotBasis
     }
-    private enum CodingKeys: String, CodingKey { case serial, probabilities, array, slot, confirmed, slotConfirmed }
+    private enum CodingKeys: String, CodingKey { case serial, probabilities, array, slot, confirmed, slotConfirmed, arrayConfirmed, slotBasis }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         serial = try c.decode(String.self, forKey: .serial); probabilities = try c.decode([Double].self, forKey: .probabilities)
         array = try c.decode(String.self, forKey: .array); slot = try c.decode(Int.self, forKey: .slot)
         confirmed = try c.decode(Bool.self, forKey: .confirmed)
         slotConfirmed = try c.decodeIfPresent(Bool.self, forKey: .slotConfirmed) ?? false
+        arrayConfirmed = try c.decodeIfPresent(Bool.self, forKey: .arrayConfirmed) ?? false
+        slotBasis = try c.decodeIfPresent(String.self, forKey: .slotBasis)
     }
 
     public enum Facing: Int, CaseIterable, Sendable { case south, west, east, north
@@ -160,6 +172,8 @@ public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
         rows[j].array = a; rows[j].slot = s
         // The array is the user's word; which slot each ends up in is not.
         rows[i].slotConfirmed = false; rows[j].slotConfirmed = false
+        rows[i].arrayConfirmed = true; rows[j].arrayConfirmed = false
+        rows[i].slotBasis = nil; rows[j].slotBasis = nil
         return rows
     }
 }
@@ -217,8 +231,14 @@ public struct PanelCorrections: Codable, Sendable {
         public var slot: Int
         /// New orientation probabilities [south, west, east, north]; kept when absent.
         public var p: [Double]?
-        public init(serial: String, array: String, slot: Int, p: [Double]? = nil) {
+        /// false = the user confirms the array only; the slot stays a placeholder (default true:
+        /// the exact slot is confirmed).
+        public var slotConfirmed: Bool?
+        /// Why the placeholder slot was chosen (`PanelOrientation.SlotBasis`), when not confirmed.
+        public var slotBasis: String?
+        public init(serial: String, array: String, slot: Int, p: [Double]? = nil, slotConfirmed: Bool? = nil, slotBasis: String? = nil) {
             self.serial = serial; self.array = array; self.slot = slot; self.p = p
+            self.slotConfirmed = slotConfirmed; self.slotBasis = slotBasis
         }
     }
     public struct Correction: Codable, Sendable, Equatable {
@@ -242,8 +262,8 @@ public struct PanelCorrections: Codable, Sendable {
             }
         }
 
-        /// The rows after this correction: each named panel moves to its array / slot and is
-        /// confirmed. Refused (nothing changes) when a serial is unknown, the slot is not in the
+        /// The rows after this correction: each named panel moves to its array / slot; its facing
+        /// and array are confirmed, and its slot unless the move says `slotConfirmed: false`. Refused (nothing changes) when a serial is unknown, the slot is not in the
         /// layout, or the slot stays held by a panel this correction does not move.
         public func applied(to rows: [PanelOrientation], layout: RoofLayout) -> Result<[PanelOrientation], Problem> {
             var rows = rows
@@ -261,7 +281,9 @@ public struct PanelCorrections: Codable, Sendable {
             }
             for m in panels {
                 let i = rows.firstIndex { $0.serial == m.serial }!
-                rows[i].array = m.array; rows[i].slot = m.slot; rows[i].confirmed = true; rows[i].slotConfirmed = true
+                let exact = m.slotConfirmed ?? true
+                rows[i].array = m.array; rows[i].slot = m.slot; rows[i].confirmed = true; rows[i].arrayConfirmed = true
+                rows[i].slotConfirmed = exact; rows[i].slotBasis = exact ? nil : m.slotBasis
                 if let p = m.p { rows[i].probabilities = p }
             }
             return .success(rows)

@@ -117,6 +117,6 @@ extension AppModel {
     func clearConfirmations() {
         let confirmed = orientations.filter(\.confirmed).map(\.serial)
         site.assign(confirmed, to: nil)
-        commit(orientations.map { o in var o = o; o.confirmed = false; o.slotConfirmed = false; return o })
+        commit(orientations.map { o in var o = o; o.confirmed = false; o.slotConfirmed = false; o.arrayConfirmed = false; o.slotBasis = nil; return o })
     }
 }

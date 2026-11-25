@@ -642,7 +642,8 @@ struct PanelOrientationSection: View {
                     let same = (model.roofLayout?.arrays ?? []).filter { PanelOrientation.Facing(azimuth: $0.azimuth) == facing }.map(\.group)
                     HStack(spacing: 5) {
                         if let facing { Circle().fill(pal.facing(facing)).frame(width: 7, height: 7) }
-                        Text(Self.arrayTitle(same.count > 1 ? same.joined(separator: " / ") : o.array, facing)).font(.system(size: 13, weight: .semibold))
+                        Text(Self.arrayTitle(same.count > 1 && !o.arrayIsConfirmed ? same.joined(separator: " / ") : o.array, facing))
+                            .font(.system(size: 13, weight: .semibold))
                     }
                     Spacer()
                     Text("\(Int((conf * 100).rounded()))%").font(T.mono(15, .semibold))
@@ -664,11 +665,22 @@ struct PanelOrientationSection: View {
                         }
                     }
                 }
+                // Which of the same-facing arrays: only shading clues or the user can tell.
+                let same = (model.roofLayout?.arrays ?? []).filter { PanelOrientation.Facing(azimuth: $0.azimuth) == facing }
+                if same.count > 1 {
+                    HStack(spacing: 6) {
+                        Text(L("roof.arrayRow")).font(.system(size: 10.5)).foregroundStyle(T.text2)
+                        Spacer()
+                        Text(o.arrayIsConfirmed ? o.array + " · " + L("roof.position.confirmed") : L("roof.arrayRow.open"))
+                            .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(o.arrayIsConfirmed ? T.export : T.text3)
+                    }
+                }
                 // Position within the facing: same-facing arrays and the order on a slope look alike to the sun.
                 HStack(spacing: 6) {
                     Text(L("roof.position")).font(.system(size: 10.5)).foregroundStyle(T.text2)
                     Spacer()
-                    Text(o.slotConfirmed ? L("roof.position.confirmed") : L("roof.position.placeholder"))
+                    Text(o.slotConfirmed ? L("roof.position.confirmed")
+                         : o.slotBasis == PanelOrientation.SlotBasis.shading ? L("roof.position.shading") : L("roof.position.placeholder"))
                         .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(o.slotConfirmed ? T.export : T.text3)
                 }
                 metrics

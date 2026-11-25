@@ -41,6 +41,8 @@ public struct SiteSettings: Equatable, Sendable {
         /// "0" turns off installing new local builds by themselves while the app is idle (default on).
         public static let autoInstallUpdates = "app.autoInstallUpdates"
         public static let updateSource = "app.updateSource"
+        /// "0" keeps the Dock icon while the main window is closed (default: menu bar only).
+        public static let hideDockWhenClosed = "app.hideDockWhenClosed"
         public static let passwordSet = "secret.passwordSet"
         public static let tokenSet = "secret.tokenSet"
         public static let importedConfig = "migrated.configJSON"
@@ -92,6 +94,7 @@ public struct SiteSettings: Equatable, Sendable {
     public var refreshSeconds: Double { double(Key.refreshSeconds) ?? Defaults.refreshSeconds }
     public var panelNameplateW: Double? { double(Key.panelNameplateW).flatMap { $0 > 0 ? $0 : nil } }
     public var timeZone: TimeZone? { self[Key.timeZone].flatMap(TimeZone.init(identifier:)) }
+    public var hideDockWhenClosed: Bool { bool(Key.hideDockWhenClosed) ?? true }
 
     /// Device address and password both present.
     public var isConfigured: Bool { host != nil && bool(Key.passwordSet) == true }

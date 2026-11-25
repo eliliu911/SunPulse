@@ -62,6 +62,26 @@ final class RoofStoreTests: XCTestCase {
         XCTAssertEqual(try db.panelOrientations().map(\.array), ["AR-03", "AR-01"])
     }
 
+    func testArrayOnlyCorrectionKeepsPlaceholderSlot() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                arrays: [.init(group: "AR-03", azimuth: 270, slots: [.init(1, 1), .init(2, 1)])])
+        try db.setRoofLayout(layout)
+        try db.setPanelOrientations([PanelOrientation(serial: "A", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 0, confirmed: true),
+                                     PanelOrientation(serial: "B", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 1, confirmed: true)])
+        let c = PanelCorrections.Correction(id: "w", source: "阴影顺序", panels: [
+            .init(serial: "A", array: "AR-03", slot: 1, slotConfirmed: false, slotBasis: "shading"),
+            .init(serial: "B", array: "AR-03", slot: 0, slotConfirmed: false, slotBasis: "shading")])
+        XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .applied)
+        let rows = try db.panelOrientations()
+        XCTAssertEqual(rows.map(\.slot), [1, 0])
+        XCTAssertTrue(rows.allSatisfy { $0.arrayConfirmed && !$0.slotConfirmed && $0.slotBasis == "shading" })
+        // Round trip through the general writer keeps the new columns.
+        try db.setPanelOrientations(rows)
+        XCTAssertEqual(try db.panelOrientations(), rows)
+    }
+
     func testRefusedCorrectionChangesNothing() throws {
         let db = try SunPulseDatabase.inMemory()
         let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,

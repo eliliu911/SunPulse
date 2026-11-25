@@ -18,12 +18,17 @@ extension SunPulseDatabase {
         }
     }
 
+    static func orientation(_ r: Row) -> PanelOrientation {
+        PanelOrientation(serial: r["serial"], probabilities: [r["p_south"], r["p_west"], r["p_east"], r["p_north"]],
+                         array: r["array"], slot: r["slot"], confirmed: (r["confirmed"] as Int) != 0,
+                         slotConfirmed: (r["slot_confirmed"] as Int) != 0, arrayConfirmed: (r["array_confirmed"] as Int) != 0,
+                         slotBasis: r["slot_basis"])
+    }
+
     public func panelOrientations() throws -> [PanelOrientation] {
         try writer.read { db in
             try Row.fetchAll(db, sql: "SELECT * FROM panel_orientation ORDER BY serial").map { r in
-                PanelOrientation(serial: r["serial"], probabilities: [r["p_south"], r["p_west"], r["p_east"], r["p_north"]],
-                                 array: r["array"], slot: r["slot"], confirmed: (r["confirmed"] as Int) != 0,
-                                 slotConfirmed: (r["slot_confirmed"] as Int) != 0)
+                Self.orientation(r)
             }
         }
     }
@@ -35,14 +40,15 @@ extension SunPulseDatabase {
                 let p = o.probabilities + Array(repeating: 0, count: max(0, 4 - o.probabilities.count))
                 try db.execute(sql: """
                     INSERT INTO panel_orientation (serial, p_south, p_west, p_east, p_north, array, slot, confirmed, slot_confirmed,
-                                                   source, updated)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                                   array_confirmed, slot_basis, source, updated)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(serial) DO UPDATE SET p_south = excluded.p_south, p_west = excluded.p_west,
                         p_east = excluded.p_east, p_north = excluded.p_north, array = excluded.array, slot = excluded.slot,
                         confirmed = excluded.confirmed, slot_confirmed = excluded.slot_confirmed,
+                        array_confirmed = excluded.array_confirmed, slot_basis = excluded.slot_basis,
                         source = COALESCE(excluded.source, panel_orientation.source), updated = excluded.updated
                     """, arguments: [o.serial, p[0], p[1], p[2], p[3], o.array, o.slot, o.confirmed ? 1 : 0, o.slotConfirmed ? 1 : 0,
-                                     source, Int64(now.timeIntervalSince1970)])
+                                     o.arrayConfirmed ? 1 : 0, o.slotBasis, source, Int64(now.timeIntervalSince1970)])
             }
         }
     }
@@ -60,9 +66,7 @@ extension SunPulseDatabase {
         return try writer.write { db in
             if try String.fetchOne(db, sql: "SELECT value FROM setting WHERE key = ?", arguments: [key]) != nil { return .alreadyApplied }
             let rows = try Row.fetchAll(db, sql: "SELECT * FROM panel_orientation").map { r in
-                PanelOrientation(serial: r["serial"], probabilities: [r["p_south"], r["p_west"], r["p_east"], r["p_north"]],
-                                 array: r["array"], slot: r["slot"], confirmed: (r["confirmed"] as Int) != 0,
-                                 slotConfirmed: (r["slot_confirmed"] as Int) != 0)
+                Self.orientation(r)
             }
             let out: [PanelOrientation]
             switch c.applied(to: rows, layout: layout) {
@@ -74,9 +78,9 @@ extension SunPulseDatabase {
                 guard let o = out.first(where: { $0.serial == m.serial }) else { continue }
                 let p = o.probabilities + Array(repeating: 0, count: max(0, 4 - o.probabilities.count))
                 try db.execute(sql: """
-                    UPDATE panel_orientation SET array = ?, slot = ?, confirmed = 1, slot_confirmed = 1, p_south = ?, p_west = ?, p_east = ?,
-                        p_north = ?, source = ?, updated = ? WHERE serial = ?
-                    """, arguments: [o.array, o.slot, p[0], p[1], p[2], p[3], c.source, ts, o.serial])
+                    UPDATE panel_orientation SET array = ?, slot = ?, confirmed = 1, slot_confirmed = ?, array_confirmed = 1, slot_basis = ?,
+                        p_south = ?, p_west = ?, p_east = ?, p_north = ?, source = ?, updated = ? WHERE serial = ?
+                    """, arguments: [o.array, o.slot, o.slotConfirmed ? 1 : 0, o.slotBasis, p[0], p[1], p[2], p[3], c.source, ts, o.serial])
                 if let g = groups.first(where: { ($0["name"] as String).hasPrefix(o.array) }) {
                     try db.execute(sql: "UPDATE device SET roof = ? WHERE serial = ? AND type = 'inverter'",
                                    arguments: [String(g["id"] as Int64), o.serial])

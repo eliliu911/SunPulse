@@ -123,6 +123,8 @@ final class Updater {
                                                     errorFile: Self.errorFile.path)
             p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
             try p.run()
+            // The relaunch restores the window as it was (closed = menu bar only).
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: DockIcon.updateRelaunchKey)
             NSApp.terminate(nil)
         } catch {
             try? fm.removeItem(at: stage)

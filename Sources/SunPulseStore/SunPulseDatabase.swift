@@ -221,6 +221,15 @@ public final class SunPulseDatabase: Sendable {
                     AND source IN (SELECT value FROM setting WHERE key LIKE 'roof.correction.%');
                 """)
         }
+        m.registerMigration("v9") { db in
+            // Array confirmed without its slot (same-facing arrays, e.g. AR-01 / AR-02), and why a
+            // placeholder slot was chosen (e.g. "shading": inferred from the shadow order).
+            try db.execute(sql: """
+                ALTER TABLE panel_orientation ADD COLUMN array_confirmed INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE panel_orientation ADD COLUMN slot_basis TEXT;
+                UPDATE panel_orientation SET array_confirmed = 1 WHERE slot_confirmed = 1;
+                """)
+        }
         return m
     }
 

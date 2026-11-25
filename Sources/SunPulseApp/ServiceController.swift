@@ -98,6 +98,14 @@ final class ServiceController {
 
     /// Called at launch: keep the agent registered while auto start is on.
     /// Also repairs a stale registration (app replaced, new build, EX_CONFIG) by registering again.
+    @ObservationIgnored private var bootstrapTask: Task<Void, Never>?
+    /// `bootstrapIfNeeded` once per launch, in its own task (a view's `.task` may be cancelled when
+    /// the window closes).
+    func bootstrapOnce() {
+        guard bootstrapTask == nil else { return }
+        bootstrapTask = Task { await bootstrapIfNeeded() }
+    }
+
     func bootstrapIfNeeded() async {
         Self.clearQuarantine()
         await refresh()
