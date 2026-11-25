@@ -5,6 +5,14 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.2] - 2026-11-25
+
+### 简体中文
+- 修复：自动更新后后台服务 sunpulsed 有时没有重新启动（0.11.1 安装时出现）。原因是安装脚本停掉旧服务后立刻重新打开 App，系统那时还列着正在退出的旧服务，App 以为服务还在就没有重新注册，随后旧服务消失，后台就一直没在运行。现在安装脚本会等系统真正移除旧服务再打开 App；App 启动后也会在 10、20、30 秒再检查一次，发现服务不在就自动重新注册并启动。
+
+### English
+- Fixed: after an automatic update the sunpulsed background service sometimes did not start again (seen when 0.11.1 installed). The install script reopened the app right after stopping the old service; launchd still listed the old job while it shut down, so the app saw it as present and did not register the new one, and then it was gone. The script now waits until launchd has dropped the old job, and the app checks again 10, 20 and 30 seconds after launch and registers and starts the service if it is missing.
+
 ## [0.11.1] - 2026-11-25
 
 ### 简体中文

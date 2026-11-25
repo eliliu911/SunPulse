@@ -114,6 +114,21 @@ final class ServiceController {
         // SMAppService.register() on an "enabled" item may not rebind it to this bundle.
         if state == .notLoaded || needsRepair { await perform { await self.repairAndVerify() } }
         else { await refresh() }
+        // After an update, update.sh boots the old job out just before reopening the app; launchd
+        // may still list it (shutting down) at the first look, and then drop it — leaving no
+        // sunpulsed at all (25 Nov 2026). Look again a few times and register if it is gone.
+        for _ in 0..<3 {
+            if case .running = state { return }
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard autoStart else { return }
+            await refresh()
+            if case .running = state { return }
+            if state == .notLoaded || needsRepair {
+                NSLog("SunPulse: sunpulsed not loaded after launch; registering it")
+                await perform { await self.repairAndVerify() }
+                return
+            }
+        }
     }
 
     /// Start button: unregister → register → start when the registration is missing or stale.

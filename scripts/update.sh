@@ -43,6 +43,13 @@ mv "$DEST.new" "$DEST" || fail "could not put the new version in place"
 # the old job here; the reopened app sees the new build number and unregisters / registers the
 # agent again (SMAppService can only be driven from the app), which starts the new sunpulsed.
 /bin/launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || log "bootout of $LABEL skipped (not loaded)"
+# Wait until launchd has really dropped the job, so the reopened app sees "not loaded" and
+# registers the new sunpulsed (otherwise it may see the old job shutting down and do nothing).
+i=0
+while /bin/launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -gt 150 ] && { log "$LABEL still listed after 15 s"; break; }
+    sleep 0.1
+done
 rm -rf "$DEST.old" "$(dirname "$NEW")"
 rm -f "$ERR"
 log "installed"
