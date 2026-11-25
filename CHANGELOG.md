@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.1] - 2026-11-25
+
+### 简体中文
+- 网关断线后只要重新读到一次真实数据，就立刻算作在线：断线告警当场结束（结束时间记为数据回来的那一刻），不再等 5 分钟的恢复观察；恢复观察从“登录后连续 2 轮成功”改为“登录后第一轮读到数据即在线”。
+- 网关恢复后又很快断开时，会开一条新的断线告警，从新的最后一次通信算起，不再沿用早上那条告警，把“已断线 N 分钟”算成从早上开始。
+- 网关断线时，顶部横幅写明“最后一次读到数据的时间（几分钟前），页面上的数值停在那一刻，不是实时值”；总览“能量流”的“更新于”在断线时改为橙色的“最后数据”，避免把旧数值看成实时。
+- sunpulsed 日志记录网关连接状态的每次切换（在线 → 探测 → 恢复观察 → 在线）和已探测次数，方便事后核对。
+
+### English
+- After an outage, the first real data from the gateway counts as back online: the offline alert ends at once (dated when the data came back) instead of after a 5-minute recovery hold, and recovery needs one successful data round after the login instead of two.
+- If the gateway comes back and drops again soon after, that is a new offline alert counted from the new last contact, rather than the morning's alert carrying on (“offline for N minutes since this morning”).
+- While the gateway is offline the banner says when the last reading was (and how long ago), and that the figures on the page stop there and are not live; on Overview the energy flow's “Updated” turns into an orange “Last reading”.
+- sunpulsed logs every change of the gateway link state (online → probing → recovering → online) with the probe count, for checking afterwards.
+
 ## [0.11.0] - 2026-11-24
 
 ### 简体中文

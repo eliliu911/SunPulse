@@ -50,6 +50,7 @@ public enum Daemon {
             logger.notice("gateway rejected a request (\(reason)); logged in again and rebuilt the cache")
         }
         let collector = Collector(source: client, db: db, config: config)
+        await collector.setLinkLogger { [logger] message in logger.notice("\(message)") }
 
         let app = Application(
             router: SunPulseAPI.router(db: db, collector: collector, token: token,

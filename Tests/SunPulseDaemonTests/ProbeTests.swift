@@ -82,7 +82,7 @@ extension CollectorTests {
     }
 
     /// Down at minute 2, back at minute 25: no device / gateway polls while probing, one probe,
-    /// 60 s settle, one login, two rounds 30 s apart, then normal polling.
+    /// 60 s settle, one login, one round of real data → online, then normal polling.
     func testRecoveryObservationThenNormalPolling() async throws {
         let (c, src, db, clock) = try makeSeeded()
         let start = clock.date
@@ -93,23 +93,65 @@ extension CollectorTests {
         let status = await c.currentStatus()
         XCTAssertEqual(status.link.state, .online)
         XCTAssertEqual(src.lock.withLock { src.logins }, 1)
-        // The offline alert: critical (> 15 min), resolved at the probe that answered.
+        // The offline alert: critical (> 15 min), resolved when real data came back (probe + 60 s).
         let alert = try XCTUnwrap(db.alerts().first { $0.code == "gateway.offline" })
         XCTAssertEqual(alert.status, "resolved")
         XCTAssertEqual(alert.level, "critical")
         let resolved = TimeInterval(try XCTUnwrap(alert.resolvedAt)) - start.timeIntervalSince1970
         probeOKAt = resolved
-        // The first probe after 1500 s (probes are 180 s apart by then).
-        XCTAssertGreaterThanOrEqual(probeOKAt!, 1500)
-        XCTAssertLessThan(probeOKAt!, 1500 + 181)
+        // The first probe after 1500 s (probes are 180 s apart by then), then the 60 s settle.
+        XCTAssertGreaterThanOrEqual(probeOKAt!, 1500 + 60)
+        XCTAssertLessThan(probeOKAt!, 1500 + 181 + 61)
         // Started from the last successful live poll (before t = 120).
         let startedAt = TimeInterval(try XCTUnwrap(alert.startedAt)) - start.timeIntervalSince1970
         XCTAssertLessThan(startedAt, 120)
         XCTAssertGreaterThanOrEqual(startedAt, 110)
         // No live samples between the outage and the recovery rounds (the gap stays a gap).
-        let gap = try db.powerHistory(from: start.addingTimeInterval(125), to: start.addingTimeInterval(resolved + 55), step: 10)
+        let gap = try db.powerHistory(from: start.addingTimeInterval(125), to: start.addingTimeInterval(resolved - 5), step: 10)
         XCTAssertTrue(gap.isEmpty, "\(gap.count) samples inside the outage")
-        XCTAssertFalse(try db.powerHistory(from: start.addingTimeInterval(resolved + 60), to: clock.date, step: 10).isEmpty)
+        XCTAssertFalse(try db.powerHistory(from: start.addingTimeInterval(resolved), to: clock.date, step: 10).isEmpty)
+    }
+
+    /// 25 Nov 2026: the gateway hung for hours, answered for about two minutes, then hung again.
+    /// The short recovery must end the first alert (real data came in), and the second outage
+    /// must be a new alert counted from its own last contact — not "offline since this morning".
+    /// While data is coming in the link is online, never "offline with fresh data".
+    func testShortRecoveryEndsAlertAndNewOutageStartsOver() async throws {
+        let (c, src, db, clock) = try makeSeeded()
+        let start = clock.date
+        // Down 2–30 min, up 30–34 min, down again from 34 min.
+        _ = await simulate(c, src, clock, seconds: 60 * 60, new: true) { t in
+            src.lock.withLock { src.timeout = (t >= 120 && t < 1800) || t >= 2040 }
+        }
+        let alerts = try db.alerts().filter { $0.code == "gateway.offline" }.sorted { $0.id < $1.id }
+        XCTAssertEqual(alerts.count, 2, "\(alerts.map { ($0.status, $0.startedAt ?? 0) })")
+        let first = try XCTUnwrap(alerts.first), second = try XCTUnwrap(alerts.last)
+        XCTAssertEqual(first.status, "resolved")
+        let resolved = TimeInterval(try XCTUnwrap(first.resolvedAt)) - start.timeIntervalSince1970
+        XCTAssertGreaterThan(resolved, 1800)
+        XCTAssertLessThan(resolved, 2040)
+        // The new outage counts from the last data before 34 min, not from minute 2.
+        let secondStart = TimeInterval(try XCTUnwrap(second.startedAt)) - start.timeIntervalSince1970
+        XCTAssertGreaterThan(secondStart, 1800)
+        XCTAssertLessThanOrEqual(secondStart, 2040)
+        XCTAssertNotEqual(second.status, "resolved")
+        let status = await c.currentStatus()
+        XCTAssertEqual(status.link.state, .probing)
+        XCTAssertFalse(status.online)
+    }
+
+    /// A failed probe never hides data that arrives: once a data round succeeds the link is
+    /// online and the offline condition is gone in the same step.
+    func testDataRoundSuccessIsOnlineAtOnce() async throws {
+        let (c, src, db, clock) = try makeSeeded()
+        _ = await simulate(c, src, clock, seconds: 25 * 60, new: true) { t in
+            src.lock.withLock { src.timeout = t >= 60 && t < 20 * 60 }
+        }
+        let status = await c.currentStatus()
+        XCTAssertEqual(status.link.state, .online)
+        XCTAssertTrue(status.online)
+        XCTAssertEqual(status.live.consecutiveFailures, 0)
+        XCTAssertTrue(try db.alerts(openOnly: true).filter { $0.code == "gateway.offline" }.isEmpty)
     }
 
     /// The offline alert keeps its 5 / 15 minute stages from the last contact.

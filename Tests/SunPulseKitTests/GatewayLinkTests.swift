@@ -57,7 +57,8 @@ final class GatewayLinkTests: XCTestCase {
         XCTAssertEqual(l.probes, 5)
     }
 
-    func testRecoveryWaitsLogsInOnceThenTwoRounds() {
+    /// The first real data after the login ends the outage (0.11.1: one round, not two).
+    func testRecoveryWaitsLogsInOnceThenFirstDataIsOnline() {
         var l = GatewayLink()
         l.liveFailed(now: t0, timedOut: true, random: 0.5)
         l.probeResult(ok: true, now: t0 + 30, random: 0.5)
@@ -67,10 +68,7 @@ final class GatewayLinkTests: XCTestCase {
         XCTAssertEqual(l.due(now: t0 + 90), .relogin)
         l.reloginResult(ok: true, now: t0 + 90, random: 0.5)
         XCTAssertEqual(l.due(now: t0 + 90), .round)
-        XCTAssertFalse(l.roundResult(ok: true, now: t0 + 91, random: 0.5))
-        XCTAssertEqual(l.nextAt, t0 + 121)
-        XCTAssertEqual(l.due(now: t0 + 121), .round)
-        XCTAssertTrue(l.roundResult(ok: true, now: t0 + 121, random: 0.5))
+        XCTAssertTrue(l.roundResult(ok: true, now: t0 + 91, random: 0.5))
         XCTAssertEqual(l.state, .online)
         XCTAssertNil(l.nextAt)
         XCTAssertNil(l.since)
@@ -80,17 +78,16 @@ final class GatewayLinkTests: XCTestCase {
     }
 
     func testFailedRecoveryFallsBackToSixtySeconds() {
-        for failAt in ["relogin", "round1", "round2"] {
+        for failAt in ["relogin", "round1"] {
             var l = GatewayLink()
             l.liveFailed(now: t0, timedOut: true, random: 0.5)
             l.probeResult(ok: true, now: t0 + 30, random: 0.5)
             let now = t0 + 90
             l.reloginResult(ok: failAt != "relogin", now: now, random: 0.5)
             if failAt != "relogin" { l.roundResult(ok: failAt != "round1", now: now, random: 0.5) }
-            if failAt == "round2" { l.roundResult(ok: false, now: now + 30, random: 0.5) }
             XCTAssertEqual(l.state, .probing, failAt)
             XCTAssertEqual(l.interval, 60, failAt)
-            let base = failAt == "round2" ? now + 30 : now
+            let base = now
             XCTAssertEqual(l.nextAt, base + 60, failAt)
             // and keeps backing off from there
             l.probeResult(ok: false, now: base + 60, random: 0.5)

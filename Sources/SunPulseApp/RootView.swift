@@ -397,6 +397,14 @@ struct ConnectionBanner: View {
                         }
                     }
                     Text(detail).font(.callout).foregroundStyle(T.text2)
+                    if model.connection == .gatewayOffline, let last = model.status?.live.lastSuccess {
+                        // The page keeps showing the last reading; make clear it is not live.
+                        let d = Date(timeIntervalSince1970: TimeInterval(last))
+                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                            Text(String(format: L("conn.lastData"), Clock.hms(d), max(0, Int(ctx.date.timeIntervalSince(d) / 60))))
+                                .font(.callout).foregroundStyle(T.warn).monospacedDigit()
+                        }
+                    }
                     if let raw, !raw.isEmpty {
                         DisclosureGroup(L("conn.details"), isExpanded: $showDetails) {
                             Text(raw).font(T.mono(10)).foregroundStyle(T.text3).textSelection(.enabled)

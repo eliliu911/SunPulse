@@ -38,10 +38,11 @@ extension Collector {
             let pending = cfg.rule(.gatewayOfflinePending), main = cfg.rule(.gatewayOffline)
             if pending.on { stages.append(.init(after: pending.minutes, level: .warning, status: .pending)) }
             if main.on { stages.append(.init(after: main.minutes, level: .critical)) }
-            var e = AlertEngine.Evaluation(code: AlertRule.ID.gatewayOffline.rawValue, stages: stages)
-            // A probe that answered ends the outage (recovery is dated from it); the recovery
-            // rounds that follow only confirm it.
-            if status.live.consecutiveFailures > 0 && link.state != .recovering {
+            // Offline until real data arrives again: while probing or recovering, or after a failed
+            // live poll. The first successful data poll ends it at once (no debounce), dated then;
+            // a later outage is a new alert with its own start.
+            var e = AlertEngine.Evaluation(code: AlertRule.ID.gatewayOffline.rawValue, stages: stages, resolvesAtOnce: true)
+            if link.state != .online || status.live.consecutiveFailures > 0 {
                 let since = Date(timeIntervalSince1970: TimeInterval(status.live.lastSuccess ?? status.startedAt))
                 e.conditions[AlertKey(e.code)] = .init(params: ["minutes": minutes(now.timeIntervalSince(since))], since: since)
             }

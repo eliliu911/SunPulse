@@ -278,7 +278,12 @@ struct EnergyFlowCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { CardTitle(text: L("overview.flow")); Spacer()
-                if let t = live?.date { Text(L("overview.updated") + " " + Clock.hms(t)).font(T.mono(10)).foregroundStyle(T.text3) }
+                if let t = live?.date {
+                    // Gateway unreachable: the figures stop at the last reading — say so, in warning colour.
+                    let stale = model.connection == .gatewayOffline && model.isLive
+                    Text((stale ? L("overview.lastData") : L("overview.updated")) + " " + Clock.hms(t))
+                        .font(T.mono(10, stale ? .semibold : .regular)).foregroundStyle(stale ? T.warn : T.text3)
+                }
                 // The gateway refreshes grid / home (meters) every ~5 min; the picture is that snapshot.
                 if let age = live?.gridAgeS, age >= 60 {
                     Text(String(format: L("flow.gridAge"), Int(age / 60)))

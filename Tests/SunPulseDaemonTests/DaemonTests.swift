@@ -171,16 +171,13 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(open.first?.level, "critical")
         XCTAssertEqual(open.first?.params["minutes"], "16")
 
-        // Recovery has to hold 5 minutes; the alert is then resolved at the moment it recovered.
+        // Real data back: the alert resolves at once, dated at that poll (0.11.1: no debounce —
+        // data from the gateway is proof it is reachable).
         src.lock.withLock { src.fail = false }
         clock.advance(60)
         let recoveredAt = Int64(clock.date.timeIntervalSince1970)
         let recovered = await c.tick(.live)
         XCTAssertEqual(recovered, 10)
-        XCTAssertEqual(try db.alerts(openOnly: true).first?.clearingSince, recoveredAt)
-        for _ in 0..<4 { clock.advance(60); await c.tick(.live) }
-        XCTAssertFalse(try db.alerts(openOnly: true).isEmpty)
-        clock.advance(60); await c.tick(.live)
         XCTAssertTrue(try db.alerts(openOnly: true).isEmpty)
         let done = try XCTUnwrap(db.alerts().first)
         XCTAssertEqual(done.resolvedAt, recoveredAt)

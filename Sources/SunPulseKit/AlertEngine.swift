@@ -41,10 +41,13 @@ public struct AlertEngine: Sendable {
         public var conditions: [AlertKey: Condition]
         /// Hangs under an open gateway.offline alert.
         public var dependsOnGateway: Bool
+        /// Resolve as soon as the condition stops, without the recovery debounce (the observer
+        /// already has proof of recovery, e.g. real data from the gateway).
+        public var resolvesAtOnce: Bool
         public init(code: String, stages: [Stage], judged: Bool = true, conditions: [AlertKey: Condition] = [:],
-                    dependsOnGateway: Bool = false) {
+                    dependsOnGateway: Bool = false, resolvesAtOnce: Bool = false) {
             self.code = code; self.stages = stages; self.judged = judged; self.conditions = conditions
-            self.dependsOnGateway = dependsOnGateway
+            self.dependsOnGateway = dependsOnGateway; self.resolvesAtOnce = resolvesAtOnce
         }
     }
 
@@ -122,7 +125,7 @@ public struct AlertEngine: Sendable {
                 guard enabled, e.judged, let cond = e.conditions[key] else {
                     since[key] = nil
                     guard let o = existing else { continue }
-                    if !enabled || !e.judged || o.status == .pending {
+                    if !enabled || !e.judged || o.status == .pending || e.resolvesAtOnce {
                         // Switched off, not judgeable, or never became an alert: no debounce.
                         actions.append(.resolve(id: o.id, at: o.clearingSince ?? now))
                         if o.id == parent { parent = nil }

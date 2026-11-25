@@ -136,6 +136,10 @@ public actor Collector {
     public private(set) var link: GatewayLink
     /// The last live failure was a timeout (starts probing at once).
     private var lastTimedOut = false
+    /// Told about every change of the link state (sunpulsed writes it to its log).
+    private var onLinkChange: (@Sendable (String) -> Void)?
+    private var loggedState: GatewayLink.State = .online
+    public func setLinkLogger(_ f: (@Sendable (String) -> Void)?) { onLinkChange = f }
     let random: @Sendable () -> Double
 
     public init(source: PVSSource, db: SunPulseDatabase, config: DaemonConfig,
@@ -322,7 +326,10 @@ public actor Collector {
                 let ok = status.live.consecutiveFailures == 0
                 let back = link.roundResult(ok: ok, now: clock(), random: random())
                 syncLink()
-                if back { alarm.wakeAll() } // device / gateway loops resume now
+                if back {
+                    alarm.wakeAll() // device / gateway loops resume now
+                    evaluateAlerts(now: clock()) // real data: the offline alert ends now
+                }
             }
             return link.wait(now: clock()) ?? interval(.live)
         }
@@ -337,6 +344,12 @@ public actor Collector {
     }
 
     func syncLink() {
+        if link.state != loggedState {
+            let probes = link.probes
+            let detail = link.state == .probing ? " (next probe in \(Int(link.interval)) s)" : ""
+            onLinkChange?("gateway link \(loggedState.rawValue) → \(link.state.rawValue)\(detail); probes so far \(probes)")
+            loggedState = link.state
+        }
         status.link = CollectorStatus.Link(state: link.state, since: link.since.map { Int64($0.timeIntervalSince1970) },
                                            nextAt: link.nextAt.map { Int64($0.timeIntervalSince1970) },
                                            interval: link.interval > 0 ? link.interval : nil, probes: link.probes,

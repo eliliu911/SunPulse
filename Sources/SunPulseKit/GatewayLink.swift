@@ -7,8 +7,9 @@ import Foundation
 /// - online: normal polling (live every 10 s, devices every minute, gateway every 5 minutes).
 /// - probing: after 2 failed live rounds in a row (or one timeout) all regular polling stops; one
 ///   light request at a time, 30 s → 60 s → 120 s → 180 s (the cap, 1–5 min), ±10 % jitter.
-/// - recovering: a probe answered. Wait 60 s, log in once, then 2 live rounds 30 s apart; both
-///   good → online. Any failure → probing again, starting at 60 s.
+/// - recovering: a probe answered. Wait 60 s, log in once, then a live round; real data back →
+///   online at once (any successful data poll counts as online). A failure → probing again,
+///   starting at 60 s.
 ///
 /// Pure state: the collector asks `due(now:)` what to do and reports each result.
 public struct GatewayLink: Sendable, Equatable {
@@ -21,7 +22,8 @@ public struct GatewayLink: Sendable, Equatable {
     /// Wait after the first answer before logging in (the gateway is often still starting services).
     public static let settle: TimeInterval = 60
     public static let roundInterval: TimeInterval = 30
-    public static let roundsNeeded = 2
+    /// Successful live rounds that end recovery: the first real data means the gateway is back.
+    public static let roundsNeeded = 1
     /// Failed live rounds in a row that start probing (a timeout starts it at once).
     public static let failuresToProbe = 2
     /// Manual "retry" / POST /poll while probing: at most one probe per minute.
