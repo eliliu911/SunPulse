@@ -23,110 +23,79 @@ struct AlertsPage: View {
 
     var body: some View {
         let open = AlertPresentation.ordered(center.openAlerts)
-        Page(header: nil) {
-            NotificationPermissionCard().card()
-            if open.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill").font(.system(size: 22)).foregroundStyle(T.export)
-                    Text(L("alerts.empty")).foregroundStyle(T.text2)
-                    Spacer()
-                }
-                .card()
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    CardTitle(text: L("alerts.open") + " · \(open.filter { $0.parentID == nil }.count)")
-                    ForEach(open) { a in
-                        AlertRowView(alert: a, nested: a.parentID != nil)
-                        if a.id != open.last?.id { Divider().overlay(T.stroke) }
+        Form {
+            Section { } header: { PageHeader(subtitle: nil) }
+            Section { NotificationPermissionCard() }
+            Section {
+                if open.isEmpty {
+                    Label { Text(L("alerts.empty")).foregroundStyle(.secondary) } icon: {
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(T.export)
                     }
+                } else {
+                    ForEach(open) { a in AlertRowView(alert: a, nested: a.parentID != nil) }
                 }
-                .card()
+            } header: {
+                Text(L("alerts.open") + " · \(open.filter { $0.parentID == nil }.count)")
             }
-            historyCard
+            historySections
         }
+        .sunPulseForm()
+        .frame(maxWidth: 1500)
+        .frame(maxWidth: .infinity)
         .task { await NotificationAuth.shared.requestIfUndecided() }
         .task(id: "\(level)|\(code)|\(from.timeIntervalSince1970)|\(to.timeIntervalSince1970)") { await loadHistory() }
     }
 
     // MARK: History
 
-    /// Rows shown; the rest is in the CSV.
+    /// Rows in the table; the rest is in the CSV.
     static let historyLimit = 300
 
-    var historyCard: some View {
-        let rows = Array(history.prefix(Self.historyLimit))
-        return VStack(alignment: .leading, spacing: 12) {
-            // Title and export stay put while the list scrolls.
-            HStack(spacing: 10) {
-                CardTitle(text: L("alerts.history") + " · \(history.count)")
-                if loading { ProgressView().controlSize(.small) }
-                Spacer(minLength: 8)
+    @ViewBuilder var historySections: some View {
+        Section {
+            Picker(L("alerts.filter.level"), selection: $level) {
+                Text(L("alerts.filter.all")).tag("")
+                ForEach(["critical", "warning", "info"], id: \.self) { Text(AlertPresentation.levelName($0)).tag($0) }
+            }
+            .formRow(L("alerts.filter.level"))
+            Picker(L("alerts.filter.rule"), selection: $code) {
+                Text(L("alerts.filter.all")).tag("")
+                ForEach(AlertPresentation.codes, id: \.self) { Text(AlertPresentation.ruleName($0)).tag($0) }
+            }
+            .formRow(L("alerts.filter.rule"))
+            DatePicker(L("alerts.filter.from"), selection: $from, displayedComponents: .date).formRow(L("alerts.filter.from"))
+            DatePicker(L("alerts.filter.to"), selection: $to, displayedComponents: .date).formRow(L("alerts.filter.to"))
+            LabeledContent(L("alerts.export.title")) {
                 Button { export() } label: { Label(L("alerts.export"), systemImage: "square.and.arrow.up") }
+                    .nativeButton()
                     .disabled(history.isEmpty)
             }
-            FlowLayout(spacing: 10) {
-                filter(L("alerts.filter.level"), width: 96) {
-                    choice($level, [("", L("alerts.filter.all"))] + ["critical", "warning", "info"].map { ($0, AlertPresentation.levelName($0)) })
-                }
-                filter(L("alerts.filter.rule"), width: 200) {
-                    choice($code, [("", L("alerts.filter.all"))] + AlertPresentation.codes.map { ($0, AlertPresentation.ruleName($0)) })
-                }
-                filter(L("alerts.filter.from")) { DatePicker("", selection: $from, displayedComponents: .date) }
-                filter(L("alerts.filter.to")) { DatePicker("", selection: $to, displayedComponents: .date) }
-            }
-            if let exportError { Text(exportError).font(.caption).foregroundStyle(T.alert) }
+        } header: {
+            Text(L("alerts.history.filters"))
+        }
+        Section {
             if history.isEmpty && !loading {
-                Text(L("alerts.history.empty")).font(.callout).foregroundStyle(T.text3).padding(.vertical, 6)
-            } else if !rows.isEmpty {
-                Divider().overlay(T.stroke)
-                if rows.count > 8 {
-                    ScrollView { historyRows(rows) }.frame(height: 8 * HistoryRow.minHeight + 40)
-                } else {
-                    historyRows(rows)
-                }
-            }
-            if history.count > Self.historyLimit {
-                Text(String(format: L("alerts.history.more"), history.count - Self.historyLimit)).font(.caption).foregroundStyle(T.text3)
-            }
-            Text(L("alerts.history.note")).font(.caption).foregroundStyle(T.text3)
-        }
-        .card()
-    }
-
-    func historyRows(_ rows: [APIAlert]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(rows) { a in
-                HistoryRow(alert: a)
-                if a.id != rows.last?.id { Divider().overlay(T.stroke.opacity(0.6)) }
-            }
-        }
-    }
-
-    /// A drop-down of (value, title) pairs; the title of the current value is the button label.
-    func choice(_ value: Binding<String>, _ options: [(String, String)]) -> some View {
-        Menu {
-            ForEach(options, id: \.0) { o in
-                Button { value.wrappedValue = o.0 } label: {
-                    if o.0 == value.wrappedValue { Label(o.1, systemImage: "checkmark") } else { Text(o.1) }
-                }
-            }
-        } label: {
-            Text(options.first { $0.0 == value.wrappedValue }?.1 ?? "")
-        }
-        .menuStyle(FilterMenuStyle())
-    }
-
-    /// "级别 [全部 ▾]": label and control as one unit, so the row wraps between filters.
-    func filter<C: View>(_ label: String, width: CGFloat? = nil, @ViewBuilder _ control: () -> C) -> some View {
-        HStack(spacing: 6) {
-            Text(label).font(.system(size: 12)).foregroundStyle(T.text2)
-            if let width {
-                control().frame(width: width)
+                Text(L("alerts.history.empty")).foregroundStyle(.secondary)
             } else {
-                control().labelsHidden().fixedSize()
+                AlertHistoryTable(rows: Array(history.prefix(Self.historyLimit)))
+                    .frame(height: min(CGFloat(history.prefix(Self.historyLimit).count) * 26 + 32, 420))
+                    .listRowInsets(EdgeInsets())
+            }
+        } header: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("alerts.history") + " · \(history.count)")
+                if loading { ProgressView().controlSize(.mini) }
+                Spacer()
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let exportError { Text(exportError).foregroundStyle(T.alert) }
+                if history.count > Self.historyLimit {
+                    Text(String(format: L("alerts.history.more"), history.count - Self.historyLimit))
+                }
+                Text(L("alerts.history.note"))
             }
         }
-        .padding(.vertical, 1)
     }
 
     /// Range: whole local days from `from` to the end of `to`.
@@ -180,25 +149,6 @@ struct AlertsPage: View {
     }
 }
 
-/// Filter drop-down drawn by SwiftUI (AppKit's pop-up kept the system's dark text colour when the
-/// app was set to light, leaving the title unreadable).
-struct FilterMenuStyle: MenuStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Menu(configuration)
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .overlay(alignment: .trailing) {
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(T.text2).padding(.trailing, 8).allowsHitTesting(false)
-            }
-            .padding(.leading, 9).padding(.trailing, 22).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(T.text.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.stroke))
-            .foregroundStyle(T.text)
-            .font(.system(size: 12))
-    }
-}
-
 /// One current alert: what, since when, state, and the acknowledge / mute controls.
 struct AlertRowView: View {
     @Environment(AppModel.self) private var model
@@ -236,7 +186,7 @@ struct AlertRowView: View {
         HStack(spacing: 8) {
             if !a.isAcknowledged && !a.isPending {
                 Button(L("alerts.ack")) { Task { await c.acknowledge(a, client: model.client()) } }
-                    .buttonStyle(.borderedProminent).tint(a.level == "critical" ? T.alert : T.warn)
+                    .nativeButton(prominent: true).tint(a.level == "critical" ? T.alert : nil)
             }
             Menu {
                 if a.isMuted(at: Date()) {
@@ -250,42 +200,52 @@ struct AlertRowView: View {
                 Label(a.isMuted(at: Date()) ? L("alerts.muted") : L("alerts.mute"),
                       systemImage: a.isMuted(at: Date()) ? "bell.slash.fill" : "bell.slash")
             }
-            .menuStyle(.borderlessButton).fixedSize()
+            .fixedSize()
         }
     }
 }
 
-struct HistoryRow: View {
+/// Alert history as a native table: sortable columns, fixed header, its own scrolling.
+struct AlertHistoryTable: View {
     @Environment(AppModel.self) private var model
-    var alert: APIAlert
-    static let minHeight: CGFloat = 52
+    var rows: [APIAlert]
+    @State private var selection: Set<APIAlert.ID> = []
+    @State private var order = [KeyPathComparator(\APIAlert.raisedAt, order: .reverse)]
 
     var body: some View {
-        let a = alert
-        HStack(alignment: .center, spacing: 12) {
-            AlertIcon(level: a.level, pending: a.isPending, size: 26)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.alertCenter.message(a)).font(.system(size: 13, weight: .medium)).foregroundStyle(T.text)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Text(AlertPresentation.ruleName(a.code) + (a.parentID != nil ? " · " + L("alerts.nested.short") : ""))
-                    .font(.system(size: 11)).foregroundStyle(T.text3).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(AlertPresentation.time(a.start) + " → " + (a.resolvedAt.map(AlertPresentation.time) ?? L("alerts.ongoing")))
-                    .font(T.mono(11)).foregroundStyle(T.text2)
-                HStack(spacing: 6) {
-                    Text(String(format: L("alerts.duration"), a.minutes(now: Date()))).font(T.mono(10)).foregroundStyle(T.text3)
-                    AlertStatusChip(alert: a)
+        let now = Date()
+        Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
+            TableColumn(L("alerts.col.alert"), value: \.level) { a in
+                HStack(spacing: 8) {
+                    Image(systemName: a.isPending ? "clock.badge.exclamationmark.fill" : AlertPresentation.icon(a.level))
+                        .foregroundStyle(a.isPending ? T.warn : AlertPresentation.color(a.level))
+                    Text(model.alertCenter.message(a)).lineLimit(1).help(model.alertCenter.message(a))
                 }
             }
-            .lineLimit(1)
-            .fixedSize()
+            .width(min: 200, ideal: 250)
+            TableColumn(L("alerts.col.rule"), value: \.code) { a in
+                Text(AlertPresentation.ruleName(a.code) + (a.parentID != nil ? " · " + L("alerts.nested.short") : ""))
+                    .foregroundStyle(.secondary).lineLimit(1)
+            }
+            .width(min: 80, ideal: 100)
+            TableColumn(L("alerts.col.start"), value: \.raisedAt) { a in
+                Text(AlertPresentation.time(a.start)).monospacedDigit()
+            }
+            .width(min: 70, ideal: 80)
+            TableColumn(L("alerts.col.end")) { a in
+                Text(a.resolvedAt.map(AlertPresentation.time) ?? L("alerts.ongoing")).monospacedDigit()
+                    .foregroundStyle(a.resolvedAt == nil ? AnyShapeStyle(T.warn) : AnyShapeStyle(.primary))
+            }
+            .width(min: 70, ideal: 80)
+            TableColumn(L("alerts.col.duration")) { a in
+                Text(String(format: L("alerts.duration"), a.minutes(now: now))).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .width(min: 54, ideal: 60)
+            TableColumn(L("alerts.col.status")) { a in AlertStatusChip(alert: a) }
+                .width(min: 56, ideal: 64)
         }
-        .padding(.vertical, 9)
-        .frame(minHeight: Self.minHeight)
-        .contentShape(Rectangle())
+        .tableStyle(.inset(alternatesRowBackgrounds: true))
+        .scrollContentBackground(.hidden)
     }
 }
 

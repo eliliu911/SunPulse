@@ -101,6 +101,41 @@ struct CardModifier: ViewModifier {
 
 extension View {
     func card(padding: CGFloat = 16) -> some View { modifier(CardModifier(padding: padding)) }
+    /// Liquid Glass for floating controls on macOS 26+ (scheduled by the system, follows Reduce
+    /// Transparency / Increase Contrast); a material on older systems.
+    func glass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(GlassBackground(shape: shape, interactive: interactive))
+    }
+}
+
+struct GlassBackground<S: Shape>: ViewModifier {
+    var shape: S
+    var interactive = false
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape)
+        }
+    }
+}
+
+/// Native-control buttons: Liquid Glass style on macOS 26+, bordered before.
+struct NativeButtonStyle: ViewModifier {
+    var prominent = false
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            // Plain glass picks up the window's tint (SunPulse blue) and reads as a primary
+            // button; secondary actions stay the neutral bordered style.
+            if prominent { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.bordered) }
+        } else {
+            if prominent { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
+        }
+    }
+}
+
+extension View {
+    func nativeButton(prominent: Bool = false) -> some View { modifier(NativeButtonStyle(prominent: prominent)) }
 }
 
 /// 11 pt, uppercase, wide tracking, secondary colour.
@@ -255,4 +290,126 @@ enum Clock {
     static func hms(_ d: Date) -> String { hmsF.string(from: d) }
     static func hm(_ d: Date) -> String { hmF.string(from: d) }
     static func hh(_ d: Date) -> String { hhF.string(from: d) }
+}
+
+// MARK: - SunPulse cards with native controls
+
+/// Forms as SunPulse pages: each Section is one SunPulse card (same fill, radius and hairline as
+/// the overview cards) on the app's own background; rows are native controls, label on the left,
+/// control on the right, thin separators between rows, grey footers. macOS 14 falls back to the
+/// system's grouped form over the app background.
+struct SunPulseForm: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content
+                .formStyle(CardFormStyle())
+                .labeledContentStyle(RowLabeledContentStyle())
+                .toggleStyle(RowToggleStyle())
+        } else {
+            content.formStyle(.grouped).scrollContentBackground(.hidden)
+        }
+    }
+}
+
+extension View {
+    func sunPulseForm() -> some View { modifier(SunPulseForm()) }
+}
+
+@available(macOS 15.0, *)
+struct CardFormStyle: FormStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(sections: configuration.content) { section in
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !section.header.isEmpty {
+                            section.header
+                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.text)
+                                .padding(.horizontal, 4)
+                        }
+                        if !section.content.isEmpty {
+                            Group(subviews: section.content) { rows in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    ForEach(rows) { row in
+                                        row.frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                                            .padding(.vertical, 9)
+                                        if row.id != rows.last?.id { Divider().overlay(T.stroke) }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 3)
+                            .card(padding: 0)
+                        }
+                        if !section.footer.isEmpty {
+                            section.footer
+                                .font(.system(size: 11)).foregroundStyle(T.text2)
+                                .padding(.horizontal, 4)
+                        }
+                    }
+                }
+            }
+            .controlSize(.regular)
+            .padding(20)
+        }
+        .scrollContentBackground(.hidden)
+    }
+}
+
+/// "Label (and grey detail lines) … control", like a System Settings row.
+@available(macOS 15.0, *)
+struct RowLabeledContentStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            RowLabel(label: configuration.label)
+            Spacer(minLength: 8)
+            configuration.content.foregroundStyle(T.text2).multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+@available(macOS 15.0, *)
+struct RowToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            RowLabel(label: configuration.label)
+            Spacer(minLength: 8)
+            Toggle(isOn: configuration.$isOn) { EmptyView() }
+                .toggleStyle(.switch).labelsHidden()
+        }
+    }
+}
+
+/// First text 13 pt primary, any further texts 11 pt secondary (as Form rows show them).
+@available(macOS 15.0, *)
+struct RowLabel<L: View>: View {
+    var label: L
+    var body: some View {
+        Group(subviews: label) { parts in
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(parts.enumerated()), id: \.element.id) { i, p in
+                    if i == 0 { p.font(.system(size: 13)).foregroundStyle(T.text) }
+                    else { p.font(.system(size: 11)).foregroundStyle(T.text2) }
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// A native control as a form row: `title` on the left, the control (its own label hidden) on
+    /// the right; `width` for text fields, otherwise the control's natural size.
+    func formRow(_ title: String, detail: String? = nil, width: CGFloat? = nil) -> some View {
+        LabeledContent {
+            if let width { self.labelsHidden().frame(width: width) } else { self.labelsHidden().fixedSize() }
+        } label: {
+            Text(title)
+            if let detail { Text(detail) }
+        }
+    }
+}
+
+extension View {
+    /// A `ScrollViewReader` target that survives card forms (a form row's own `.id` becomes its
+    /// subview identity there, so the id rides on a zero-size background instead).
+    func scrollAnchor<ID: Hashable>(_ id: ID) -> some View { background(Color.clear.frame(width: 1, height: 1).id(id), alignment: .top) }
 }

@@ -11,16 +11,19 @@ struct PasswordRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                SecureField(L("settings.password"), text: $password,
+        LabeledContent {
+            HStack(spacing: 8) {
+                SecureField("", text: $password,
                             prompt: Text(service.hasPasswordFile ? L("settings.password.saved") : L("settings.password.none")))
+                    .labelsHidden().frame(width: 190)
                     .focused($focused)
                     .onSubmit(save)
-                Button(L("action.save"), action: save).disabled(password.isEmpty)
+                Button(L("action.save"), action: save).nativeButton().disabled(password.isEmpty)
             }
+        } label: {
+            Text(L("settings.password"))
             Text(error ?? (saved ? L("settings.password.savedNow") : L("settings.password.note")))
-                .font(.caption).foregroundStyle(error != nil ? T.alert : saved ? T.export : T.text3)
+                .foregroundStyle(error != nil ? AnyShapeStyle(T.alert) : saved ? AnyShapeStyle(T.export) : AnyShapeStyle(T.text2))
         }
         .onAppear { if model.focusPassword { focused = true; model.focusPassword = false } }
         .onChange(of: model.focusPassword) { _, f in if f { focused = true; model.focusPassword = false } }

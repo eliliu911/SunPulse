@@ -17,7 +17,7 @@ struct AlertSettingsSection: View {
     private typealias K = AlertNotifyPrefs.Key
 
     var body: some View {
-        Section(L("alerts.settings.channels")) {
+        Section {
             NotificationPermissionCard(compact: true)
             Toggle(L("alerts.settings.menuBar"), isOn: flag(K.menuBar) { $0.menuBar })
             Toggle(L("alerts.settings.system"), isOn: flag(K.system) { $0.system })
@@ -28,34 +28,47 @@ struct AlertSettingsSection: View {
                 HStack { Text(L("alerts.settings.dailySummary")); Soon(text: "0.9.2") }
             }
             .disabled(true)
-            LabeledContent(L("alerts.settings.email")) { Text(L("alerts.settings.notAvailable")).foregroundStyle(T.text3) }
-            LabeledContent(L("alerts.settings.webhook")) { Text(L("alerts.settings.reserved")).foregroundStyle(T.text3) }
-            Text(L("alerts.settings.channels.note")).font(.caption).foregroundStyle(T.text3)
+            LabeledContent(L("alerts.settings.email"), value: L("alerts.settings.notAvailable"))
+            LabeledContent(L("alerts.settings.webhook"), value: L("alerts.settings.reserved"))
+        } header: {
+            Text(L("alerts.settings.channels")).scrollAnchor("alerts")
+        } footer: {
+            Text(L("alerts.settings.channels.note")).frame(maxWidth: .infinity, alignment: .leading)
         }
-        Section(L("alerts.settings.dnd")) {
+        Section {
             Toggle(L("alerts.settings.dnd.on"), isOn: flag(K.dndOn) { $0.dndOn })
-            HStack {
-                timePicker(L("alerts.settings.dnd.start"), K.dndStart, prefs.dndStart)
-                timePicker(L("alerts.settings.dnd.end"), K.dndEnd, prefs.dndEnd)
-            }
-            .disabled(!prefs.dndOn)
+            timePicker(L("alerts.settings.dnd.start"), K.dndStart, prefs.dndStart).formRow(L("alerts.settings.dnd.start"))
+                .disabled(!prefs.dndOn)
+            timePicker(L("alerts.settings.dnd.end"), K.dndEnd, prefs.dndEnd).formRow(L("alerts.settings.dnd.end"))
+                .disabled(!prefs.dndOn)
             Toggle(L("alerts.settings.dnd.critical"), isOn: flag(K.dndAllowCritical) { $0.dndAllowCritical }).disabled(!prefs.dndOn)
-            Text(L("alerts.settings.dnd.note")).font(.caption).foregroundStyle(T.text3)
+        } header: {
+            Text(L("alerts.settings.dnd"))
+        } footer: {
+            Text(L("alerts.settings.dnd.note")).frame(maxWidth: .infinity, alignment: .leading)
         }
-        Section(L("alerts.settings.rules")) {
-            ForEach(AlertRule.Category.allCases, id: \.self) { cat in
-                Text(LD("alerts.category." + cat.rawValue)).font(.system(size: 11, weight: .semibold)).foregroundStyle(T.text2)
-                    .padding(.top, 4).id(cat == .connection ? "alertRules" : cat.rawValue)
+        ForEach(AlertRule.Category.allCases, id: \.self) { cat in
+            Section {
                 ForEach(AlertRule.all.filter { $0.category == cat }) { rule in
                     RuleRow(rule: rule, config: settings.alertRule(rule.id)) { c in
                         set(AlertRuleConfig.key(rule.id), SiteSettings.alertRuleJSON(c.clamped(for: rule)))
                     }
                 }
-            }
-            Text(L("alerts.settings.rules.note")).font(.caption).foregroundStyle(T.text3)
-            Button(L("alerts.settings.rules.reset")) {
-                SiteStore.shared.set(Dictionary(uniqueKeysWithValues: AlertRule.ID.allCases.map { (AlertRuleConfig.key($0), String?.none) }))
-                revision += 1
+            } header: {
+                Text(L("alerts.settings.rules") + " · " + LD("alerts.category." + cat.rawValue))
+                    .scrollAnchor(cat == .connection ? "alertRules" : cat.rawValue)
+            } footer: {
+                if cat == AlertRule.Category.allCases.last {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(L("alerts.settings.rules.note"))
+                        Spacer()
+                        Button(L("alerts.settings.rules.reset")) {
+                            SiteStore.shared.set(Dictionary(uniqueKeysWithValues: AlertRule.ID.allCases.map { (AlertRuleConfig.key($0), String?.none) }))
+                            revision += 1
+                        }
+                        .nativeButton()
+                    }
+                }
             }
         }
     }
@@ -80,7 +93,8 @@ private struct Soon: View {
     }
 }
 
-/// One rule: switch, level, how long, threshold.
+/// One rule, as a System Settings row: name and level on the left; duration and threshold pop-up
+/// menus and the switch on the right.
 private struct RuleRow: View {
     var rule: AlertRule
     var config: AlertRuleConfig
@@ -88,27 +102,48 @@ private struct RuleRow: View {
 
     var body: some View {
         let soon = rule.availableFrom != nil
-        HStack(spacing: 8) {
-            Toggle("", isOn: Binding(get: { config.on }, set: { var c = config; c.on = $0; save(c) }))
-                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
-            Text(AlertPresentation.ruleName(rule.id.rawValue)).lineLimit(1)
-            LevelChip(level: rule.level.rawValue)
-            if let v = rule.availableFrom { Soon(text: v) }
-            Spacer(minLength: 8)
-            if let m = config.min {
-                Text(String(format: L("alerts.settings.minutes"), Int(m))).font(T.mono(11)).foregroundStyle(T.text2)
-                Stepper("", value: Binding(get: { m }, set: { var c = config; c.min = $0; save(c) }),
-                        in: 1...1440, step: m >= 60 ? 15 : 1).labelsHidden()
+        LabeledContent {
+            HStack(spacing: 10) {
+                if let m = config.min {
+                    Picker("", selection: Binding(get: { m }, set: { var c = config; c.min = $0; save(c) })) {
+                        ForEach(Self.minuteOptions(m), id: \.self) { Text(String(format: L("alerts.settings.minutes"), Int($0))).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                if let v = config.value, let unit = rule.unit {
+                    Picker("", selection: Binding(get: { v }, set: { var c = config; c.value = $0; save(c) })) {
+                        ForEach(Self.valueOptions(v, unit), id: \.self) { Text(Self.valueText($0, unit)).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                Toggle("", isOn: Binding(get: { config.on }, set: { var c = config; c.on = $0; save(c) }))
+                    .labelsHidden().toggleStyle(.switch)
             }
-            if let v = config.value, let unit = rule.unit {
-                Text(Self.valueText(v, unit)).font(T.mono(11)).foregroundStyle(T.text2).padding(.leading, 6)
-                Stepper("", value: Binding(get: { v }, set: { var c = config; c.value = $0; save(c) }), in: 0...100,
-                        step: unit == .kW ? 0.5 : unit == .count || unit == .celsius ? 1 : 5).labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(AlertPresentation.ruleName(rule.id.rawValue))
+                LevelChip(level: rule.level.rawValue)
+                if let v = rule.availableFrom { Soon(text: v) }
             }
+            Text(LD("alerts.rule.help." + rule.id.rawValue)).lineLimit(2)
         }
         .disabled(soon)
         .opacity(soon ? 0.55 : 1)
-        .help(LD("alerts.rule.help." + rule.id.rawValue))
+    }
+
+    static func minuteOptions(_ current: Double) -> [Double] {
+        let base: [Double] = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440]
+        return base.contains(current) ? base : (base + [current]).sorted()
+    }
+
+    static func valueOptions(_ current: Double, _ u: AlertRule.Unit) -> [Double] {
+        let base: [Double] = switch u {
+        case .kW: stride(from: 0.5, through: 10, by: 0.5).map { $0 }
+        case .count: Array(1...10).map(Double.init)
+        case .celsius: Array(2...20).map(Double.init)
+        default: stride(from: 5, through: 100, by: 5).map { $0 }
+        }
+        return base.contains(current) ? base : (base + [current]).sorted()
     }
 
     static func valueText(_ v: Double, _ u: AlertRule.Unit) -> String {

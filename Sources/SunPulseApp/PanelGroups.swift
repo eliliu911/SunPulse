@@ -16,7 +16,8 @@ struct PanelGroupsSection: View {
             }
             ForEach(model.panelGroups) { g in GroupRow(group: g) }
             HStack {
-                TextField(L("settings.groups.newName"), text: $newName)
+                TextField(L("settings.groups.newName"), text: $newName).labelsHidden()
+                    .textFieldStyle(.roundedBorder)
                 Button(L("settings.groups.add")) {
                     let n = newName.trimmingCharacters(in: .whitespaces)
                     guard !n.isEmpty else { return }

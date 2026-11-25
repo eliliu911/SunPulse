@@ -52,29 +52,19 @@ struct CapsuleSegments<Value: Hashable>: View {
     var compact = false
 
     var body: some View {
-        HStack(spacing: 2) {
+        // Native segmented control (the view switch floats over the hologram).
+        Picker("", selection: $selection) {
             ForEach(items.indices, id: \.self) { i in
-                let item = items[i], on = item.value == selection
-                Button { selection = item.value } label: {
-                    Group {
-                        if compact { Image(systemName: item.icon).font(.system(size: 11, weight: .medium)) }
-                        else { Text(item.title).font(.system(size: 11, weight: on ? .semibold : .medium)).lineLimit(1) }
-                    }
-                    .padding(.horizontal, compact ? 8 : 10).frame(height: 22)
-                    .foregroundStyle(on ? T.cyanText : T.text2)
-                    .background(Capsule().fill(on ? T.cyan.opacity(0.16) : .clear))
-                    .overlay(Capsule().strokeBorder(on ? T.cyan.opacity(0.45) : .clear, lineWidth: 0.5))
-                    .contentShape(Capsule())
+                let item = items[i]
+                Group {
+                    if compact { Image(systemName: item.icon).help(item.title).accessibilityLabel(item.title) }
+                    else { Text(item.title) }
                 }
-                .buttonStyle(.plain)
-                .help(item.title)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .tag(item.value)
             }
         }
-        .padding(2)
-        .background(Capsule().fill(T.track))
-        .overlay(Capsule().strokeBorder(T.stroke, lineWidth: 0.5))
+        .pickerStyle(.segmented)
+        .labelsHidden()
         .fixedSize()
     }
 }
@@ -158,28 +148,16 @@ struct ThermalToggle: View {
     static let gradient = LinearGradient(colors: [Color(red: 0.65, green: 0.17, blue: 0.38), Color(red: 0.93, green: 0.41, blue: 0.15)],
                                          startPoint: .leading, endPoint: .trailing)
     var body: some View {
-        Button { withAnimation(.easeInOut(duration: 0.18)) { on.toggle() } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "thermometer.medium").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(on ? AnyShapeStyle(Self.gradient) : AnyShapeStyle(T.text2))
-                if !compact {
-                    Text(L("roof.thermal")).font(.system(size: 11, weight: on ? .semibold : .medium))
-                        .foregroundStyle(on ? T.text : T.text2)
-                }
-                ZStack(alignment: on ? .trailing : .leading) {
-                    Capsule().fill(on ? AnyShapeStyle(Self.gradient) : AnyShapeStyle(T.track))
-                        .overlay(Capsule().strokeBorder(on ? .clear : T.stroke, lineWidth: 0.5))
-                    Circle().fill(on ? Color.white : T.idle).padding(2)
-                        .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
-                }
-                .frame(width: 26, height: 15)
+        HStack(spacing: 6) {
+            Image(systemName: "thermometer.medium").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(on ? AnyShapeStyle(Self.gradient) : AnyShapeStyle(T.text2))
+            if !compact {
+                Text(L("roof.thermal")).font(.system(size: 11, weight: .medium)).foregroundStyle(T.text)
             }
-            .padding(.leading, 9).padding(.trailing, 4).frame(height: 26)
-            .background(Capsule().fill(T.track))
-            .overlay(Capsule().strokeBorder(T.stroke, lineWidth: 0.5))
-            .contentShape(Capsule())
+            Toggle("", isOn: $on).labelsHidden().toggleStyle(.switch).controlSize(.mini)
         }
-        .buttonStyle(.plain)
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: 28)
+        .glass(in: Capsule())
         .help(L("roof.thermal.help"))
         .accessibilityLabel(L("roof.thermal"))
         .accessibilityValue(on ? Text(L("a11y.on")) : Text(L("a11y.off")))

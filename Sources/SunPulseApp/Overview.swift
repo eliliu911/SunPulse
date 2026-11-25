@@ -112,12 +112,13 @@ struct TimelineCard: View {
 
             Button { model.togglePlay() } label: {
                 Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .bold)).foregroundStyle(T.solar)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(T.solar.opacity(0.14)))
-                    .overlay(Circle().strokeBorder(T.solar.opacity(0.4)))
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 22, height: 22)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderedProminent)
+            .tint(T.solar)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
             .help(L("timeline.play"))
 
             SunArc()
@@ -127,7 +128,7 @@ struct TimelineCard: View {
                 StatusChip()
                 if !model.isLive {
                     Button(L("timeline.backToNow")) { model.backToLive() }
-                        .controlSize(.small)
+                        .nativeButton().controlSize(.small)
                 }
             }
             .frame(minWidth: 140, alignment: .trailing)

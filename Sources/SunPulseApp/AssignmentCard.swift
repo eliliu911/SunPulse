@@ -97,7 +97,7 @@ struct AssignmentCard: View {
                     if !adjusting { overrides = [:] }
                     adjusting.toggle()
                 }
-                Button(L("assign.acceptAll")) { confirm = true }.buttonStyle(.borderedProminent)
+                Button(L("assign.acceptAll")) { confirm = true }.nativeButton(prominent: true)
             }
             if adjusting { adjustList(a) }
         }

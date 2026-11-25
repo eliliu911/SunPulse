@@ -101,12 +101,9 @@ struct RoofScrubber: View {
             Button { togglePlay() } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(T.solar.opacity(0.18)))
-                    .overlay(Circle().strokeBorder(T.solar.opacity(0.5), lineWidth: 0.5))
-                    .foregroundStyle(T.solar)
+                    .frame(width: 20, height: 20)
             }
-            .buttonStyle(.plain).help(playing ? L("roof.pause") : L("roof.play"))
+            .buttonStyle(.borderedProminent).tint(T.solar).buttonBorderShape(.circle).help(playing ? L("roof.pause") : L("roof.play"))
             Button { step(900) } label: { Image(systemName: "goforward.15") }
                 .buttonStyle(.borderless).help(L("roof.scrub.forward"))
             Picker("", selection: $speed) {
@@ -121,7 +118,7 @@ struct RoofScrubber: View {
         HStack(spacing: 8) {
             if let r = replay {
                 Text(String(format: L("roof.scrub.review"), Self.hm(r, tz))).font(T.mono(11, .medium)).foregroundStyle(T.text)
-                Button(L("roof.scrub.backToLive")) { stopPlay(); replay = nil }.controlSize(.small)
+                Button(L("roof.scrub.backToLive")) { stopPlay(); replay = nil }.nativeButton().controlSize(.small)
             } else {
                 HStack(spacing: 4) {
                     Circle().fill(T.export).frame(width: 6, height: 6)

@@ -408,14 +408,14 @@ struct ConnectionBanner: View {
                 Spacer()
                 if needsPassword {
                     Button(L("service.enterPassword")) { model.focusPassword = true; model.section = .settings }
-                        .buttonStyle(.borderedProminent)
+                        .nativeButton(prominent: true)
                 } else if serviceDown {
                     Button(L("service.start")) {
                         Task { await service.start(); try? await Task.sleep(nanoseconds: 2_000_000_000); await model.refreshAll() }
                     }
-                    .buttonStyle(.borderedProminent).disabled(service.busy)
+                    .nativeButton(prominent: true).disabled(service.busy)
                 }
-                Button(L("action.retry")) { Task { await model.retryNow() } }
+                Button(L("action.retry")) { Task { await model.retryNow() } }.nativeButton()
             }
             .padding(12)
             .background(color.opacity(0.12))

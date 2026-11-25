@@ -46,17 +46,19 @@ struct TestConnectionRow: View {
     @State private var ok = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Button(L("device.test")) { Task { await test() } }
-                    .disabled(busy || ConnectionTest.normalizedHost(host).isEmpty)
+        LabeledContent {
+            HStack(spacing: 8) {
                 if busy { ProgressView().controlSize(.small) }
-                Spacer()
+                Button(L("device.test")) { Task { await test() } }
+                    .nativeButton()
+                    .disabled(busy || ConnectionTest.normalizedHost(host).isEmpty)
             }
+        } label: {
+            Text(L("device.test.title"))
             if let text {
-                Text(text).font(.caption).foregroundStyle(ok ? T.export : T.alert).textSelection(.enabled)
+                Text(text).foregroundStyle(ok ? T.export : T.alert).textSelection(.enabled)
             } else {
-                Text(L("device.test.note")).font(.caption).foregroundStyle(T.text3)
+                Text(L("device.test.note"))
             }
         }
     }
@@ -97,31 +99,59 @@ struct DeviceSettingsSection: View {
 
     var body: some View {
         @Bindable var model = model
-        Section(L("settings.device")) {
-            TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10")).font(T.mono(12))
-            certificateRow
-            TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username)).font(T.mono(12))
+        Section {
+            TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10"))
+                .multilineTextAlignment(.trailing).formRow(L("settings.pvsHost"), width: 260)
+            TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username))
+                .multilineTextAlignment(.trailing).formRow(L("device.username"), width: 260)
             PasswordRow()
+            certificateRow
             TestConnectionRow(host: host, username: effectiveUser, password: "", pinned: pin) { r in
                 observedPin = r.certificateSHA256
                 if let fp = r.certificateSHA256 { model.site.set(SiteSettings.Key.observedCertificateSHA256, fp) }
             }
             RatedPowerRow()
-            Stepper(value: $live, in: 2...300, step: 1) { LabeledContent(L("device.poll.live"), value: "\(Int(live)) s") }
-            Stepper(value: $device, in: 15...3600, step: 15) { LabeledContent(L("device.poll.devices"), value: "\(Int(device)) s") }
-            Stepper(value: $gateway, in: 60...3600, step: 60) { LabeledContent(L("device.poll.gateway"), value: "\(Int(gateway)) s") }
-            Stepper(value: $probeCap, in: 1...5) {
-                LabeledContent(L("device.poll.probeCap"), value: String(format: L("device.poll.minutes"), probeCap))
+        } header: {
+            Text(L("settings.device"))
+        }
+        Section {
+            Picker(L("device.poll.live"), selection: $live) { seconds([2, 5, 10, 15, 30, 60], live) }
+                .formRow(L("device.poll.live"))
+            Picker(L("device.poll.devices"), selection: $device) { seconds([15, 30, 60, 120, 300, 600], device) }
+                .formRow(L("device.poll.devices"))
+            Picker(L("device.poll.gateway"), selection: $gateway) { seconds([60, 300, 600, 1800, 3600], gateway) }
+                .formRow(L("device.poll.gateway"))
+            Picker(L("device.poll.probeCap"), selection: $probeCap) {
+                ForEach(1...5, id: \.self) { Text(String(format: L("device.poll.minutes"), $0)).tag($0) }
             }
+            .formRow(L("device.poll.probeCap"))
             .help(L("device.poll.probeCap.help"))
-            TextField(L("device.apiPort"), value: $port, format: .number.grouping(.never)).font(T.mono(12))
-            HStack {
-                Text(saved ? L("device.saved") : L("device.note")).font(.caption).foregroundStyle(saved ? T.export : T.text3)
+            TextField(L("device.apiPort"), value: $port, format: .number.grouping(.never))
+                .multilineTextAlignment(.trailing).formRow(L("device.apiPort"), width: 90)
+        } header: {
+            Text(L("device.poll.section"))
+        } footer: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(saved ? L("device.saved") : L("device.note"))
+                    .foregroundStyle(saved ? AnyShapeStyle(T.export) : AnyShapeStyle(.secondary))
                 Spacer()
-                Button(L("action.save"), action: save).disabled(!changed || ConnectionTest.normalizedHost(host).isEmpty)
+                Button(L("action.save"), action: save)
+                    .nativeButton(prominent: true)
+                    .disabled(!changed || ConnectionTest.normalizedHost(host).isEmpty)
             }
         }
         .onAppear(perform: load)
+    }
+
+    /// Menu choices in seconds; a stored value outside the list stays selectable.
+    @ViewBuilder func seconds(_ options: [Double], _ current: Double) -> some View {
+        let all = (options.contains(current) ? options : (options + [current]).sorted())
+        ForEach(all, id: \.self) { v in Text(Self.duration(v)).tag(v) }
+    }
+
+    static func duration(_ s: Double) -> String {
+        s < 60 || s.truncatingRemainder(dividingBy: 60) != 0 ? String(format: L("device.poll.seconds"), Int(s))
+            : String(format: L("device.poll.minutes"), Int(s / 60))
     }
 
     /// Always visible under the address: pinned fingerprint (with 取消固定), or the observed one
@@ -129,21 +159,21 @@ struct DeviceSettingsSection: View {
     private var certificateRow: some View {
         let observed = observedPin ?? model.site.settings[SiteSettings.Key.observedCertificateSHA256]
         func short(_ fp: String) -> String { String(fp.prefix(16)) + "…" }
-        return HStack(alignment: .firstTextBaseline) {
-            Text(L("device.cert"))
-            Spacer()
-            if let pin {
-                Text(String(format: L("device.pinned"), short(pin))).font(T.mono(11)).foregroundStyle(T.export)
-                    .textSelection(.enabled).help(pin)
-                Button(L("device.unpin")) { self.pin = nil; model.site.set(SiteSettings.Key.certificateSHA256, nil) }
-            } else if let fp = observed {
-                Text(String(format: L("device.cert.unpinned"), short(fp))).font(T.mono(11)).foregroundStyle(T.warn)
-                    .textSelection(.enabled).help(fp)
-                Button(L("device.pin")) { pin = fp; model.site.set(SiteSettings.Key.certificateSHA256, fp) }
-            } else {
-                Text(L("device.cert.unknown")).font(.caption).foregroundStyle(T.text3)
-                Button(L("device.pin")) {}.disabled(true)
+        return LabeledContent(L("device.cert")) {
+            HStack(spacing: 8) {
+                if let pin {
+                    Text(String(format: L("device.pinned"), short(pin))).foregroundStyle(.secondary).help(pin)
+                    Button(L("device.unpin")) { self.pin = nil; model.site.set(SiteSettings.Key.certificateSHA256, nil) }
+                        .nativeButton()
+                } else if let fp = observed {
+                    Text(String(format: L("device.cert.unpinned"), short(fp))).foregroundStyle(T.warn).help(fp)
+                    Button(L("device.pin")) { pin = fp; model.site.set(SiteSettings.Key.certificateSHA256, fp) }
+                        .nativeButton()
+                } else {
+                    Text(L("device.cert.unknown")).foregroundStyle(.secondary)
+                }
             }
+            .monospacedDigit()
         }
     }
 
@@ -187,13 +217,16 @@ struct RatedPowerRow: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 4) {
-            TextField(L("settings.ratedKW"), value: $model.ratedSetting, format: .number.precision(.fractionLength(0...3)),
+        LabeledContent {
+            TextField("", value: $model.ratedSetting, format: .number.precision(.fractionLength(0...3)),
                       prompt: Text(verbatim: SiteSettings.formatKW(model.ratedKW)))
+                .labelsHidden().multilineTextAlignment(.trailing).frame(width: 90)
+        } label: {
+            Text(L("settings.ratedKW"))
             Text(model.ratedIsEstimate
                  ? String(format: L("settings.ratedKW.estimate"), SiteSettings.formatKW(model.ratedKW))
                  : L("settings.ratedKW.note"))
-                .font(.caption).foregroundStyle(model.ratedIsEstimate ? T.warn : T.text3)
+                .foregroundStyle(model.ratedIsEstimate ? AnyShapeStyle(T.warn) : AnyShapeStyle(T.text2))
         }
     }
 }

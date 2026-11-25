@@ -89,16 +89,16 @@ struct NotificationPermissionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: icon).foregroundStyle(color).font(.system(size: 14, weight: .semibold))
+                Image(systemName: icon).foregroundStyle(color).font(.system(size: 15, weight: .medium))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.text)
-                    Text(detail).font(.system(size: 11)).foregroundStyle(T.text2).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.system(size: 13)).foregroundStyle(.primary)
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 actions
             }
-            if auth.status == .denied || showSteps {
-                Text(L("notif.steps")).font(.system(size: 11)).foregroundStyle(T.text2)
+            if (auth.status == .denied && !compact) || showSteps {
+                Text(L("notif.steps")).font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     .padding(.leading, 24)
             }
@@ -109,13 +109,18 @@ struct NotificationPermissionCard: View {
     @ViewBuilder var actions: some View {
         switch auth.status {
         case .notDetermined:
-            Button(L("notif.enable")) { Task { await auth.request() } }.buttonStyle(.borderedProminent)
+            Button(L("notif.enable")) { Task { await auth.request() } }.nativeButton(prominent: true)
         case .denied:
-            Button(L("notif.openSettings")) { auth.openSystemSettings() }.buttonStyle(.borderedProminent)
+            HStack(spacing: 8) {
+                if compact {
+                    Button(showSteps ? L("notif.steps.hide") : L("notif.steps.show")) { showSteps.toggle() }.buttonStyle(.link)
+                }
+                Button(L("notif.openSettings")) { auth.openSystemSettings() }.nativeButton(prominent: true)
+            }
         case .authorized, .provisional:
             HStack(spacing: 8) {
                 if auth.lastTest != nil { Text(L("notif.test.sent")).font(.caption).foregroundStyle(T.export) }
-                Button(L("notif.test")) { auth.sendTest() }
+                Button(L("notif.test")) { auth.sendTest() }.nativeButton()
                 Button(showSteps ? L("notif.steps.hide") : L("notif.steps.show")) { showSteps.toggle() }.buttonStyle(.link)
             }
         case .unknown:

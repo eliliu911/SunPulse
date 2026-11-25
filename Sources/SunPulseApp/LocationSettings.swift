@@ -19,6 +19,7 @@ struct LocationSettingsSection: View {
                     .multilineTextAlignment(.trailing)
             }
             TextField(L("location.search"), text: $query, prompt: Text(L("location.search.prompt")))
+                .formRow(L("location.search"), width: 260)
             let results = CityCatalog.search(query, limit: 8)
             if !results.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -43,6 +44,7 @@ struct LocationSettingsSection: View {
                 Text(String(format: L("location.timeZone.system"), TimeZone.current.identifier)).tag("")
                 ForEach(zoneChoices, id: \.self) { Text($0).tag($0) }
             }
+            .formRow(L("location.timeZone"))
             HStack {
                 Button(L("settings.location.useCurrent")) {
                     locator.request { lat, lon in model.setLocation(latitude: lat, longitude: lon, source: "gps") }
@@ -58,10 +60,10 @@ struct LocationSettingsSection: View {
             DisclosureGroup(L("location.advanced"), isExpanded: $advanced) {
                 TextField(L("settings.latitude"), value: Binding(get: { model.latitude }, set: { v in
                     model.setLocation(latitude: v, longitude: model.longitude, source: "manual") }),
-                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.latitude.prompt"))).font(T.mono(12))
+                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.latitude.prompt"))).formRow(L("settings.latitude"), width: 120)
                 TextField(L("settings.longitude"), value: Binding(get: { model.longitude }, set: { v in
                     model.setLocation(latitude: model.latitude, longitude: v, source: "manual") }),
-                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.longitude.prompt"))).font(T.mono(12))
+                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.longitude.prompt"))).formRow(L("settings.longitude"), width: 120)
             }
             Text(summary).font(.caption).foregroundStyle(T.text3)
         }

@@ -272,19 +272,23 @@ struct MenuBarSettingsSection: View {
                 Picker(L("menuBar.content"), selection: $preset) {
                     ForEach(MenuBarPreset.allCases) { Text($0.title).tag($0) }
                 }
+                .formRow(L("menuBar.content"))
                 .disabled(!showData)
                 Picker(L("menuBar.icon"), selection: $icon) {
                     ForEach(MenuBarIcon.allCases) { Text($0.title).tag($0) }
                 }
+                .formRow(L("menuBar.icon"))
                 Picker(L("menuBar.coloring"), selection: $colored) {
                     Text(L("menuBar.coloring.mono")).tag(false)
                     Text(L("menuBar.coloring.color")).tag(true)
                 }
                 .pickerStyle(.segmented)
+                .formRow(L("menuBar.coloring"))
                 Picker(L("menuBar.decimals"), selection: $decimals) {
                     Text("0").tag(0); Text("1").tag(1); Text("2").tag(2)
                 }
                 .pickerStyle(.segmented)
+                .formRow(L("menuBar.decimals"))
                 Toggle(L("menuBar.showUnit"), isOn: $showUnit)
                 Toggle(L("menuBar.nightIconOnly"), isOn: $nightIconOnly)
                 VStack(alignment: .leading, spacing: 4) {

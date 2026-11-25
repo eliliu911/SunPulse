@@ -19,6 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Single instance: hand over to an already running SunPulse and quit. The bundle-id check
     /// covers packaged apps; the file lock also covers binaries without a bundle id.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // The app's light / dark choice before any window exists: native pop-up buttons created
+        // under the system appearance kept its text colour after a later switch (unreadable titles).
+        (UserDefaults.standard.string(forKey: Appearance.storageKey).flatMap(Appearance.init(rawValue:)) ?? .system).applyToApp()
         let me = ProcessInfo.processInfo.processIdentifier
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Self.instanceID)
             .filter { $0.processIdentifier != me }

@@ -299,24 +299,27 @@ struct SettingsPage: View {
             Section { } header: { PageHeader(subtitle: nil) }
             DeviceSettingsSection()
             Section(L("settings.connection")) {
-                LabeledContent(L("settings.apiAddress"), value: model.apiAddress).font(T.mono(12))
+                LabeledContent(L("settings.apiAddress"), value: model.apiAddress).monospacedDigit()
             }
             ServiceSettingsSection()
             MenuBarSettingsSection()
-            AlertSettingsSection().id("alerts")
+            AlertSettingsSection()
             LocationSettingsSection()
             Section(L("settings.display")) {
                 Picker(L("settings.refresh"), selection: $model.refreshSeconds) {
                     ForEach([5.0, 10, 30, 60], id: \.self) { Text("\(Int($0)) s").tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .formRow(L("settings.refresh"))
                 Picker(L("appearance.title"), selection: $appearance) {
                     ForEach(Appearance.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .formRow(L("appearance.title"))
                 Picker(L("settings.language"), selection: $language) {
                     ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
                 }
+                .formRow(L("settings.language"))
                 .onChange(of: language) { _, v in v.apply() }
                 if language != launchLanguage {
                     Text(L("settings.language.restart")).font(.caption).foregroundStyle(T.text3)
@@ -325,10 +328,11 @@ struct SettingsPage: View {
                     .onChange(of: loginItem) { _, v in model.launchAtLogin = v }
             }
             Section(L("settings.panels")) {
-                HStack {
-                    Text(L("settings.hotspot"))
-                    Slider(value: $model.hotspotDeltaC, in: 4...20, step: 1)
-                    Text("\(Int(model.hotspotDeltaC)) °C").font(T.mono(12)).frame(width: 48)
+                LabeledContent(L("settings.hotspot")) {
+                    HStack {
+                        Slider(value: $model.hotspotDeltaC, in: 4...20, step: 1).labelsHidden().frame(width: 220)
+                        Text("\(Int(model.hotspotDeltaC)) °C").monospacedDigit().frame(width: 48, alignment: .trailing)
+                    }
                 }
                 Text(L("settings.hotspot.note")).font(.caption).foregroundStyle(T.text3)
             }
@@ -343,13 +347,11 @@ struct SettingsPage: View {
                     Text(L("settings.versionMismatch")).font(.caption).foregroundStyle(T.warn)
                 }
                 LabeledContent(L("settings.license"), value: "MIT · © 2026 eliliu911")
-                WhatsNewRows().id("whatsNew")
+                WhatsNewRows().scrollAnchor("whatsNew")
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .contentMargins(.bottom, 24, for: .scrollContent)
-        .frame(maxWidth: 720)
+        .sunPulseForm()
+        .frame(maxWidth: 1500)
         .frame(maxWidth: .infinity)
         .onAppear {
             loginItem = model.launchAtLogin

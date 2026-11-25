@@ -373,7 +373,8 @@ struct PanelsPage: View {
             } else {
                 Spacer()
             }
-            TextField(L("panels.search"), text: $search).textFieldStyle(.roundedBorder).frame(width: 180)
+            TextField(L("panels.search"), text: $search, prompt: Text(L("panels.search")))
+                .textFieldStyle(.roundedBorder).labelsHidden().frame(width: 180)
         }
         .onChange(of: groups.map(\.id)) { _, ids in
             if case .group(let id) = chip, !ids.contains(id) { chip = nil }
@@ -617,19 +618,12 @@ struct FilterChip: View {
     var selected: Bool
     var action: () -> Void
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title).font(.system(size: 11, weight: selected ? .semibold : .regular))
-                Text("\(count)").font(T.mono(10)).foregroundStyle(selected ? Color.white.opacity(0.85) : T.text3)
-            }
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .foregroundStyle(selected ? Color.white : T.text2)
-            .background(Capsule().fill(selected ? T.home : T.track))
-            .overlay(Capsule().stroke(selected ? Color.clear : T.stroke, lineWidth: 1))
-            .contentShape(Capsule())
+        Toggle(isOn: Binding(get: { selected }, set: { _ in action() })) {
+            Text(title) + Text(verbatim: "  \(count)").foregroundStyle(.secondary).monospacedDigit()
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .toggleStyle(.button)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
     }
 }
 

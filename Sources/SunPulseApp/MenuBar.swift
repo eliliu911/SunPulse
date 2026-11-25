@@ -38,9 +38,10 @@ struct MenuBarView: View {
                     MainWindow.open = { openWindow(id: "main") }
                     MainWindow.show()
                 }
+                .nativeButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
                 Spacer()
-                Button(L("menu.quit")) { NSApp.terminate(nil) }
+                Button(L("menu.quit")) { NSApp.terminate(nil) }.nativeButton()
             }
         }
         .padding(14)

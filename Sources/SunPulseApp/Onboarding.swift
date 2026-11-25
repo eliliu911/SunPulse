@@ -23,23 +23,26 @@ struct OnboardingView: View {
             .padding([.horizontal, .top], 20)
             Form {
                 Section(L("onboarding.step.device")) {
-                    TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10")).font(T.mono(12))
-                    TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username)).font(T.mono(12))
+                    TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10"))
+                        .multilineTextAlignment(.trailing).formRow(L("settings.pvsHost"), width: 250)
+                    TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username))
+                        .multilineTextAlignment(.trailing).formRow(L("device.username"), width: 250)
                     SecureField(L("settings.password"), text: $password, prompt: Text(L("onboarding.password.prompt")))
+                        .formRow(L("settings.password"), width: 250)
                     TestConnectionRow(host: host, username: user, password: password, pinned: nil) { tested = $0 }
                 }
                 Section(L("onboarding.step.system")) {
                     RatedPowerRow()
                 }
                 LocationSettingsSection()
-                Section { Text(L("onboarding.location.optional")).font(.caption).foregroundStyle(T.text3) }
+                Section { } footer: { Text(L("onboarding.location.optional")) }
             }
-            .formStyle(.grouped)
+            .sunPulseForm()
             HStack {
                 if let error { Text(error).font(.caption).foregroundStyle(T.alert) }
                 Spacer()
-                Button(L("onboarding.later")) { dismiss() }
-                Button(L("onboarding.finish")) { Task { await finish() } }
+                Button(L("onboarding.later")) { dismiss() }.nativeButton()
+                Button(L("onboarding.finish")) { Task { await finish() } }.nativeButton(prominent: true)
                     .keyboardShortcut(.defaultAction)
                     .disabled(saving || ConnectionTest.normalizedHost(host).isEmpty || (password.isEmpty && !service.hasPasswordFile))
             }

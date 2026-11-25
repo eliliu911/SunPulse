@@ -194,6 +194,7 @@ struct HistoryPage: View {
             }
             .pickerStyle(.segmented).labelsHidden().frame(width: 220)
             Button { step(-1) } label: { Image(systemName: "chevron.left") }
+                .nativeButton()
                 .help(L("history.previous"))
             Button { pickerOpen.toggle() } label: {
                 HStack(spacing: 6) {
@@ -201,6 +202,7 @@ struct HistoryPage: View {
                     Text(periodLabel).font(.system(size: 12, weight: .medium)).monospacedDigit()
                 }
             }
+            .nativeButton()
             .popover(isPresented: $pickerOpen, arrowEdge: .bottom) {
                 HistoryCalendarPicker(period: period, selection: start, cal: cal) { picked in
                     anchor = picked
@@ -209,9 +211,10 @@ struct HistoryPage: View {
                 .environment(model)
             }
             Button { step(1) } label: { Image(systemName: "chevron.right") }
+                .nativeButton()
                 .disabled(end > Date())
                 .help(L("history.next"))
-            Button(period.currentTitle) { anchor = Date() }.disabled(isCurrent)
+            Button(period.currentTitle) { anchor = Date() }.nativeButton().disabled(isCurrent)
             Spacer()
             if loading { ProgressView().controlSize(.small) }
         }

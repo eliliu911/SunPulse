@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.10.0] - 2026-11-24
+
+### 简体中文
+- 操作控件改为 macOS 原生控件：按钮、带双箭头的下拉菜单、文本框、开关、日期选择器、分段控件，以及可点列头排序的表格（预警历史）。macOS 26 及以上按钮和浮动控件（全息图的视图切换、热力开关、时间回放）使用系统 Liquid Glass，跟随“降低透明度”“增强对比度”等辅助功能设置；旧系统回退为材质。
+- 卡片、页面背景、侧栏和所有图表（全息屋顶、热力图、能量流、曲线）保留 SunPulse 原有的科技风主题。设置页和预警页的每个分组是一张 SunPulse 卡片：标签在左、控件在右，行间细分隔线，说明文字在卡片下方。
+- 设置页改为和预警页一样左右铺满内容区宽度；轮询间隔、探测上限、预警规则的时长和阈值改为弹出菜单。
+- 首次安装向导、菜单栏弹窗、连接横幅、历史页的日期切换、面板页的分组筛选也换成原生控件。
+- 修复：App 外观设为浅色而系统为深色（或反之）时，下拉框文字几乎看不见；修复：设置页“查看更新内容”等跳转定位失效。
+
+### English
+- Controls are now native macOS controls: buttons, pop-up menus, text fields, switches, date pickers, segmented controls and a table with sortable columns (alert history). On macOS 26 and later, buttons and floating controls (hologram view switch, thermal switch, time replay) use the system's Liquid Glass, which follows Reduce Transparency and Increase Contrast; older systems fall back to a material.
+- Cards, page backgrounds, the sidebar and every chart (roof hologram, heat map, energy flow, curves) keep SunPulse's own look. Each group in Settings and Alerts is a SunPulse card: label on the left, control on the right, thin separators between rows, notes below the card.
+- Settings now fills the content width like the Alerts page; polling intervals, the probe cap and alert rule durations and thresholds are pop-up menus.
+- First-run setup, the menu bar popover, the connection banner, the History period buttons and the Panels group filter use native controls too.
+- Fixed: pop-up menu titles were nearly invisible when the app's appearance differed from the system's; fixed: jumping to a section of Settings (e.g. “What's new”) stopped working.
+
 ## [0.9.1] - 2026-11-24
 
 ### 简体中文
