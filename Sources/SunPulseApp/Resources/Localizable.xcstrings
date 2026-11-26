@@ -9327,6 +9327,23 @@
         }
       }
     },
+    "roof.position.shadeGeometry": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推测 · 依据邻居遮挡几何与阴影时刻"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inferred · from neighbour-shading geometry and shadow times"
+          }
+        }
+      }
+    },
     "alerts.ack": {
       "extractionState": "manual",
       "localizations": {

@@ -127,9 +127,13 @@ public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
     /// without confirming the slot. A confirmed slot implies this too (see `arrayIsConfirmed`).
     public var arrayConfirmed: Bool
     /// Why an unconfirmed slot was chosen: nil = placeholder, `SlotBasis.shading` = inferred
-    /// from the order in which shadows reach the panels.
+    /// from the order in which shadows reach the panels, `SlotBasis.shadeGeometry` = inferred from a
+    /// ray-traced model of the neighbouring building fitted to the shadow times (and a photo).
     public var slotBasis: String?
-    public enum SlotBasis { public static let shading = "shading" }
+    public enum SlotBasis {
+        public static let shading = "shading"
+        public static let shadeGeometry = "shade-geometry"
+    }
     public var arrayIsConfirmed: Bool { arrayConfirmed || slotConfirmed }
 
     public init(serial: String, probabilities: [Double], array: String, slot: Int, confirmed: Bool = false, slotConfirmed: Bool = false,

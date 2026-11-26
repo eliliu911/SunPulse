@@ -82,6 +82,32 @@ final class RoofStoreTests: XCTestCase {
         XCTAssertEqual(try db.panelOrientations(), rows)
     }
 
+    /// A later inference can take back slots an earlier correction confirmed: the panels rotate through
+    /// slots this correction vacates, keep their array confirmation and become inferred again.
+    func testLaterCorrectionUnconfirmsSlotsAndRotates() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                arrays: [.init(group: "AR-03", azimuth: 270, slots: [.init(1, 1), .init(2, 1), .init(3, 1), .init(4, 1)])])
+        try db.setRoofLayout(layout)
+        try db.setPanelOrientations([
+            PanelOrientation(serial: "A", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 0, confirmed: true, arrayConfirmed: true, slotBasis: "shading"),
+            PanelOrientation(serial: "B", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 1, confirmed: true, slotConfirmed: true, arrayConfirmed: true),
+            PanelOrientation(serial: "C", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 2, confirmed: true, slotConfirmed: true, arrayConfirmed: true),
+            PanelOrientation(serial: "D", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 3, confirmed: true, arrayConfirmed: true, slotBasis: "shading")])
+        let g = PanelOrientation.SlotBasis.shadeGeometry
+        let c = PanelCorrections.Correction(id: "geo", source: "推测", panels: [
+            .init(serial: "A", array: "AR-03", slot: 0, slotConfirmed: false, slotBasis: g),
+            .init(serial: "B", array: "AR-03", slot: 2, slotConfirmed: false, slotBasis: g),
+            .init(serial: "C", array: "AR-03", slot: 3, slotConfirmed: false, slotBasis: g),
+            .init(serial: "D", array: "AR-03", slot: 1, slotConfirmed: false, slotBasis: g)])
+        XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .applied)
+        let rows = try db.panelOrientations()
+        XCTAssertEqual(rows.map(\.slot), [0, 2, 3, 1])
+        XCTAssertTrue(rows.allSatisfy { $0.confirmed && $0.arrayConfirmed && !$0.slotConfirmed && $0.slotBasis == g })
+        XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .alreadyApplied)
+    }
+
     func testRefusedCorrectionChangesNothing() throws {
         let db = try SunPulseDatabase.inMemory()
         let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,

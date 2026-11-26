@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.5] - 2026-11-25
+
+### 简体中文
+- 西坡 12 块面板按新的遮挡分析重新排列。遮挡来自正西的邻居房屋：下午太阳在西南，北段面板的视线先落在邻居房屋上，阴影由北向南推进，靠檐口一列先于靠屋脊一列。
+- 新排列由光线追踪的邻居房屋模型拟合三天的被遮时刻和一张旧照片得出。上一版“阴影由南向北”的假设在这个几何下不可能成立，已弃用。
+- 这 12 块的槽位全部标为“推测 · 依据邻居遮挡几何与阴影时刻”，包括之前标为已确认的两块；朝向和所属阵列仍为已确认。
+- 改动按面板序列号只应用一次；之后在 App 里手动调整的位置不会被覆盖。
+
+### English
+- The 12 west-slope panels are rearranged after a new shading analysis. The shade comes from the neighbouring house to the west: with the afternoon sun in the south-west, the northern panels' view of the sun hits that house first, so the shadow moves from north to south, and the eave-side column is shaded before the ridge-side column.
+- The new order comes from a ray-traced model of the neighbouring house fitted to three days of shading times and an older photo. The previous "south to north" assumption is impossible in this geometry and has been dropped.
+- All 12 slots are now marked "Inferred · from neighbour-shading geometry and shadow times", including two that were marked confirmed before. Their facing and array stay confirmed.
+- The change is applied once, by panel serial; positions adjusted in the app afterwards are kept.
+
 ## [0.11.4] - 2026-11-25
 
 ### 简体中文

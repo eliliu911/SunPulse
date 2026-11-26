@@ -705,6 +705,7 @@ struct PanelOrientationSection: View {
                     Text(L("roof.position")).font(.system(size: 10.5)).foregroundStyle(T.text2)
                     Spacer()
                     Text(o.slotConfirmed ? L("roof.position.confirmed")
+                         : o.slotBasis == PanelOrientation.SlotBasis.shadeGeometry ? L("roof.position.shadeGeometry")
                          : o.slotBasis == PanelOrientation.SlotBasis.shading ? L("roof.position.shading") : L("roof.position.placeholder"))
                         .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(o.slotConfirmed ? T.export : T.text3)
                 }
