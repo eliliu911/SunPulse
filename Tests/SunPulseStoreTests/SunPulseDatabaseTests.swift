@@ -193,6 +193,51 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertEqual(SunPulseDatabase.reboots([100, 400, 50, 300, 20, 30]), 2)
     }
 
+    /// 0.11.7: the live sample and its energy are one transaction. If the energy write fails, the
+    /// sample is not stored either, so the next poll starts again from the last stored counters.
+    func testRecordLiveIsAtomic() throws {
+        let db = try SunPulseDatabase.inMemory(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let p = SitePower(time: t0, pvKW: 1, gridKW: nil, loadKW: nil, pvSource: .meter, gridSource: nil)
+        let c0 = counters(0, pv: 100, imp: 10, exp: 5), c1 = counters(60, pv: 100.1, imp: 10, exp: 5)
+        try db.recordLive(p, live: nil, counters: c0, previous: nil)
+        var q = p; q.time = c1.time
+        try db.writer.write { db in
+            try db.execute(sql: "CREATE TRIGGER boom BEFORE INSERT ON energy_daily BEGIN SELECT RAISE(ABORT, 'boom'); END")
+        }
+        XCTAssertThrowsError(try db.recordLive(q, live: nil, counters: c1, previous: c0))
+        XCTAssertEqual(try db.count("live_sample"), 1)
+        XCTAssertEqual(try db.count("energy_15min"), 0)
+        XCTAssertEqual(try db.lastCounters()?.pvKWh, 100)
+        try db.writer.write { db in try db.execute(sql: "DROP TRIGGER boom") }
+        try db.recordLive(q, live: nil, counters: c1, previous: c0)
+        XCTAssertEqual(try db.count("live_sample"), 2)
+        let pv = try db.writer.read { db in try Double.fetchOne(db, sql: "SELECT SUM(pv_kwh) FROM energy_daily") }
+        XCTAssertEqual(try XCTUnwrap(pv), 0.1, accuracy: 1e-9)
+    }
+
+    func testSettingsSnapshotPairsRevisionAndValues() throws {
+        let db = try SunPulseDatabase.inMemory()
+        try db.setSettings(["a": "1"])
+        try db.setSettings(["a": "2"])
+        let snap = try db.settingsSnapshot()
+        XCTAssertEqual(snap.revision, try db.settingsRevision())
+        XCTAssertEqual(snap.values["a"], "2")
+    }
+
+    /// Peaks older than the 30 days of live samples come from the daily summaries.
+    func testMaxPVUsesDaySummaries() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let old = SitePower(time: t0.addingTimeInterval(-40 * 86_400), pvKW: 7.5, gridKW: nil, loadKW: nil, pvSource: .meter, gridSource: nil)
+        let empty = EnergyCounters(time: old.time, pvKWh: nil, importedKWh: nil, exportedKWh: nil)
+        try db.insertLive(old, live: nil, counters: empty)
+        var now = old; now.time = t0; now.pvKW = 3
+        try db.insertLive(now, live: nil, counters: empty)
+        try db.summarizeFinishedDays(now: t0)
+        try db.applyRetention(now: t0)
+        XCTAssertEqual(try db.count("live_sample"), 1)
+        XCTAssertEqual(try db.maxPVKW(since: t0.addingTimeInterval(-90 * 86_400)), 7.5)
+    }
+
     func testRetention() throws {
         let db = try SunPulseDatabase.inMemory()
         let p = SitePower(time: t0, pvKW: 1, gridKW: nil, loadKW: nil, pvSource: .meter, gridSource: nil)
@@ -206,6 +251,10 @@ final class SunPulseDatabaseTests: XCTestCase {
         }
         try db.addEnergy(from: counters(-40 * 86_400, pv: 1, imp: 1, exp: 1),
                          to: counters(-40 * 86_400 + 60, pv: 2, imp: 1, exp: 1))
+        // The 31-day-old day has no summary yet: its live samples are kept until it has one.
+        try db.applyRetention(now: t0)
+        XCTAssertEqual(try db.count("live_sample"), 3)
+        try db.summarizeFinishedDays(now: t0)
         try db.applyRetention(now: t0)
         XCTAssertEqual(try db.count("live_sample"), 2)    // 0 and 8 days old
         XCTAssertEqual(try db.count("gateway_sample"), 1) // only today

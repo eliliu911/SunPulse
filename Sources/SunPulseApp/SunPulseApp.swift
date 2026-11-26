@@ -139,6 +139,9 @@ struct SunPulseApp: App {
     /// Data, menu bar image, updates and the background service: started by whichever appears
     /// first (window or menu bar item); every step runs once.
     @MainActor private func startBackground() {
+        if updater.daemonVersion == nil {
+            updater.daemonVersion = { [model] in (try? await model.client().status())?.version }
+        }
         model.start(); menuBarImage.attach(model); updater.start()
         // The API answering is enough (the gateway may be unreachable for other reasons).
         if service.onlineCheck == nil {

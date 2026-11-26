@@ -61,6 +61,16 @@ extension SunPulseDatabase {
         }
     }
 
+    /// Revision and values from one read transaction, so the values always belong to that revision
+    /// (two separate reads could pair a newer value set with an older revision, or the reverse).
+    public func settingsSnapshot() throws -> (revision: Int64, values: [String: String]) {
+        try writer.read { db in
+            var values: [String: String] = [:]
+            for r in try Row.fetchAll(db, sql: "SELECT key, value FROM setting") { values[r["key"]] = r["value"] }
+            return (Int64(values["_revision"] ?? "") ?? 0, values)
+        }
+    }
+
     /// Bumped on every change; sunpulsed polls it to reload without a restart.
     public func settingsRevision() throws -> Int64 {
         try writer.read { db in try Int64.fetchOne(db, sql: "SELECT CAST(value AS INTEGER) FROM setting WHERE key = '_revision'") ?? 0 }
@@ -133,7 +143,11 @@ extension SunPulseDatabase {
     /// Highest site PV seen (kW) since `since`; basis of the rated-power estimate when none is set.
     public func maxPVKW(since: Date) throws -> Double? {
         try writer.read { db in
-            try Double.fetchOne(db, sql: "SELECT MAX(pv_kw) FROM live_sample WHERE ts >= ?", arguments: [Self.ts(since)])
+            // Live samples are kept 30 days; older peaks come from the daily summaries.
+            try Double.fetchOne(db, sql: """
+                SELECT MAX(kw) FROM (SELECT MAX(pv_kw) AS kw FROM live_sample WHERE ts >= ?1
+                                     UNION ALL SELECT MAX(peak_pv_kw) FROM day_summary WHERE peak_ts >= ?1)
+                """, arguments: [Self.ts(since)])
         }
     }
 }

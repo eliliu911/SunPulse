@@ -182,8 +182,9 @@ public actor Collector {
             throw PVSError.unexpectedFormat("no PV power in livedata or production meter")
         }
         let counters = Derivation.counters(live: live, meters: meters, at: now)
-        try db.insertLive(power, live: live, counters: counters, deviceTime: live?.time, latencyMs: latency)
-        if let prev = lastCounters { try db.addEnergy(from: prev, to: counters) }
+        // Sample and energy in one transaction; `lastCounters` moves only once both are stored.
+        try db.recordLive(power, live: live, counters: counters, previous: lastCounters,
+                          deviceTime: live?.time, latencyMs: latency)
         lastCounters = counters
     }
 
@@ -249,9 +250,10 @@ public actor Collector {
     public func maintain() {
         let now = clock()
         if now.timeIntervalSince(lastRetention) >= 3600 {
-            // Summarize finished days before their live samples age out.
-            do { try db.summarizeFinishedDays(now: now) } catch { maintenanceError = "\(error)" }
-            do { try db.applyRetention(now: now); lastRetention = now } catch { maintenanceError = "\(error)" }
+            // Summarize finished days before their live samples age out. Retention never deletes the
+            // live samples of a day without a summary, so a failed summary only delays their clean-up.
+            do { try db.summarizeFinishedDays(now: now) } catch { maintenanceError = "summary: \(error)" }
+            do { try db.applyRetention(now: now); lastRetention = now } catch { maintenanceError = "retention: \(error)" }
         }
         if now.timeIntervalSince(lastCheckpoint) >= 86_400 {
             do { try db.checkpoint(); lastCheckpoint = now } catch { maintenanceError = "\(error)" }

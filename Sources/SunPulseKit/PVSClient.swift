@@ -377,7 +377,9 @@ public actor PVSClient {
 }
 
 /// Accepts the gateway's self-signed certificate only when its SHA-256 matches the pin.
-/// With no pin it trusts on first use and exposes the fingerprint so the app can store it.
+/// With no pin it accepts any certificate (not trust-on-first-use) and exposes the fingerprint so the
+/// app can offer to pin it; setup pins what its connection test saw, and Settings › Device warns
+/// while no pin is set.
 final class CertificateTrust: NSObject, URLSessionDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let pinned: String?

@@ -342,7 +342,16 @@ extension SunPulseDatabase {
     /// `deviceTime` is the gateway's own clock (livedata `time`), kept only to show its offset.
     public func insertLive(_ p: SitePower, live: LiveData?, counters: EnergyCounters,
                            deviceTime: Date? = nil, latencyMs: Int? = nil) throws {
+        try recordLive(p, live: live, counters: counters, previous: nil, deviceTime: deviceTime, latencyMs: latencyMs)
+    }
+
+    /// One live poll in one transaction: the sample and the energy since `previous` are written
+    /// together or not at all, so a failure between them can neither drop nor double-count energy
+    /// (the next poll's `previous` is the newest stored sample, which always matches the energy tables).
+    public func recordLive(_ p: SitePower, live: LiveData?, counters: EnergyCounters, previous: EnergyCounters?,
+                           deviceTime: Date? = nil, latencyMs: Int? = nil) throws {
         try writer.write { db in
+            if let previous { try addEnergy(db, from: previous, to: counters) }
             try db.execute(sql: """
                 INSERT OR REPLACE INTO live_sample
                 (ts, pv_kw, grid_kw, load_kw, pv_source, grid_source, ess_kw, soc, pv_kwh, imported_kwh, exported_kwh,
@@ -459,30 +468,35 @@ extension SunPulseDatabase {
         let d = Derivation.delta(from: previous, to: current)
         let gap = current.time.timeIntervalSince(previous.time) > Self.gapThreshold
         guard gap || d.pvKWh > 0 || d.importedKWh > 0 || d.exportedKWh > 0 else { return }
+        try writer.write { db in try addEnergy(db, from: previous, to: current) }
+    }
+
+    func addEnergy(_ db: Database, from previous: EnergyCounters, to current: EnergyCounters) throws {
+        let d = Derivation.delta(from: previous, to: current)
+        let gap = current.time.timeIntervalSince(previous.time) > Self.gapThreshold
+        guard gap || d.pvKWh > 0 || d.importedKWh > 0 || d.exportedKWh > 0 else { return }
         let slot = Self.ts(Derivation.quarterHourStart(current.time))
         let day = dayString(current.time)
         let sameDay = dayString(previous.time) == day
-        try writer.write { db in
-            var targets: [(String, String, DatabaseValue)] = []
-            if gap {
-                try db.execute(sql: """
-                    INSERT OR REPLACE INTO energy_gap (start_ts, end_ts, pv_kwh, imported_kwh, exported_kwh)
-                    VALUES (?, ?, ?, ?, ?)
-                    """, arguments: [Self.ts(previous.time), Self.ts(current.time), d.pvKWh, d.importedKWh, d.exportedKWh])
-                if sameDay { targets.append(("energy_daily", "day", day.databaseValue)) }
-            } else {
-                targets = [("energy_15min", "slot", slot.databaseValue),
-                           ("energy_daily", "day", day.databaseValue)]
-            }
-            for (table, key, value) in targets {
-                try db.execute(sql: """
-                    INSERT INTO \(table) (\(key), pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?)
-                    ON CONFLICT(\(key)) DO UPDATE SET
-                        pv_kwh = pv_kwh + excluded.pv_kwh,
-                        imported_kwh = imported_kwh + excluded.imported_kwh,
-                        exported_kwh = exported_kwh + excluded.exported_kwh
-                    """, arguments: [value, d.pvKWh, d.importedKWh, d.exportedKWh])
-            }
+        var targets: [(String, String, DatabaseValue)] = []
+        if gap {
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO energy_gap (start_ts, end_ts, pv_kwh, imported_kwh, exported_kwh)
+                VALUES (?, ?, ?, ?, ?)
+                """, arguments: [Self.ts(previous.time), Self.ts(current.time), d.pvKWh, d.importedKWh, d.exportedKWh])
+            if sameDay { targets.append(("energy_daily", "day", day.databaseValue)) }
+        } else {
+            targets = [("energy_15min", "slot", slot.databaseValue),
+                       ("energy_daily", "day", day.databaseValue)]
+        }
+        for (table, key, value) in targets {
+            try db.execute(sql: """
+                INSERT INTO \(table) (\(key), pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?)
+                ON CONFLICT(\(key)) DO UPDATE SET
+                    pv_kwh = pv_kwh + excluded.pv_kwh,
+                    imported_kwh = imported_kwh + excluded.imported_kwh,
+                    exported_kwh = exported_kwh + excluded.exported_kwh
+                """, arguments: [value, d.pvKWh, d.importedKWh, d.exportedKWh])
         }
     }
 
@@ -548,19 +562,40 @@ extension SunPulseDatabase {
     }
 
     /// Deletes live samples older than `live` and meter/inverter/gateway samples older than `raw`.
-    /// Energy tables are kept; resolved alerts for a year.
+    /// Energy tables are kept; resolved alerts for a year. Live samples of a day that has no
+    /// `day_summary` yet (its roll-up failed or has not run) are kept until it has one.
     public func applyRetention(_ r: Retention = Retention(), now: Date = Date()) throws {
-        let liveCut = Self.ts(now.addingTimeInterval(-r.live))
         let rawCut = Self.ts(now.addingTimeInterval(-r.raw))
         let alertCut = Self.ts(now.addingTimeInterval(-r.alerts))
         try writer.write { db in
             try db.execute(sql: "DELETE FROM alert WHERE resolved_at IS NOT NULL AND resolved_at < ?", arguments: [alertCut])
+            let liveCut = try liveRetentionCut(db, wanted: now.addingTimeInterval(-r.live))
             try db.execute(sql: "DELETE FROM live_sample WHERE ts < ?", arguments: [liveCut])
             for t in ["meter_sample", "inverter_sample", "gateway_sample"] {
                 try db.execute(sql: "DELETE FROM \(t) WHERE ts < ?", arguments: [rawCut])
             }
             try db.execute(sql: "DELETE FROM gateway_health WHERE ts < ?", arguments: [Self.ts(now.addingTimeInterval(-r.health))])
         }
+    }
+
+    /// `wanted`, moved back to the start of the oldest day before it that still has live samples
+    /// but no summary.
+    func liveRetentionCut(_ db: Database, wanted: Date) throws -> Int64 {
+        let cut = Self.ts(wanted)
+        guard let first = try Int64.fetchOne(db, sql: "SELECT MIN(ts) FROM live_sample"), first < cut else { return cut }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
+        var day = cal.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(first)))
+        while Self.ts(day) < cut {
+            guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
+            let has = try Bool.fetchOne(db, sql: "SELECT 1 FROM day_summary WHERE day = ?", arguments: [dayString(day)]) ?? false
+            if !has {
+                let any = try Bool.fetchOne(db, sql: "SELECT 1 FROM live_sample WHERE ts >= ? AND ts < ? LIMIT 1",
+                                            arguments: [Self.ts(day), Self.ts(next)]) ?? false
+                if any { return min(cut, Self.ts(day)) }
+            }
+            day = next
+        }
+        return cut
     }
 
     /// Folds the WAL back into the database and truncates it, so the -wal file cannot keep growing.

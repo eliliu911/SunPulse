@@ -19,7 +19,11 @@ public struct AssignmentReport: Codable, Sendable, Equatable {
 }
 
 public enum PanelAssignment {
-    public static func report(db: SunPulseDatabase, config: DaemonConfig, now: Date, days: Int = 7) throws -> AssignmentReport {
+    /// Days searched for a clear day: exactly what raw inverter samples are kept for, so a longer
+    /// look-back can never silently search days whose samples are gone.
+    public static let lookbackDays = Int(SunPulseDatabase.Retention().raw / 86_400)
+
+    public static func report(db: SunPulseDatabase, config: DaemonConfig, now: Date, days: Int = lookbackDays) throws -> AssignmentReport {
         let loc = config.location
         let tz = config.resolvedTimeZone
         let groups = try db.panelGroups()

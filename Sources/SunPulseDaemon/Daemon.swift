@@ -76,9 +76,9 @@ public enum Daemon {
             var current = config
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
-                guard let r = try? db.settingsRevision(), r != revision else { continue }
-                revision = r
-                let s = SiteSettings((try? db.settings()) ?? [:])
+                guard let snap = try? db.settingsSnapshot(), snap.revision != revision else { continue }
+                revision = snap.revision
+                let s = SiteSettings(snap.values)
                 let next = DaemonConfig.effective(bootstrap: bootstrap, settings: s,
                                                   observedMaxKW: try? db.maxPVKW(since: Date().addingTimeInterval(-90 * 86_400)))
                 let passwordNow = Secrets.pvsPassword()

@@ -4,13 +4,18 @@
 # Waits for the app to quit, installs the staged copy next to the old one, swaps them by rename
 # (the old one is kept as .old until the new one is in place), re-registers it, stops the old
 # sunpulsed job and reopens the app, which registers the agent again for the new build.
-# On failure it puts the old version back and leaves
-# a message in <error file>, which the app shows on its next launch.
+# The old version stays as .old until the new app reports healthy (it writes update-ok once its own
+# sunpulsed answers with the new version); without that within 3 minutes the new version is
+# stopped and the old one put back, and the failed build is remembered so it is not auto-installed
+# again. On any failure it puts the old version back and leaves a message in <error file>, which
+# the app shows on its next launch.
 # Only files under the installed app's folder and the staging folder are touched; the database,
 # settings, token and password in ~/Library/Application Support/SunPulse are left alone.
 set -u
 PID="$1"; NEW="$2"; DEST="$3"; LABEL="$4"; ERR="$5"
-LOG="$(dirname "$ERR")/update.log"
+DIR="$(dirname "$ERR")"
+LOG="$DIR/update.log"
+PENDING="$DIR/update-pending"; OK="$DIR/update-ok"; FAILED_BUILD="$DIR/update-failed-build"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 log() { echo "$(date '+%Y-%m-%dT%H:%M:%S') $*" >> "$LOG"; }
@@ -50,7 +55,49 @@ while /bin/launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; do
     i=$((i + 1)); [ "$i" -gt 150 ] && { log "$LABEL still listed after 15 s"; break; }
     sleep 0.1
 done
-rm -rf "$DEST.old" "$(dirname "$NEW")"
-rm -f "$ERR"
-log "installed"
+stop_agent() {
+    /bin/launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
+    i=0
+    while /bin/launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; do
+        i=$((i + 1)); [ "$i" -gt 150 ] && break
+        sleep 0.1
+    done
+}
+NEW_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$DEST/Contents/Info.plist" 2>/dev/null || echo unknown)"
+rm -f "$OK" "$ERR"
+printf '%s\n' "$NEW_BUILD" > "$PENDING"
+log "installed build $NEW_BUILD; waiting for its health check (old version kept as .old)"
 /usr/bin/open "$DEST"
+i=0
+while [ ! -f "$OK" ]; do
+    i=$((i + 1)); [ "$i" -gt 1800 ] && break # 3 minutes of waking time
+    sleep 0.1
+done
+if [ -f "$OK" ]; then
+    rm -f "$OK" "$PENDING" "$FAILED_BUILD"
+    rm -rf "$DEST.old" "$(dirname "$NEW")"
+    log "healthy; old version removed"
+    exit 0
+fi
+
+# Rollback: stop the new app and its sunpulsed, put the old version back, reopen it.
+rm -f "$PENDING"
+log "build $NEW_BUILD did not report healthy within 3 minutes; rolling back"
+EXE="$DEST/Contents/MacOS/SunPulse"
+/usr/bin/pkill -f "^$EXE( |\$)" 2>/dev/null
+i=0
+while /usr/bin/pgrep -f "^$EXE( |\$)" >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -gt 100 ] && { /usr/bin/pkill -9 -f "^$EXE( |\$)"; break; }
+    sleep 0.1
+done
+stop_agent
+if [ -d "$DEST.old" ]; then
+    rm -rf "$DEST.failed"
+    mv "$DEST" "$DEST.failed" && mv "$DEST.old" "$DEST" && rm -rf "$DEST.failed" && log "rolled back"
+    "$LSREGISTER" -f "$DEST" || log "lsregister failed (ignored)"
+fi
+rm -rf "$(dirname "$NEW")"
+printf '%s\n' "$NEW_BUILD" > "$FAILED_BUILD"
+printf '%s\n' "新版本（$NEW_BUILD）3 分钟内未通过健康检查，已恢复旧版本 / build $NEW_BUILD failed its health check; the previous version was restored" > "$ERR"
+/usr/bin/open "$DEST"
+exit 1

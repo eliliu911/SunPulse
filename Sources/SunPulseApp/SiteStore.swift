@@ -58,8 +58,10 @@ final class SiteStore {
         guard let db else { return false }
         let r = (try? db.settingsRevision()) ?? 0
         guard force || r != revision else { return false }
-        revision = r
-        settings = SiteSettings((try? db.settings()) ?? [:])
+        // Values and revision from one read (the revision may have moved since the check above).
+        let snap = (try? db.settingsSnapshot()) ?? (revision: r, values: [:])
+        revision = snap.revision
+        settings = SiteSettings(snap.values)
         groups = (try? db.panelGroups()) ?? []
         roofLayout = try? db.roofLayout()
         orientations = (try? db.panelOrientations()) ?? []

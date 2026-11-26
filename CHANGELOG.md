@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.7] - 2026-11-26
+
+### 简体中文
+- 数据更可靠：每次实时采样和它带来的电量统计现在一起写入数据库，要么都成功要么都不写。之前两步之间出错时，可能漏算或重复计算一小段电量。
+- 每日汇总如果没写成，那一天的实时数据不会被定期清理删掉，等汇总补上后再清理。
+- 更新更稳妥：安装新版本后，旧版本先保留着，等新版本的后台服务正常运行后才删除。如果新版本 3 分钟内没有跑起来，会自动换回旧版本，并且不再自动安装这个出问题的版本（仍可手动安装）。这个保护从下一次更新开始生效。
+- 后台服务读取设置时，修订号和设置值改为一次读出，不会拿到不配套的两份。
+- “额定功率估算”用到的近 90 天最高功率，现在也算上 30 天前的每日峰值（之前只看到最近 30 天）。
+
+### English
+- Safer data: each live sample and the energy it adds are now written in one database transaction, so both are stored or neither is. Before, an error between the two steps could miss or double-count a little energy.
+- If a day's summary could not be written, that day's live samples are no longer deleted by the regular clean-up; they go once the summary exists.
+- Safer updates: after a new version is installed, the old one is kept until the new version's background service is running. If it is not running within 3 minutes, the old version is put back and the failed build is not installed automatically again (you can still install it by hand). This protection starts with the next update.
+- The background service now reads the settings revision and values in one go, so it never pairs values with the wrong revision.
+- The 90-day peak behind the rated-power estimate now includes daily peaks older than 30 days (before, only the last 30 days counted).
+
 ## [0.11.6] - 2026-11-26
 
 ### 简体中文

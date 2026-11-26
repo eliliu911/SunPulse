@@ -36,10 +36,23 @@ final class Updater {
     }
     static let idleDelay: TimeInterval = 120
 
-    static var errorFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SunPulse/update-error.txt")
+    static var supportDir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("SunPulse")
     }
+    static var errorFile: URL { supportDir.appendingPathComponent("update-error.txt") }
+    /// Written by update.sh while it waits for this build's health check (holds the build number).
+    static var pendingFile: URL { supportDir.appendingPathComponent("update-pending") }
+    /// Written here once the new build is healthy; update.sh then deletes the old version.
+    static var okFile: URL { supportDir.appendingPathComponent("update-ok") }
+    /// A build that failed its health check and was rolled back: never auto-installed again.
+    static var failedBuildFile: URL { supportDir.appendingPathComponent("update-failed-build") }
+    /// How long update.sh waits; the app gives up a little earlier.
+    static let healthWindow: TimeInterval = 170
+
+    /// sunpulsed's version, or nil while it does not answer (set by the app at start).
+    @ObservationIgnored var daemonVersion: (() async -> String?)?
+    @ObservationIgnored private var failedBuild: String?
+    @ObservationIgnored private var confirming: Task<Void, Never>?
 
     /// Only the installed release updates itself (not swift run, not the dev build).
     static var supported: Bool {
@@ -62,10 +75,31 @@ final class Updater {
             lastFailure = text.trimmingCharacters(in: .whitespacesAndNewlines)
             try? FileManager.default.removeItem(at: Self.errorFile)
         }
+        failedBuild = (try? String(contentsOf: Self.failedBuildFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Right after an update: once this build's own sunpulsed answers with this version, tell the
+    /// waiting update.sh (it then removes the old version). Without that it rolls back.
+    private func confirmUpdateIfPending() {
+        guard confirming == nil,
+              let pending = try? String(contentsOf: Self.pendingFile, encoding: .utf8),
+              pending.trimmingCharacters(in: .whitespacesAndNewlines) == AppVersion.build else { return }
+        confirming = Task { [weak self] in
+            let started = Date()
+            while !Task.isCancelled, Date().timeIntervalSince(started) < Self.healthWindow {
+                if let v = await self?.daemonVersion?(), v == AppVersion.version {
+                    try? Data(AppVersion.build.utf8).write(to: Self.okFile)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
     }
 
     func start() {
         guard loop == nil, Self.supported else { return }
+        confirmUpdateIfPending()
         let nc = NotificationCenter.default
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -95,7 +129,7 @@ final class Updater {
         guard let c = available else { candidateSince = nil; return }
         if candidateSince?.build != c.build { candidateSince = (c.build, now) }
         if NSApp.isActive { lastActive = now }
-        guard autoInstall, !busy, lastFailure == nil,
+        guard autoInstall, !busy, lastFailure == nil, c.build != failedBuild,
               AppUpdate.shouldAutoInstall(appActive: NSApp.isActive, idleFor: now.timeIntervalSince(lastActive),
                                           candidateAge: now.timeIntervalSince(candidateSince?.at ?? now),
                                           delay: Self.idleDelay) else { return }
