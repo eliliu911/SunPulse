@@ -8109,13 +8109,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电流 → 接线盒 → 子配电盘 → 断路器 → 主配电盘"
+            "value": "电流 → 接线盒 → 光伏子配电盘 → 交流断开开关 → 主配电盘"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current → J-box → sub-panel → disconnect → main panel"
+            "value": "Current → J-box → PV sub-panel → AC disconnect → main panel"
           }
         }
       }
@@ -8517,13 +8517,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "子配电盘"
+            "value": "光伏子配电盘（快速关断）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sub-panel"
+            "value": "PV sub-panel (rapid shutdown)"
           }
         }
       }
@@ -8551,7 +8551,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "交流断路器"
+            "value": "交流断开开关"
           }
         },
         "en": {

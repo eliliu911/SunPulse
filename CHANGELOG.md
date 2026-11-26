@@ -5,6 +5,24 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.6] - 2026-11-26
+
+### 简体中文
+- 全息屋顶图按无人机照片和西墙设备照片更新屋面走线：线管从北坡往南接到右侧南坡组，再到东坡，沿水平线向西经过中下南坡组，最后到西坡下沿、向北接到西坡屋脊列最南端。
+- 接线盒改到西坡西檐、檐口列第 4 排南边；西坡支路从檐口列单块面板的北端向北接入接线盒。接线盒到西墙的线管沿屋檐走到子配电盘上方再竖直下来。
+- 西墙设备顺序更正为（北→南）：主配电盘、交流断开开关、光伏子配电盘、PVS6。之前中间两个顺序反了。交流断开开关上方另有一根从屋顶下来的线管，也画了出来（不带电流动画，用途图上没写）。
+- 名称更新：“交流断路器”改为“交流断开开关”，“子配电盘”改为“光伏子配电盘（快速关断）”；详情注明“按设计图推断，箱内为 2×20A + 15A 断路器”。
+- PVS6 的说明加上断电重启方法：关掉中间灰色光伏子配电盘里给 PVS6 的 15A 断路器（按设计图推断）。
+- 屋顶布局由新的布局种子更新，只应用一次；已确认的支路分组保留不变。
+
+### English
+- The roof hologram's conduits follow the drone photo and the west-wall photo: from the north slope south to the right-hand south group, on to the east slope, west along one line past the lower-middle south group, and finally to the bottom of the west slope and north into the southern end of its ridge-side column.
+- The junction box moves to the west eave of the west slope, south of eave-side row 4. The west string enters it from the north end of the lone eave-side panel. The conduit to the west wall runs along the eave to above the sub-panel and then straight down.
+- West-wall order corrected (north → south): main panel, AC disconnect, PV sub-panel, PVS6. The middle two were swapped before. A second conduit comes down from the roof into the AC disconnect; it is drawn too, without a current animation (the drawings do not say what it carries).
+- New names: "AC disconnect" (Chinese wording now 交流断开开关) and "PV sub-panel (rapid shutdown)". The details say the breakers inside (2×20 A + 15 A) are inferred from the drawings.
+- The PVS6 callout explains how to power-cycle it: switch off the 15 A breaker for the PVS6 in the grey PV sub-panel in the middle (from the drawings).
+- The roof layout is updated by a new layout seed, applied once; confirmed string membership is kept.
+
 ## [0.11.5] - 2026-11-25
 
 ### 简体中文

@@ -87,6 +87,15 @@ final class RoofLayoutTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(RoofLayout.Equipment.self, from: Data(json.utf8)).note?["en"], ["60 A"])
     }
 
+    func testEquipmentConduitFromRoofIsOptional() throws {
+        let plain = #"{"kind":"pvs6","at":[1,2],"zLow":1,"zHigh":1.5}"#
+        XCTAssertNil(try JSONDecoder().decode(RoofLayout.Equipment.self, from: Data(plain.utf8)).conduitFromRoof)
+        let drop = #"{"kind":"acDisconnect","at":[1,2],"zLow":1,"zHigh":1.5,"conduitFromRoof":true}"#
+        let e = try JSONDecoder().decode(RoofLayout.Equipment.self, from: Data(drop.utf8))
+        XCTAssertEqual(e.conduitFromRoof, true)
+        XCTAssertEqual(try JSONDecoder().decode(RoofLayout.Equipment.self, from: JSONEncoder().encode(e)), e)
+    }
+
     func testMoveConfirmsFacingNotSlot() throws {
         var r = rows(); r[3].slotConfirmed = true
         let out = try XCTUnwrap(PanelOrientation.moving(r, serial: "D", to: "W", facing: .west))

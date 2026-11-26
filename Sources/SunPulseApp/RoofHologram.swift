@@ -79,6 +79,8 @@ struct RoofGeometry {
         var wall: String?
         /// Ratings for the callout, in the UI language.
         var note: [String] = []
+        /// A conduit drops from the eave into the box's top (drawn as a plain line, no current).
+        var roofDrop = false
         var faces: [[V3]] {
             func v(_ a: Double, _ o: Double, _ z: Double) -> V3 {
                 alongY ? V3(x: center.x + o, y: center.y + a, z: z) : V3(x: center.x + a, y: center.y + o, z: z)
@@ -142,7 +144,8 @@ struct RoofGeometry {
             boxes.append(Box(kind: e.kind, center: R(V3(x: w.x + (e.dx ?? 0), y: w.y + (e.dy ?? 0), z: (e.zLow + e.zHigh) / 2)),
                              zLow: e.zLow, zHigh: e.zHigh, halfAlong: e.halfWidth ?? 0.3, halfOut: e.halfDepth ?? 0.1,
                              alongY: alongY, wall: e.wall,
-                             note: RoofLayout.noteLines(e.note, language: Bundle.module.preferredLocalizations.first ?? "zh-Hans")))
+                             note: RoofLayout.noteLines(e.note, language: Bundle.module.preferredLocalizations.first ?? "zh-Hans"),
+                             roofDrop: e.conduitFromRoof ?? false))
         }
         if let j = layout.junctionBox { let w = layout.world(j.at); junctionBox = R(V3(x: w.x, y: w.y, z: j.z)) }
         let tanT = tan(layout.tilt * .pi / 180), sinT = sin(layout.tilt * .pi / 180), cosT = cos(layout.tilt * .pi / 180)
@@ -218,14 +221,14 @@ struct RoofGeometry {
         }
     }
 
-    /// Junction box → wall → into the sub-panel's top and out of its bottom → along the wall at the
+    /// Junction box → wall → along the eave to above the sub-panel → down into its top and out of its bottom → along the wall at the
     /// first level to under the disconnect, into its bottom → back down to the next level and along to
     /// under the main panel, into its bottom → out and down to the ground, away from the house.
     private mutating func buildTrunk(_ levels: [Double]?) {
         guard let j = junctionBox else { return }
         let chain = ["subPanel", "acDisconnect", "mainPanel"].compactMap { box($0) }
         guard let first = chain.first else { return }
-        trunk = [j, V3(x: first.center.x, y: j.y, z: eave), first.at(first.zHigh), first.at(first.zLow)]
+        trunk = [j, V3(x: first.center.x, y: j.y, z: eave), first.at(eave), first.at(first.zHigh), first.at(first.zLow)]
         for i in 1..<chain.count {
             let a = chain[i - 1], b = chain[i]
             let level = levels?[safe: i - 1] ?? (min(a.zLow, b.zLow) - 0.2)
@@ -412,6 +415,7 @@ struct RoofRenderer {
         }
         drawRidges(&ctx)
         drawCurrents(&ctx)
+        drawRoofDrops(&ctx)
         drawMonitorLinks(&ctx)
         drawSelectionLinks(&ctx)
         drawBoxLabels(&ctx)
@@ -707,6 +711,15 @@ struct RoofRenderer {
             ctx.fill(Path(CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(pal.goldBright.opacity(0.85)))
             ctx.draw(Text("J-Box").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(pal.goldBright),
                      at: CGPoint(x: c.x, y: c.y - 10))
+        }
+    }
+
+    /// Conduits that come down the wall from the roof into a box's top besides the trunk: plain
+    /// lines, no current (what they carry is not in the drawings).
+    func drawRoofDrops(_ ctx: inout GraphicsContext) {
+        for b in geo.boxes where b.roofDrop {
+            var path = Path(); path.move(to: p(b.at(geo.eave))); path.addLine(to: p(b.at(b.zHigh)))
+            ctx.stroke(path, with: .color(pal.goldBright.opacity(0.45)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
     }
 

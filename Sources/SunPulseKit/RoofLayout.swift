@@ -37,6 +37,9 @@ public struct RoofLayout: Codable, Sendable, Equatable {
         public var wall: String?
         /// Ratings from the drawings for the callout, per language ("zh-Hans", "en"): one string per line.
         public var note: [String: [String]]?
+        /// A conduit comes down the wall from the roof into the top of this box (other than the
+        /// junction-box trunk, which is drawn from the circuits).
+        public var conduitFromRoof: Bool?
     }
     public struct JunctionBox: Codable, Sendable, Equatable { public var at: Point; public var z: Double }
     /// A string of panels: arrays in wiring order; `conduits[i]` runs from `arrays[i]` to the next
