@@ -61,11 +61,14 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
     /// sunpulsed version (from ./VERSION at build time).
     public var version: String { SunPulseVersion.version }
 
+    /// Last hourly summary / retention failure (nil once a run succeeds). Encoded only when set.
+    public var maintenance: String?
+
     /// Mock gateway (development demo server). Encoded only when true; the app then shows a
     /// permanent "demo data" banner.
     public var demo = false
 
-    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, demo, link, requests }
+    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, demo, link, requests, maintenance }
     public init(startedAt: Int64) { self.startedAt = startedAt }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -76,6 +79,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         demo = try c.decodeIfPresent(Bool.self, forKey: .demo) ?? false
         link = try c.decodeIfPresent(Link.self, forKey: .link) ?? Link()
         requests = try c.decodeIfPresent(Int.self, forKey: .requests) ?? 0
+        maintenance = try c.decodeIfPresent(String.self, forKey: .maintenance)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -88,6 +92,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         if demo { try c.encode(true, forKey: .demo) }
         try c.encode(link, forKey: .link)
         try c.encode(requests, forKey: .requests)
+        try c.encodeIfPresent(maintenance, forKey: .maintenance)
     }
 }
 
@@ -252,8 +257,11 @@ public actor Collector {
         if now.timeIntervalSince(lastRetention) >= 3600 {
             // Summarize finished days before their live samples age out. Retention never deletes the
             // live samples of a day without a summary, so a failed summary only delays their clean-up.
-            do { try db.summarizeFinishedDays(now: now) } catch { maintenanceError = "summary: \(error)" }
-            do { try db.applyRetention(now: now); lastRetention = now } catch { maintenanceError = "retention: \(error)" }
+            var failed: String?
+            do { try db.summarizeFinishedDays(now: now) } catch { failed = "summary: \(error)" }
+            do { try db.applyRetention(now: now); lastRetention = now } catch { failed = "retention: \(error)" }
+            status.maintenance = failed
+            if let failed { maintenanceError = failed }
         }
         if now.timeIntervalSince(lastCheckpoint) >= 86_400 {
             do { try db.checkpoint(); lastCheckpoint = now } catch { maintenanceError = "\(error)" }

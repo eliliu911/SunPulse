@@ -91,6 +91,7 @@ struct RootView: View {
                 VStack(spacing: 0) {
                     CriticalAlertBanner()
                     UpdateBanner()
+                    SiteErrorBanner()
                     UpdatedBanner()
                     DemoBanner()
                     ConnectionBanner()
@@ -533,5 +534,24 @@ enum LinkText {
     /// Below the state: why it is slow on purpose.
     static func note(_ link: APIStatus.Link) -> String {
         String(format: L("link.note"), Int((link.cap ?? 180) / 60))
+    }
+}
+
+/// A settings read or write failed: the previous state is kept and nothing is silently dropped.
+struct SiteErrorBanner: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        if let e = model.siteError {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                Text(String(format: L("site.error"), e)).font(.system(size: 12, weight: .medium)).lineLimit(2)
+                    .textSelection(.enabled)
+                Spacer()
+                Button(L("action.dismiss")) { model.site.lastError = nil; model.siteError = nil }
+            }
+            .foregroundStyle(.black.opacity(0.85))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Color.orange)
+        }
     }
 }

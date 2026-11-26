@@ -72,7 +72,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SunPulseStoreTests",
-            dependencies: ["SunPulseStore"]
+            dependencies: ["SunPulseStore", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .testTarget(
             name: "SunPulseDaemonTests",

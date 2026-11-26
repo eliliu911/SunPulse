@@ -1,4 +1,5 @@
 import XCTest
+import GRDB
 @testable import SunPulseKit
 @testable import SunPulseStore
 
@@ -236,6 +237,24 @@ final class SunPulseDatabaseTests: XCTestCase {
         try db.applyRetention(now: t0)
         XCTAssertEqual(try db.count("live_sample"), 1)
         XCTAssertEqual(try db.maxPVKW(since: t0.addingTimeInterval(-90 * 86_400)), 7.5)
+    }
+
+    /// 0.11.8: a database about to get a schema migration is copied first.
+    func testBackupBeforeMigration() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sp-mig-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("t.sqlite").path
+        _ = try SunPulseDatabase(path: path) // fully migrated: no copy
+        func backups() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".bak") } }
+        XCTAssertEqual(try backups(), [])
+        let pool = try DatabasePool(path: path)
+        let all = SunPulseDatabase.migrator(timeZone: .current).migrations
+        try pool.write { try $0.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = ?", arguments: [all.last!]) }
+        try SunPulseDatabase.backupBeforeMigrating(pool, path: path, timeZone: .current)
+        XCTAssertEqual(try backups(), ["t.sqlite.pre-\(all[all.count - 2]).bak"])
+        let copy = try DatabaseQueue(path: dir.appendingPathComponent(try backups()[0]).path)
+        XCTAssertGreaterThan(try copy.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM grdb_migrations") ?? 0 }, 0)
     }
 
     func testRetention() throws {

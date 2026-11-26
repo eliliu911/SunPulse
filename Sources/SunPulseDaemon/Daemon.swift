@@ -60,13 +60,23 @@ public enum Daemon {
 
         logger.info("sunpulsed \(SunPulseVersion.version); database \(config.resolvedDatabasePath); API http://\(config.apiHost):\(config.apiPort)/api/v1 (token in \(TokenFile.defaultURL.path))")
         let collecting = Task { await collector.run() }
+        // Unpinned: record the certificate the gateway serves so Settings › Device can offer to pin
+        // it (a certificate hash, not a secret). Checked every minute, not once, so a gateway that
+        // is offline when sunpulsed starts is still recorded once it answers, and a changed
+        // certificate replaces the recorded one.
         let fingerprint = Task {
-            try? await Task.sleep(nanoseconds: 15_000_000_000)
-            if config.certificateSHA256 == nil, let fp = await client.observedCertificateSHA256 {
-                logger.notice("gateway certificate SHA-256 \(fp) (pin it in SunPulse Settings › Device)")
-                // Recorded so Settings › Device can offer to pin it (a certificate hash, not a secret).
+            guard config.certificateSHA256 == nil else { return }
+            var logged: String?
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: logged == nil ? 15_000_000_000 : 60_000_000_000)
+                guard let fp = await client.observedCertificateSHA256 else { continue }
+                if fp != logged {
+                    logger.notice("gateway certificate SHA-256 \(fp) (pin it in SunPulse Settings › Device)")
+                    logged = fp
+                }
                 let key = SiteSettings.Key.observedCertificateSHA256
-                if (try? db.settings()[key]) != fp { try? db.setSettings([key: fp]) }
+                if let stored = try? db.settings()[key], stored == fp { continue }
+                try? db.setSettings([key: fp])
             }
         }
         // Settings changes from the app: reload in place; a new address / account / port restarts the

@@ -58,14 +58,22 @@ final class SiteStore {
         guard let db else { return false }
         let r = (try? db.settingsRevision()) ?? 0
         guard force || r != revision else { return false }
-        // Values and revision from one read (the revision may have moved since the check above).
-        let snap = (try? db.settingsSnapshot()) ?? (revision: r, values: [:])
-        revision = snap.revision
-        settings = SiteSettings(snap.values)
-        groups = (try? db.panelGroups()) ?? []
-        roofLayout = try? db.roofLayout()
-        orientations = (try? db.panelOrientations()) ?? []
-        return true
+        // Everything is read first and replaces the current state only if all reads succeed. On a
+        // failure the last good state stays and the revision is not advanced, so the next reload
+        // tries again. The revision comes from the same read as the values (and is taken before
+        // the other reads, so a change in between is picked up next time).
+        do {
+            let snap = try db.settingsSnapshot()
+            let g = try db.panelGroups(), layout = try db.roofLayout(), o = try db.panelOrientations()
+            revision = snap.revision
+            settings = SiteSettings(snap.values)
+            groups = g; roofLayout = layout; orientations = o
+            return true
+        } catch {
+            lastError = "\(error)"
+            NSLog("SunPulse: settings reload failed, keeping the previous state: \(error)")
+            return false
+        }
     }
 
     func set(_ changes: [String: String?]) {
@@ -80,11 +88,16 @@ final class SiteStore {
     // MARK: Groups
 
     func addGroup(name: String, orientation: String?) {
-        _ = try? db?.addPanelGroup(name: name, orientation: orientation); reload(force: true); bump()
+        write { _ = try $0.addPanelGroup(name: name, orientation: orientation) }; reload(force: true); bump()
     }
-    func updateGroup(_ g: PanelGroup) { try? db?.updatePanelGroup(g); reload(force: true); bump() }
-    func deleteGroup(_ id: Int64) { try? db?.deletePanelGroup(id: id); reload(force: true); bump() }
-    func assign(_ serials: [String], to group: Int64?) { try? db?.assignPanels(serials, to: group); bump() }
+    func updateGroup(_ g: PanelGroup) { write { try $0.updatePanelGroup(g) }; reload(force: true); bump() }
+    func deleteGroup(_ id: Int64) { write { try $0.deletePanelGroup(id: id) }; reload(force: true); bump() }
+    func assign(_ serials: [String], to group: Int64?) { write { try $0.assignPanels(serials, to: group) }; bump() }
+    /// A failed write is kept in `lastError` (shown as a banner) instead of being dropped.
+    private func write(_ body: (SunPulseDatabase) throws -> Void) {
+        guard let db else { lastError = "database not open"; return }
+        do { try body(db) } catch { lastError = "\(error)"; NSLog("SunPulse: write failed: \(error)") }
+    }
     private func bump() { set([:]) } // revision change → other windows / sunpulsed notice
 
     // MARK: UI preferences (menu bar, appearance)

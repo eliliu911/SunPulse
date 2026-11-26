@@ -20,6 +20,8 @@ public struct APIStatus: Codable, Sendable, Equatable {
     public var version: String?
     /// true only from the development demo server (mock gateway).
     public var demo: Bool?
+    /// Last hourly summary / retention failure in sunpulsed (≥ 0.11.8); nil when fine.
+    public var maintenance: String?
     /// Connection state machine (sunpulsed ≥ 0.9.1).
     public struct Link: Codable, Sendable, Equatable {
         /// "online", "probing" or "recovering".

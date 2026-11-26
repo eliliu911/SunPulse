@@ -62,6 +62,8 @@ final class AppModel {
 
     // Site settings: stored in the shared database (SiteStore); these mirror it for the UI.
     @ObservationIgnored let site = SiteStore.shared
+    /// Last failed settings read / write (SiteStore.lastError), mirrored so views can show it.
+    var siteError: String?
     typealias Key = SiteSettings.Key
     /// The local API address (port from settings). Development builds may override it.
     var apiAddress: String { didSet { token = nil } }
@@ -297,6 +299,7 @@ final class AppModel {
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refreshFast()
+                if self.siteError != self.site.lastError { self.siteError = self.site.lastError }
                 if Date().timeIntervalSince(self.lastSlow) >= 60 { await self.refreshSlow() }
                 try? await Task.sleep(nanoseconds: UInt64(max(2, self.refreshSeconds) * 1e9))
             }

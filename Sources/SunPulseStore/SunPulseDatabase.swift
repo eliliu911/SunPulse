@@ -17,7 +17,27 @@ public final class SunPulseDatabase: Sendable {
         config.maximumReaderCount = 2 // one API reader plus one spare; keeps memory and file handles small
         // Bound the page cache per connection (default ~2 MB): it fills as the file grows, so cap it.
         config.prepareDatabase { db in try db.execute(sql: "PRAGMA cache_size = -1024") }
-        try self.init(writer: DatabasePool(path: path, configuration: config), timeZone: timeZone)
+        let pool = try DatabasePool(path: path, configuration: config)
+        try Self.backupBeforeMigrating(pool, path: path, timeZone: timeZone)
+        try self.init(writer: pool, timeZone: timeZone)
+    }
+
+    /// An existing database that is about to get a schema migration is first copied (online
+    /// backup, consistent even while the other process writes) to `<path>.pre-<migration>.bak`,
+    /// named after the newest migration it already has. Only the newest such copy is kept.
+    static func backupBeforeMigrating(_ pool: DatabasePool, path: String, timeZone: TimeZone) throws {
+        let migrator = migrator(timeZone: timeZone)
+        let (applied, done) = try pool.read { (try migrator.appliedIdentifiers($0), try migrator.hasCompletedMigrations($0)) }
+        guard !applied.isEmpty, !done else { return }
+        let last = migrator.migrations.last(where: applied.contains) ?? "unknown"
+        let url = URL(fileURLWithPath: path)
+        let dir = url.deletingLastPathComponent(), prefix = url.lastPathComponent + ".pre-"
+        let target = dir.appendingPathComponent(prefix + last + ".bak")
+        let fm = FileManager.default
+        for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(prefix) && old.hasSuffix(".bak") {
+            try? fm.removeItem(at: dir.appendingPathComponent(old))
+        }
+        try pool.backup(to: try DatabaseQueue(path: target.path))
     }
 
     /// In-memory database, for tests.

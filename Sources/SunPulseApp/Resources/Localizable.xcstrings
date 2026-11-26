@@ -4669,6 +4669,40 @@
         }
       }
     },
+    "service.maintenanceFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每小时数据整理失败（未汇总的数据会保留，下个小时重试）：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hourly data housekeeping failed (unsummarized data is kept; retried next hour): %@"
+          }
+        }
+      }
+    },
+    "site.error": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取或保存设置失败，界面保留了之前的状态：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading or saving settings failed; the previous state is kept: %@"
+          }
+        }
+      }
+    },
     "update.lastFailed": {
       "extractionState": "manual",
       "localizations": {

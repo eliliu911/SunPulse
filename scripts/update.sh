@@ -98,6 +98,6 @@ if [ -d "$DEST.old" ]; then
 fi
 rm -rf "$(dirname "$NEW")"
 printf '%s\n' "$NEW_BUILD" > "$FAILED_BUILD"
-printf '%s\n' "新版本（$NEW_BUILD）3 分钟内未通过健康检查，已恢复旧版本 / build $NEW_BUILD failed its health check; the previous version was restored" > "$ERR"
+printf '%s\n' "新版本（$NEW_BUILD）3 分钟内后台服务没有正常运行，之后不会再自动安装这个版本 / build $NEW_BUILD did not get its background service running within 3 minutes and will not be installed automatically again" > "$ERR"
 /usr/bin/open "$DEST"
 exit 1

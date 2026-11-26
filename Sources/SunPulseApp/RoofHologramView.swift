@@ -420,9 +420,9 @@ struct RoofHologramCard: View {
         if let t = replay {
             var f = RoofFrame(time: t, isLive: false)
             for (serial, pts) in curves {
-                f.kW[serial] = Self.interpolate(pts, at: t)
-                f.kWh[serial] = Self.integrate(pts, until: t)
-                if let c = Self.nearestTemp(pts, at: t) { f.tempC[serial] = c }
+                f.kW[serial] = ReplayCurve.interpolate(pts, at: t)
+                f.kWh[serial] = ReplayCurve.integrate(pts, until: t)
+                if let c = ReplayCurve.nearestTemp(pts, at: t) { f.tempC[serial] = c }
             }
             finish(&f, loc)
             return f
@@ -453,36 +453,6 @@ struct RoofHologramCard: View {
         f.hotspots = hot.hot
         f.unjudged = hot.unjudged
         for o in model.orientations { f.arrayKW[o.array, default: 0] += f.kW[o.serial] ?? 0 }
-    }
-
-    static func interpolate(_ pts: [APIInverterPoint], at t: Date) -> Double {
-        let ts = Int64(t.timeIntervalSince1970)
-        guard let i = pts.firstIndex(where: { $0.ts >= ts }) else { return 0 } // after the last point: nothing recorded
-        if i == 0 { return pts[0].ts - ts < 600 ? pts[0].kW : 0 }
-        let a = pts[i - 1], b = pts[i]
-        guard b.ts - a.ts <= 900 else { return 0 } // a gap: no data, not a guess
-        let k = Double(ts - a.ts) / Double(max(1, b.ts - a.ts))
-        return a.kW + (b.kW - a.kW) * k
-    }
-
-    /// The temperature recorded nearest to `t` (within 15 minutes; otherwise no data).
-    static func nearestTemp(_ pts: [APIInverterPoint], at t: Date) -> Double? {
-        let ts = Int64(t.timeIntervalSince1970)
-        return pts.lazy.filter { $0.heatsinkC != nil && abs($0.ts - ts) <= 900 }
-            .min { abs($0.ts - ts) < abs($1.ts - ts) }?.heatsinkC
-    }
-
-    static func integrate(_ pts: [APIInverterPoint], until t: Date) -> Double {
-        let ts = Int64(t.timeIntervalSince1970)
-        var e = 0.0
-        for i in 1..<max(1, pts.count) where pts[i - 1].ts < ts {
-            let a = pts[i - 1], b = pts[i]
-            guard b.ts - a.ts <= 900 else { continue }
-            let end = min(b.ts, ts)
-            let kb = a.kW + (b.kW - a.kW) * Double(end - a.ts) / Double(max(1, b.ts - a.ts))
-            e += (a.kW + kb) / 2 * Double(end - a.ts) / 3600
-        }
-        return e
     }
 
     func loadCurves() async {

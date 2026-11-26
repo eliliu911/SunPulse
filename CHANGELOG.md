@@ -5,6 +5,24 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.8] - 2026-11-26
+
+### 简体中文
+- 设置读取更稳妥：App 重新读取设置、面板分组或屋顶布局时，如果有一项读不出来，就保留之前的状态，下次再试，不会变成空白。保存失败也不会再被悄悄忽略，窗口顶部会出现橙色提示。
+- 每小时的数据整理如果失败，原因会显示在 设置 › 服务 里（未汇总的数据会保留，下个小时自动重试）。
+- 证书指纹：没有固定证书时，后台服务每分钟检查一次网关证书并记下来。之前只在启动后检查一次，网关那时正好离线就会漏记。
+- 数据库结构升级前，会先自动备份一份（`sunpulse.sqlite.pre-<版本>.bak`，只保留最新一份）。
+- 更新失败时的提示文字更清楚。
+- 屋顶回放里的功率插值、电量累计和温度取值移到独立模块，并补上了单元测试。行为不变。
+
+### English
+- Sturdier settings reads: when the app re-reads settings, panel groups or the roof layout and any of them fails, it keeps the previous state and tries again later instead of going blank. Failed saves are no longer silently ignored; an orange banner appears at the top of the window.
+- If the hourly data housekeeping fails, the reason shows in Settings › Service (unsummarized data is kept and retried next hour).
+- Certificate fingerprint: without a pin, the background service checks the gateway certificate every minute and records it. Before, it checked once after start-up and missed it if the gateway was offline then.
+- Before a database schema upgrade, a backup is made first (`sunpulse.sqlite.pre-<version>.bak`; only the newest is kept).
+- Clearer message when an update fails.
+- The roof replay's power interpolation, energy sum and temperature lookup moved into their own module with unit tests. No change in behaviour.
+
 ## [0.11.7] - 2026-11-26
 
 ### 简体中文

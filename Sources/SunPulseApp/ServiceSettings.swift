@@ -74,6 +74,9 @@ struct ServiceSettingsSection: View {
             }
             if let note = service.fallbackNote { Text(note).font(.caption).foregroundStyle(T.warn) }
             if let err = service.lastError { Text(err).font(.caption).foregroundStyle(T.alert).textSelection(.enabled) }
+            if let m = model.status?.maintenance {
+                Text(String(format: L("service.maintenanceFailed"), m)).font(.caption).foregroundStyle(T.warn).textSelection(.enabled)
+            }
             HStack {
                 Button(service.needsRepair ? L("service.repair") : L("service.start")) {
                     Task { await service.start(); await model.refreshAll() }
