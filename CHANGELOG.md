@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.9] - 2026-11-26
+
+### 简体中文
+- 所有文本输入框改为和“系统设置”一样的无边框样式：没有方框、底色和聚焦外框，和所在行融为一体，编辑时只显示光标；占位文字为灰色。
+- 设置各分组、首次设置向导、位置设置、更新设置、面板搜索和分组编辑中的输入框（包括密码框）全部统一。
+- 表单里的输入框靠右对齐，并占满标签右侧的剩余宽度，点击范围更大。
+
+### English
+- Every text field now uses the borderless System Settings look: no box, no fill and no focus ring, so the field blends into its row and only the caret shows while you type. Prompts are grey.
+- This covers the settings sections, first-run setup, location, updates, panel search and group editing, including password fields.
+- In forms, fields are right-aligned and fill the width beside their label, for a larger click target.
+
 ## [0.11.8] - 2026-11-26
 
 ### 简体中文

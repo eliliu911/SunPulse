@@ -17,7 +17,7 @@ struct PanelGroupsSection: View {
             ForEach(model.panelGroups) { g in GroupRow(group: g) }
             HStack {
                 TextField(L("settings.groups.newName"), text: $newName).labelsHidden()
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.sunPulse)
                 Button(L("settings.groups.add")) {
                     let n = newName.trimmingCharacters(in: .whitespaces)
                     guard !n.isEmpty else { return }
@@ -38,7 +38,7 @@ private struct GroupRow: View {
     var body: some View {
         let count = model.panelSummary.panels.filter { $0.groupID == group.id }.count
         HStack {
-            TextField("", text: $name).labelsHidden()
+            TextField("", text: $name).labelsHidden().textFieldStyle(.sunPulse)
                 .onSubmit(commit)
                 .frame(minWidth: 120)
             Picker("", selection: Binding(get: { group.orientation ?? "" }, set: { v in
@@ -80,7 +80,7 @@ private struct GroupRow: View {
     private func geometryField(_ title: String, _ text: Binding<String>, width: CGFloat) -> some View {
         HStack(spacing: 3) {
             Text(title).font(.caption).foregroundStyle(T.text3)
-            TextField("", text: text).labelsHidden().frame(width: width).controlSize(.small)
+            TextField("", text: text).labelsHidden().textFieldStyle(.sunPulse).frame(width: width).controlSize(.small)
                 .onSubmit(commitGeometry)
         }
     }

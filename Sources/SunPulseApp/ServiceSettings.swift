@@ -15,7 +15,7 @@ struct PasswordRow: View {
             HStack(spacing: 8) {
                 SecureField("", text: $password,
                             prompt: Text(service.hasPasswordFile ? L("settings.password.saved") : L("settings.password.none")))
-                    .labelsHidden().frame(width: 190)
+                    .labelsHidden().textFieldStyle(.sunPulse).multilineTextAlignment(.trailing).frame(maxWidth: .infinity)
                     .focused($focused)
                     .onSubmit(save)
                 Button(L("action.save"), action: save).nativeButton().disabled(password.isEmpty)

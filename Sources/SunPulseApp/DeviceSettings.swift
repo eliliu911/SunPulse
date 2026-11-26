@@ -101,9 +101,9 @@ struct DeviceSettingsSection: View {
         @Bindable var model = model
         Section {
             TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10"))
-                .multilineTextAlignment(.trailing).formRow(L("settings.pvsHost"), width: 260)
+                .multilineTextAlignment(.trailing).fieldRow(L("settings.pvsHost"))
             TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username))
-                .multilineTextAlignment(.trailing).formRow(L("device.username"), width: 260)
+                .multilineTextAlignment(.trailing).fieldRow(L("device.username"))
             PasswordRow()
             certificateRow
             TestConnectionRow(host: host, username: effectiveUser, password: "", pinned: pin) { r in
@@ -130,7 +130,7 @@ struct DeviceSettingsSection: View {
             .formRow(L("device.poll.probeCap"))
             .help(L("device.poll.probeCap.help"))
             TextField(L("device.apiPort"), value: $port, format: .number.grouping(.never))
-                .multilineTextAlignment(.trailing).formRow(L("device.apiPort"), width: 90)
+                .multilineTextAlignment(.trailing).fieldRow(L("device.apiPort"))
         } header: {
             Text(L("device.poll.section"))
         } footer: {
@@ -224,7 +224,7 @@ struct RatedPowerRow: View {
         LabeledContent {
             TextField("", value: $model.ratedSetting, format: .number.precision(.fractionLength(0...3)),
                       prompt: Text(verbatim: SiteSettings.formatKW(model.ratedKW)))
-                .labelsHidden().multilineTextAlignment(.trailing).frame(width: 90)
+                .labelsHidden().multilineTextAlignment(.trailing).textFieldStyle(.sunPulse).frame(maxWidth: .infinity)
         } label: {
             Text(L("settings.ratedKW"))
             Text(model.ratedIsEstimate

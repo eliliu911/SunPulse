@@ -24,11 +24,11 @@ struct OnboardingView: View {
             Form {
                 Section(L("onboarding.step.device")) {
                     TextField(L("settings.pvsHost"), text: $host, prompt: Text(verbatim: "https://192.0.2.10"))
-                        .multilineTextAlignment(.trailing).formRow(L("settings.pvsHost"), width: 250)
+                        .multilineTextAlignment(.trailing).fieldRow(L("settings.pvsHost"))
                     TextField(L("device.username"), text: $username, prompt: Text(verbatim: SiteSettings.Defaults.username))
-                        .multilineTextAlignment(.trailing).formRow(L("device.username"), width: 250)
+                        .multilineTextAlignment(.trailing).fieldRow(L("device.username"))
                     SecureField(L("settings.password"), text: $password, prompt: Text(L("onboarding.password.prompt")))
-                        .formRow(L("settings.password"), width: 250)
+                        .fieldRow(L("settings.password"))
                     TestConnectionRow(host: host, username: user, password: password, pinned: nil) { tested = $0 }
                 }
                 Section(L("onboarding.step.system")) {

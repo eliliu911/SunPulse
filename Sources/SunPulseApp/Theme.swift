@@ -138,6 +138,22 @@ extension View {
     func nativeButton(prominent: Bool = false) -> some View { modifier(NativeButtonStyle(prominent: prominent)) }
 }
 
+/// Text and secure fields as in System Settings: no bezel, no fill, no focus ring — the field is
+/// just its text on the row (the caret shows where you type), prompts in the secondary colour.
+/// Rows put the field to the right of its label, right-aligned and filling the space (`fieldRow`).
+struct SunPulseFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration
+            .textFieldStyle(.plain)
+            .focusEffectDisabled()
+    }
+}
+
+extension TextFieldStyle where Self == SunPulseFieldStyle {
+    /// The app's text-field look (see `SunPulseFieldStyle`); used by every TextField and SecureField.
+    static var sunPulse: SunPulseFieldStyle { SunPulseFieldStyle() }
+}
+
 /// 11 pt, uppercase, wide tracking, secondary colour.
 struct CardTitle: View {
     var text: String
@@ -398,6 +414,17 @@ struct RowLabel<L: View>: View {
 extension View {
     /// A native control as a form row: `title` on the left, the control (its own label hidden) on
     /// the right; `width` for text fields, otherwise the control's natural size.
+    /// A text field to the right of its label, right-aligned, taking all the width the label leaves
+    /// (a large click target), in the borderless system style.
+    func fieldRow(_ title: String, detail: String? = nil) -> some View {
+        LabeledContent {
+            self.labelsHidden().textFieldStyle(.sunPulse).multilineTextAlignment(.trailing).frame(maxWidth: .infinity)
+        } label: {
+            Text(title)
+            if let detail { Text(detail) }
+        }
+    }
+
     func formRow(_ title: String, detail: String? = nil, width: CGFloat? = nil) -> some View {
         LabeledContent {
             if let width { self.labelsHidden().frame(width: width) } else { self.labelsHidden().fixedSize() }

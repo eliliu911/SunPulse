@@ -19,7 +19,7 @@ struct LocationSettingsSection: View {
                     .multilineTextAlignment(.trailing)
             }
             TextField(L("location.search"), text: $query, prompt: Text(L("location.search.prompt")))
-                .formRow(L("location.search"), width: 260)
+                .fieldRow(L("location.search"))
             let results = CityCatalog.search(query, limit: 8)
             if !results.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -60,10 +60,10 @@ struct LocationSettingsSection: View {
             DisclosureGroup(L("location.advanced"), isExpanded: $advanced) {
                 TextField(L("settings.latitude"), value: Binding(get: { model.latitude }, set: { v in
                     model.setLocation(latitude: v, longitude: model.longitude, source: "manual") }),
-                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.latitude.prompt"))).formRow(L("settings.latitude"), width: 120)
+                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.latitude.prompt"))).fieldRow(L("settings.latitude"))
                 TextField(L("settings.longitude"), value: Binding(get: { model.longitude }, set: { v in
                     model.setLocation(latitude: model.latitude, longitude: v, source: "manual") }),
-                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.longitude.prompt"))).formRow(L("settings.longitude"), width: 120)
+                          format: .number.precision(.fractionLength(2)), prompt: Text(L("location.longitude.prompt"))).fieldRow(L("settings.longitude"))
             }
             Text(summary).font(.caption).foregroundStyle(T.text3)
         }

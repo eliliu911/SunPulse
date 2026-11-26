@@ -374,7 +374,7 @@ struct PanelsPage: View {
                 Spacer()
             }
             TextField(L("panels.search"), text: $search, prompt: Text(L("panels.search")))
-                .textFieldStyle(.roundedBorder).labelsHidden().frame(width: 180)
+                .textFieldStyle(.sunPulse).labelsHidden().frame(width: 180)
         }
         .onChange(of: groups.map(\.id)) { _, ids in
             if case .group(let id) = chip, !ids.contains(id) { chip = nil }

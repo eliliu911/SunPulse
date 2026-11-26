@@ -224,7 +224,7 @@ struct UpdateSettingsRows: View {
                 if updater.busy { ProgressView().controlSize(.small) }
                 Spacer()
             }
-            TextField(L("update.source"), text: $updater.sourcePath).formRow(L("update.source"), width: 300)
+            TextField(L("update.source"), text: $updater.sourcePath).fieldRow(L("update.source"))
             Toggle(L("update.auto"), isOn: $updater.autoInstall)
             Text(L("update.auto.note")).font(.caption).foregroundStyle(T.text3)
             if let e = updater.error { Text(e).font(.caption).foregroundStyle(T.alert) }
