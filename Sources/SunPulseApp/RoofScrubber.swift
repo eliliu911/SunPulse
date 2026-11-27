@@ -95,23 +95,23 @@ struct RoofScrubber: View {
     // MARK: Parts
 
     var controls: some View {
-        HStack(spacing: 6) {
+        GlassGroup(spacing: 6) { HStack(spacing: 6) {
             Button { step(-900) } label: { Image(systemName: "gobackward.15") }
-                .buttonStyle(.borderless).help(L("roof.scrub.back"))
+                .transportButton(tint: T.solar, prominent: false).help(L("roof.scrub.back"))
             Button { togglePlay() } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 13, weight: .semibold))
                     .frame(width: 20, height: 20)
             }
-            .buttonStyle(.borderedProminent).tint(T.solar).buttonBorderShape(.circle).help(playing ? L("roof.pause") : L("roof.play"))
+            .transportButton(tint: T.solar).help(playing ? L("roof.pause") : L("roof.play"))
             Button { step(900) } label: { Image(systemName: "goforward.15") }
-                .buttonStyle(.borderless).help(L("roof.scrub.forward"))
+                .transportButton(tint: T.solar, prominent: false).help(L("roof.scrub.forward"))
             Picker("", selection: $speed) {
                 ForEach([1, 4, 16], id: \.self) { Text("\($0)×").tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
             .help(L("roof.scrub.speed"))
-        }
+        } }
     }
 
     func status(_ tz: TimeZone) -> some View {

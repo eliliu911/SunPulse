@@ -44,7 +44,7 @@ struct LocationSettingsSection: View {
                 Text(String(format: L("location.timeZone.system"), TimeZone.current.identifier)).tag("")
                 ForEach(zoneChoices, id: \.self) { Text($0).tag($0) }
             }
-            .formRow(L("location.timeZone"))
+            .borderlessMenu().formRow(L("location.timeZone"))
             HStack {
                 Button(L("settings.location.useCurrent")) {
                     locator.request { lat, lon in model.setLocation(latitude: lat, longitude: lon, source: "gps") }

@@ -47,7 +47,7 @@ private struct GroupRow: View {
                 Text(L("orientation.none")).tag("")
                 ForEach(Orientation.all, id: \.self) { Text(Orientation.title($0)).tag($0) }
             }
-            .labelsHidden().frame(width: 110)
+            .labelsHidden().borderlessMenu().frame(width: 110)
             Text(String(format: L("settings.groups.count"), count)).font(T.mono(11)).foregroundStyle(T.text3).frame(width: 60)
             Button(role: .destructive) {
                 model.site.deleteGroup(group.id); model.reloadSite(force: true)
@@ -120,7 +120,7 @@ struct GroupPicker: View {
                 Text(L("panels.group.unassigned")).tag(Int64(-1))
                 ForEach(model.panelGroups) { Text($0.name).tag($0.id) }
             }
-            .font(.system(size: 11)).controlSize(.small).frame(maxWidth: 200)
+            .font(.system(size: 11)).controlSize(.small).borderlessMenu().frame(maxWidth: 200)
         }
     }
 }

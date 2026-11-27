@@ -57,7 +57,24 @@ extension NSColor {
 
 /// Near-black gradient + faint 32 pt grid + amber (top-left) and violet (top-right) glows.
 struct AppBackground: View {
+    private var glass = GlassReader()
     var body: some View {
+        if glass.active {
+            // Liquid Glass: the desktop and windows behind blur through; the theme sits on top at
+            // `windowOpacity`.
+            ZStack {
+                BehindWindowBlur()
+                // Flattened into one Metal layer: gradient, grid and glows composite once instead
+                // of as separate layers under every glass sample.
+                themed.drawingGroup().opacity(glass.windowOpacity)
+            }
+            .ignoresSafeArea()
+        } else {
+            themed
+        }
+    }
+
+    private var themed: some View {
         ZStack {
             LinearGradient(colors: [T.bgTop, T.bgBottom], startPoint: .top, endPoint: .bottom)
             Canvas { ctx, size in
@@ -79,23 +96,172 @@ struct AppBackground: View {
     }
 }
 
-/// Glass card: material, 1 pt hairline, radius 16, 1 pt top highlight.
+// MARK: - Liquid Glass (macOS 26+)
+
+/// Whether the Liquid Glass look draws: always on macOS 26+, except with the system's Reduce
+/// Transparency (then the opaque pre-glass look). Read from the environment, so it follows the
+/// system setting live. Older systems keep the material look.
+struct GlassReader: DynamicProperty {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// Theme background over the behind-window blur.
+    var windowOpacity: Double { 0.55 }
+    /// Card tint over the glass (0 = pure glass, 1 = the shipped tint).
+    var cardFill: Double { 0.35 }
+    /// System Increase Contrast: stronger card borders.
+    var increasedContrast: Bool { contrast == .increased }
+    var active: Bool {
+        guard !reduceTransparency else { return false }
+        if #available(macOS 26.0, *) { return true } else { return false }
+    }
+}
+
+/// Light / dark tint laid over glass so card text keeps its contrast (at `GlassReader.cardFill`).
+private let glassCardTint = T.dyn(0x0E1420, 0xFFFFFF, 0.55, 0.85)
+
 struct CardModifier: ViewModifier {
     var padding: CGFloat = 16
+    private var glass = GlassReader()
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    init(padding: CGFloat = 16) { self.padding = padding }
+
     func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(T.cardTint)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(T.stroke, lineWidth: 1)
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.10), .clear], startPoint: .top,
-                                                 endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1)
-            }
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let laidOut = content.padding(padding).frame(maxWidth: .infinity, alignment: .topLeading)
+        if glass.active, #available(macOS 26.0, *) {
+            // System glass, a light tint for legibility, the hairline and the top sheen of the
+            // shipped card.
+            laidOut
+                .background(shape.fill(glassCardTint.opacity(glass.cardFill)))
+                .glassEffect(.regular, in: shape)
+                .overlay {
+                    // Increase Contrast: a clearly visible border instead of the hairline.
+                    shape.strokeBorder(glass.increasedContrast ? T.text2 : T.stroke, lineWidth: glass.increasedContrast ? 1.5 : 1)
+                    // 1 px white top highlight (15 %) catching the light.
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.15), .clear], startPoint: .top,
+                                                      endPoint: UnitPoint(x: 0.5, y: 0.18)), lineWidth: 1)
+                }
+                // No extra blur shadow: the glass draws its own edge, and an offscreen-rendered
+                // shadow per card was the costliest thing on screen while the window moved.
+        } else {
+            laidOut
+                .background {
+                    if reduceTransparency {
+                        shape.fill(Color(nsColor: .windowBackgroundColor))
+                    } else {
+                        shape.fill(.ultraThinMaterial)
+                    }
+                    shape.fill(T.cardTint)
+                }
+                .overlay { strokes(shape) }
+        }
+    }
+
+    @ViewBuilder private func strokes(_ shape: RoundedRectangle) -> some View {
+        shape.strokeBorder(T.stroke, lineWidth: 1)
+        shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.10), .clear], startPoint: .top,
+                                          endPoint: UnitPoint(x: 0.5, y: 0.12)), lineWidth: 1)
+    }
+}
+
+/// Top banners: a solid strip (pre-glass look), or — Liquid Glass — a floating rounded glass bar tinted
+/// with the banner colour. `rule` draws the shipped bottom hairline.
+struct BannerBackground: ViewModifier {
+    var color: Color
+    var glassTint: Color
+    var rule: Color?
+    private var glass = GlassReader()
+    init(color: Color, glassTint: Color, rule: Color? = nil) { self.color = color; self.glassTint = glassTint; self.rule = rule }
+
+    func body(content: Content) -> some View {
+        if glass.active, #available(macOS 26.0, *) {
+            content
+                .glassEffect(.regular.tint(glassTint), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 10).padding(.top, 6)
+        } else {
+            content
+                .background(color)
+                .overlay(alignment: .bottom) { if let rule { Rectangle().fill(rule).frame(height: 1) } }
+        }
+    }
+}
+
+/// Floating round transport buttons (play / pause): glass prominent with Liquid Glass.
+struct TransportButtonStyle: ViewModifier {
+    var tint: Color
+    var prominent = true
+    private var glass = GlassReader()
+    init(tint: Color, prominent: Bool = true) { self.tint = tint; self.prominent = prominent }
+    func body(content: Content) -> some View {
+        if glass.active, #available(macOS 26.0, *) {
+            if prominent { content.buttonStyle(.glassProminent).tint(tint).buttonBorderShape(.circle) }
+            else { content.buttonStyle(.glass).buttonBorderShape(.circle) }
+        } else {
+            if prominent { content.buttonStyle(.borderedProminent).tint(tint).buttonBorderShape(.circle) }
+            else { content.buttonStyle(.borderless) }
+        }
+    }
+}
+
+/// Main-window move / live-resize tracker (Liquid Glass): `moving` turns true on the first move or
+/// resize step and false 0.25 s after the last, so animations can pause while the glass re-samples.
+struct WindowMotionProbe: NSViewRepresentable {
+    var onChange: (Bool) -> Void
+    final class Probe: NSView {
+        var onChange: ((Bool) -> Void)?
+        private var tokens: [NSObjectProtocol] = []
+        private var moving = false
+        private var resizing = false
+        private var settle: DispatchWorkItem?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver); tokens = []
+            guard let window else { return }
+            let nc = NotificationCenter.default
+            tokens.append(nc.addObserver(forName: NSWindow.willMoveNotification, object: window, queue: .main) { [weak self] _ in self?.bump() })
+            tokens.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main) { [weak self] _ in self?.bump() })
+            tokens.append(nc.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: window, queue: .main) { [weak self] _ in
+                self?.resizing = true; self?.set(true) })
+            tokens.append(nc.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: window, queue: .main) { [weak self] _ in
+                self?.resizing = false; self?.bump() })
+            tokens.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in self?.bump() })
+        }
+        private func bump() {
+            set(true)
+            settle?.cancel()
+            let w = DispatchWorkItem { [weak self] in if self?.resizing == false { self?.set(false) } }
+            settle = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+        }
+        private func set(_ v: Bool) { if moving != v { moving = v; onChange?(v) } }
+        deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
+    }
+    func makeNSView(context: Context) -> Probe { let p = Probe(); p.onChange = onChange; return p }
+    func updateNSView(_ p: Probe, context: Context) { p.onChange = onChange }
+}
+
+/// Groups neighbouring glass shapes so they blend and morph together (Liquid Glass only).
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: Content
+    private var glass = GlassReader()
+    init(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) { self.spacing = spacing; self.content = content() }
+    var body: some View {
+        if glass.active, #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func bannerBackground(_ color: Color, glassTint: Color? = nil, rule: Color? = nil) -> some View {
+        modifier(BannerBackground(color: color, glassTint: glassTint ?? color.opacity(0.8), rule: rule))
+    }
+    func glassGroup(spacing: CGFloat = 0) -> some View { GlassGroup(spacing: spacing) { self } }
+    func transportButton(tint: Color, prominent: Bool = true) -> some View {
+        modifier(TransportButtonStyle(tint: tint, prominent: prominent))
     }
 }
 
@@ -123,8 +289,13 @@ struct GlassBackground<S: Shape>: ViewModifier {
 /// Native-control buttons: Liquid Glass style on macOS 26+, bordered before.
 struct NativeButtonStyle: ViewModifier {
     var prominent = false
+    private var glass = GlassReader()
+    init(prominent: Bool = false) { self.prominent = prominent }
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if glass.active, #available(macOS 26.0, *) {
+            // Liquid Glass: secondary buttons are clear glass, primary ones tinted glass.
+            if prominent { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.glass) }
+        } else if #available(macOS 26.0, *) {
             // Plain glass picks up the window's tint (SunPulse blue) and reads as a primary
             // button; secondary actions stay the neutral bordered style.
             if prominent { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.bordered) }
@@ -136,6 +307,56 @@ struct NativeButtonStyle: ViewModifier {
 
 extension View {
     func nativeButton(prominent: Bool = false) -> some View { modifier(NativeButtonStyle(prominent: prominent)) }
+    /// Pop-up menus as in System Settings: the value and a small ⌃⌄, no bezel.
+    func borderlessMenu() -> some View { modifier(BorderlessMenu()) }
+}
+
+struct BorderlessMenu: ViewModifier {
+    func body(content: Content) -> some View { content.pickerStyle(.menu).buttonStyle(.borderless) }
+}
+
+/// A date / time choice without the stepper-field bezel, as in System Settings: the value as
+/// borderless text with ⌃⌄, opening a calendar (dates) or a field (times) in a popover.
+struct BorderlessDatePicker: View {
+    var title: String
+    @Binding var selection: Date
+    var components: DatePickerComponents = .date
+    @State private var open = false
+
+    init(_ title: String, selection: Binding<Date>, displayedComponents: DatePickerComponents = .date) {
+        self.title = title; self._selection = selection; self.components = displayedComponents
+    }
+
+    private var isTime: Bool { !components.contains(.date) }
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            HStack(spacing: 4) {
+                Text(isTime ? selection.formatted(date: .omitted, time: .shortened)
+                            : selection.formatted(date: .abbreviated, time: .omitted))
+                    .monospacedDigit()
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            // Same weight and colour as the borderless pop-up menus beside it.
+            .fontWeight(.semibold)
+            .foregroundStyle(T.text)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(title)
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            Group {
+                if isTime {
+                    DatePicker(title, selection: $selection, displayedComponents: components).datePickerStyle(.field)
+                } else {
+                    DatePicker(title, selection: $selection, displayedComponents: components).datePickerStyle(.graphical)
+                        .onChange(of: selection) { open = false }
+                }
+            }
+            .labelsHidden()
+            .padding(12)
+        }
+    }
 }
 
 /// Text and secure fields as in System Settings: no bezel, no fill, no focus ring — the field is
@@ -200,8 +421,7 @@ struct Chip: View {
             Text(text).font(mono ? T.mono(11) : .system(size: 11, weight: .medium)).foregroundStyle(T.text)
         }
         .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(Capsule().fill(T.track))
-        .overlay(Capsule().strokeBorder(T.stroke))
+        .modifier(ChipBackground())
         .onChange(of: beat) { _, b in
             guard b != nil, !reduceMotion else { return }
             withAnimation(.easeOut(duration: 0.25)) { flash = true }
@@ -366,6 +586,8 @@ struct CardFormStyle: FormStyle {
             }
             .controlSize(.regular)
             .padding(20)
+            // One glass sampling pass for all section cards (spacing 0: cards never merge).
+            .glassGroup(spacing: 0)
         }
         .scrollContentBackground(.hidden)
     }
@@ -439,4 +661,61 @@ extension View {
     /// A `ScrollViewReader` target that survives card forms (a form row's own `.id` becomes its
     /// subview identity there, so the id rides on a zero-size background instead).
     func scrollAnchor<ID: Hashable>(_ id: ID) -> some View { background(Color.clear.frame(width: 1, height: 1).id(id), alignment: .top) }
+}
+
+
+/// The chip's capsule: track fill + hairline (pre-glass look) or system glass.
+private struct ChipBackground: ViewModifier {
+    private var glass = GlassReader()
+    func body(content: Content) -> some View {
+        if glass.active, #available(macOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.background(Capsule().fill(T.track)).overlay(Capsule().strokeBorder(T.stroke))
+        }
+    }
+}
+
+
+/// The system behind-window blur (Liquid Glass window background).
+struct BehindWindowBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.blendingMode = .behindWindow
+        v.material = .underWindowBackground
+        v.state = .followsWindowActiveState
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+}
+
+/// Makes the hosting window see-through while Liquid Glass draws (and opaque again when Reduce
+/// Transparency turns it off). Only touches the window when the state changes.
+struct WindowTransparency: NSViewRepresentable {
+    var clear: Bool
+    final class Probe: NSView {
+        var clear = false { didSet { apply() } }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); apply() }
+        func apply() {
+            guard let w = window, w.isOpaque == clear else { return }
+            DispatchQueue.main.async { [clear] in
+                w.isOpaque = !clear
+                w.backgroundColor = clear ? .clear : .windowBackgroundColor
+            }
+        }
+    }
+    func makeNSView(context: Context) -> Probe { let p = Probe(); p.clear = clear; return p }
+    func updateNSView(_ p: Probe, context: Context) { if p.clear != clear { p.clear = clear } }
+}
+
+/// SwiftUI's own window container background stays out of the way of the see-through window.
+struct ClearWindowContainer: ViewModifier {
+    var clear: Bool
+    func body(content: Content) -> some View {
+        if clear, #available(macOS 15.0, *) {
+            content.containerBackground(.clear, for: .window)
+        } else {
+            content
+        }
+    }
 }

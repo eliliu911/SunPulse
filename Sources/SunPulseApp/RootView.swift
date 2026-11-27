@@ -76,6 +76,7 @@ struct AppearanceMenu: View {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    private var glass = GlassReader()
     @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
     @State private var onboardingDismissed = false
 
@@ -115,6 +116,13 @@ struct RootView: View {
         .background(WindowChrome { visible in
             if model.windowVisible != visible { model.windowVisible = visible }
         })
+        .background(WindowTransparency(clear: glass.active))
+        .background {
+            if glass.active {
+                WindowMotionProbe { moving in if model.windowMoving != moving { model.windowMoving = moving } }
+            }
+        }
+        .modifier(ClearWindowContainer(clear: glass.active))
         .modifier(MainWindowOpener())
         .navigationTitle("SunPulse")
         .toolbar {
@@ -123,10 +131,12 @@ struct RootView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 20, height: 20)
             }
             ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: 8) {
-                    StatusChip()
-                    if !model.pvsHost.isEmpty {
-                        Chip(text: "PVS6 · " + model.pvsHostShort, dot: nil, mono: true)
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        StatusChip()
+                        if !model.pvsHost.isEmpty {
+                            Chip(text: "PVS6 · " + model.pvsHostShort, dot: nil, mono: true)
+                        }
                     }
                 }
                 .fixedSize()
@@ -368,7 +378,7 @@ struct DemoBanner: View {
             }
             .foregroundStyle(.black.opacity(0.85))
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.orange)
+            .bannerBackground(Color.orange)
             .accessibilityElement(children: .combine)
         }
     }
@@ -428,8 +438,7 @@ struct ConnectionBanner: View {
                 Button(L("action.retry")) { Task { await model.retryNow() } }.nativeButton()
             }
             .padding(12)
-            .background(color.opacity(0.12))
-            .overlay(alignment: .bottom) { Rectangle().fill(color.opacity(0.35)).frame(height: 1) }
+            .bannerBackground(color.opacity(0.12), glassTint: color.opacity(0.28), rule: color.opacity(0.35))
         }
     }
 
@@ -473,6 +482,7 @@ struct Page<Content: View>: View {
             .padding(.bottom, 4) // 24 pt below the last card
             .frame(maxWidth: 1500, alignment: .leading)
             .frame(maxWidth: .infinity)
+            .glassGroup(spacing: 0)
         }
         .scrollContentBackground(.hidden)
         .defaultScrollAnchor(Self.devAnchor)
@@ -551,7 +561,7 @@ struct SiteErrorBanner: View {
             }
             .foregroundStyle(.black.opacity(0.85))
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.orange)
+            .bannerBackground(Color.orange)
         }
     }
 }

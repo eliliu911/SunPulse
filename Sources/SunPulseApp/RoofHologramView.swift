@@ -144,7 +144,7 @@ struct RoofHologramCard: View {
         // The moving parts (scan ring, current flow, status light, sun halo) run on their own clock
         // whenever the window can be seen — whether or not anyone is interacting or the app is
         // frontmost — and stop only when the window is hidden / covered or with Reduce Motion.
-        let dynamicPaused = reduceMotion || !windowVisible
+        let dynamicPaused = reduceMotion || !windowVisible || model.windowMoving
         let selected = model.selectedPanel
         func renderer(_ size: CGSize, _ t: Date, _ layer: RoofRenderer.Layer) -> RoofRenderer {
             var r = RoofRenderer(geo: geo, cam: camera.current, size: size, pal: pal, frame: frame, mode: mode,
@@ -160,7 +160,7 @@ struct RoofHologramCard: View {
             let _ = scrollGate.frame = box.frame(in: .global)
             ZStack {
                 if animating {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: false)) { tl in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: model.windowMoving)) { tl in
                         Canvas { ctx, size in
                             camera.step(tl.date, instant: reduceMotion)
                             var c = ctx; renderer(size, tl.date, .all).draw(&c)

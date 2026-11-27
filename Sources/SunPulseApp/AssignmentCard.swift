@@ -123,7 +123,7 @@ struct AssignmentCard: View {
                         Text(L("panels.group.unassigned")).tag(Int64(-1))
                         ForEach(model.panelGroups) { Text($0.name).tag($0.id) }
                     }
-                    .labelsHidden().controlSize(.small).frame(width: 150)
+                    .labelsHidden().controlSize(.small).borderlessMenu().frame(width: 150)
                 }
             }
         }

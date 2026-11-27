@@ -76,7 +76,7 @@ struct AlertSettingsSection: View {
     func timePicker(_ title: String, _ key: String, _ minutes: Int) -> some View {
         let cal = Calendar.current
         let base = cal.startOfDay(for: Date())
-        return DatePicker(title, selection: Binding(
+        return BorderlessDatePicker(title, selection: Binding(
             get: { base.addingTimeInterval(TimeInterval(minutes * 60)) },
             set: { d in
                 let c = cal.dateComponents([.hour, .minute], from: d)
@@ -108,13 +108,13 @@ private struct RuleRow: View {
                     Picker("", selection: Binding(get: { m }, set: { var c = config; c.min = $0; save(c) })) {
                         ForEach(Self.minuteOptions(m), id: \.self) { Text(String(format: L("alerts.settings.minutes"), Int($0))).tag($0) }
                     }
-                    .labelsHidden().fixedSize()
+                    .labelsHidden().fixedSize().borderlessMenu()
                 }
                 if let v = config.value, let unit = rule.unit {
                     Picker("", selection: Binding(get: { v }, set: { var c = config; c.value = $0; save(c) })) {
                         ForEach(Self.valueOptions(v, unit), id: \.self) { Text(Self.valueText($0, unit)).tag($0) }
                     }
-                    .labelsHidden().fixedSize()
+                    .labelsHidden().fixedSize().borderlessMenu()
                 }
                 Toggle("", isOn: Binding(get: { config.on }, set: { var c = config; c.on = $0; save(c) }))
                     .labelsHidden().toggleStyle(.switch)

@@ -408,7 +408,7 @@ struct SettingsPage: View {
                 Picker(L("settings.language"), selection: $language) {
                     ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
                 }
-                .formRow(L("settings.language"))
+                .borderlessMenu().formRow(L("settings.language"))
                 .onChange(of: language) { _, v in v.apply() }
                 if language != launchLanguage {
                     Text(L("settings.language.restart")).font(.caption).foregroundStyle(T.text3)

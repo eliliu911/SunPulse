@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.10] - 2026-11-26
+
+### 简体中文
+- macOS 26 起采用 Liquid Glass 外观：窗口半透明，能隐约看到后面的桌面；卡片、顶部提示条、工具栏标签和按钮改为玻璃材质。侧栏、图表、能量流、屋顶全息图和热力图不变。
+- 预警页的历史筛选、预警设置和规则，以及其他设置里的弹出菜单和日期/时间选择，改为和“系统设置”一样的无边框样式（显示当前值和 ⌃⌄）；日期点开是日历，时间点开是输入框。“导出 CSV”等次要按钮改为玻璃按钮。
+- 拖动窗口更流畅：去掉了卡片的模糊阴影，背景合成一层，同一页的玻璃一次绘制，拖动或缩放窗口时暂停动画。概览页拖动从约 44 帧/秒提高到约 120 帧/秒。
+- 跟随系统设置：打开“减少透明度”时恢复不透明的原外观；打开“增强对比度”时卡片边框更明显。改动系统设置后立即生效。macOS 26 以前的系统保持原来的材质外观。
+
+### English
+- Liquid Glass look on macOS 26 and later: the window is translucent, so the desktop shows faintly behind it, and cards, top banners, toolbar chips and buttons are glass. The sidebar, charts, energy flow, roof hologram and heat map are unchanged.
+- Pop-up menus and date / time choices use the borderless System Settings style (the value with ⌃⌄) in the alerts history filters, alert settings and rules, and the other settings. Dates open a calendar; times open a field. Secondary buttons such as "Export CSV" are glass buttons.
+- Smoother window dragging: no blurred card shadows, a single-layer background, one glass pass per page, and animations pause while the window moves or resizes. Dragging on Overview went from about 44 to about 120 frames per second.
+- Follows the system settings: with Reduce Transparency on, the app uses its opaque pre-glass look; with Increase Contrast on, card borders are stronger. Changes apply immediately. Systems before macOS 26 keep the existing material look.
+
 ## [0.11.9] - 2026-11-26
 
 ### 简体中文

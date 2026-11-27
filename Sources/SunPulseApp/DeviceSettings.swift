@@ -116,9 +116,9 @@ struct DeviceSettingsSection: View {
         }
         Section {
             Picker(L("device.poll.live"), selection: $live) { seconds(SiteSettings.Limits.liveOptions, live) }
-                .formRow(L("device.poll.live"))
+                .borderlessMenu().formRow(L("device.poll.live"))
             Picker(L("device.poll.devices"), selection: $device) { seconds(SiteSettings.Limits.deviceOptions, device) }
-                .formRow(L("device.poll.devices"))
+                .borderlessMenu().formRow(L("device.poll.devices"))
                 .help(L("device.poll.devices.help"))
             LabeledContent(L("device.poll.gateway")) {
                 Text(Self.duration(gateway)).foregroundStyle(.secondary)
@@ -127,7 +127,7 @@ struct DeviceSettingsSection: View {
             Picker(L("device.poll.probeCap"), selection: $probeCap) {
                 ForEach(SiteSettings.Limits.probeCapMinutes, id: \.self) { Text(String(format: L("device.poll.minutes"), $0)).tag($0) }
             }
-            .formRow(L("device.poll.probeCap"))
+            .borderlessMenu().formRow(L("device.poll.probeCap"))
             .help(L("device.poll.probeCap.help"))
             TextField(L("device.apiPort"), value: $port, format: .number.grouping(.never))
                 .multilineTextAlignment(.trailing).fieldRow(L("device.apiPort"))

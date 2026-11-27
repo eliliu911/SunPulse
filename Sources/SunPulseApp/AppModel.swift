@@ -55,6 +55,10 @@ final class AppModel {
     var isPlaying = false
     /// Main window visible (not minimised / hidden / fully covered): animations run only then.
     var windowVisible = true
+    /// Liquid Glass: the main window is being moved or live-resized (animations pause meanwhile).
+    var windowMoving = false
+    /// Animations run only while the window is visible and not being dragged / resized.
+    var animating: Bool { windowVisible && !windowMoving }
     /// Menu bar popover open.
     var popoverVisible = false
     /// Set by the "enter the password" banner: Settings focuses the password field.

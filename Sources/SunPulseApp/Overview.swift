@@ -100,7 +100,7 @@ struct TimelineCard: View {
     var body: some View {
         HStack(spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                TimelineView(.animation(minimumInterval: 1, paused: !model.windowVisible)) { ctx in
+                TimelineView(.animation(minimumInterval: 1, paused: !model.animating)) { ctx in
                     Text(Clock.hms(model.replayTime ?? ctx.date))
                         .font(T.mono(26, .medium)).foregroundStyle(model.isLive ? T.text : T.warn)
                         .contentTransition(.numericText())
@@ -115,9 +115,7 @@ struct TimelineCard: View {
                     .font(.system(size: 13, weight: .bold))
                     .frame(width: 22, height: 22)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(T.solar)
-            .buttonBorderShape(.circle)
+            .transportButton(tint: T.solar)
             .controlSize(.large)
             .help(L("timeline.play"))
 
@@ -291,7 +289,7 @@ struct EnergyFlowCard: View {
                         .help(L("flow.gridAge.help"))
                 }
             }
-            EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.windowVisible,
+            EnergyFlowView(live: live, ratedKW: model.ratedKW, animate: model.animating,
                            phase: model.isLive ? model.dayPhase() : model.dayPhase(at: model.replayTime ?? Date()),
                            nightCaption: model.nightCaption()).frame(height: 330)
             Divider().overlay(T.stroke)

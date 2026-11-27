@@ -193,7 +193,7 @@ struct UpdateBanner: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color(nsColor: NSColor(hex: 0x2F6FEB)))
+            .bannerBackground(Color(nsColor: NSColor(hex: 0x2F6FEB)))
             .accessibilityElement(children: .combine)
         } else if let f = updater.lastFailure {
             HStack(spacing: 8) {
@@ -204,7 +204,7 @@ struct UpdateBanner: View {
             }
             .foregroundStyle(.black.opacity(0.85))
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.orange)
+            .bannerBackground(Color.orange)
         }
     }
 }

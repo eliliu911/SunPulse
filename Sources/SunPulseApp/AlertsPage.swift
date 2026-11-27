@@ -57,14 +57,14 @@ struct AlertsPage: View {
                 Text(L("alerts.filter.all")).tag("")
                 ForEach(["critical", "warning", "info"], id: \.self) { Text(AlertPresentation.levelName($0)).tag($0) }
             }
-            .formRow(L("alerts.filter.level"))
+            .borderlessMenu().formRow(L("alerts.filter.level"))
             Picker(L("alerts.filter.rule"), selection: $code) {
                 Text(L("alerts.filter.all")).tag("")
                 ForEach(AlertPresentation.codes, id: \.self) { Text(AlertPresentation.ruleName($0)).tag($0) }
             }
-            .formRow(L("alerts.filter.rule"))
-            DatePicker(L("alerts.filter.from"), selection: $from, displayedComponents: .date).formRow(L("alerts.filter.from"))
-            DatePicker(L("alerts.filter.to"), selection: $to, displayedComponents: .date).formRow(L("alerts.filter.to"))
+            .borderlessMenu().formRow(L("alerts.filter.rule"))
+            BorderlessDatePicker(L("alerts.filter.from"), selection: $from).formRow(L("alerts.filter.from"))
+            BorderlessDatePicker(L("alerts.filter.to"), selection: $to).formRow(L("alerts.filter.to"))
             LabeledContent(L("alerts.export.title")) {
                 Button { export() } label: { Label(L("alerts.export"), systemImage: "square.and.arrow.up") }
                     .nativeButton()
@@ -342,15 +342,15 @@ struct CriticalAlertBanner: View {
                 Spacer()
                 if !a.isAcknowledged {
                     Button(L("alerts.ack")) { Task { await model.alertCenter.acknowledge(a, client: model.client()) } }
-                        .buttonStyle(.bordered).tint(.white)
+                        .nativeButton().tint(.white)
                 }
                 if model.section != .alerts {
-                    Button(L("alerts.banner.view")) { model.section = .alerts }.buttonStyle(.bordered).tint(.white)
+                    Button(L("alerts.banner.view")) { model.section = .alerts }.nativeButton().tint(.white)
                 }
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color(nsColor: NSColor(hex: 0xD92D3A)))
+            .bannerBackground(Color(nsColor: NSColor(hex: 0xD92D3A)))
             .accessibilityElement(children: .combine)
         }
     }
