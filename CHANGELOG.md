@@ -5,6 +5,16 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.14] - 2026-11-26
+
+### 简体中文
+- 修复屋顶回放时间轴：播放时切回“今天”后，黄色时间线会跑到左侧按钮上，今天的功率曲线变暗、今日发电显示 0.00 kWh，状态还停在“回看 HH:MM”。原因是已取消的播放任务又写入了一次前一天的时间。现在切换日期会立即停止播放，超出所选日期的回看时间会被丢弃或收回到当天范围内。
+- 时间线、拖动、点击跳转和悬停读数统一用同一套时间↔位置换算，时间线始终画在轨道内，与“回看 HH:MM”一致。
+
+### English
+- Fixed the roof replay timeline: switching back to “Today” during playback could draw the yellow playhead over the buttons on the left, dim today's power curve, show 0.00 kWh for today and leave the status on “Replay HH:MM”. A cancelled playback task wrote one more time from the previous day; changing the day now stops playback at once, and a replay time outside the chosen day is dropped or clamped into it.
+- The playhead, dragging, click-to-seek and the hover readout now share one time↔position mapping, so the playhead always stays inside the track and matches “Replay HH:MM”.
+
 ## [0.11.13] - 2026-11-26
 
 ### 简体中文

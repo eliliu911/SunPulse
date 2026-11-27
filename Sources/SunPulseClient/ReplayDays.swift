@@ -76,3 +76,22 @@ public struct DayCache<Value> {
 
     public var days: [String] { order }
 }
+
+/// Maps times of the displayed day to x on the replay track and back, both clamped to the track:
+/// the playhead can never be drawn outside it (e.g. over the controls) and a click past either
+/// end picks the day's first / last instant.
+public struct TimelineScale: Equatable, Sendable {
+    public var start: Date
+    /// Seconds the track spans (23 / 24 / 25 hours).
+    public var span: TimeInterval
+    public var width: Double
+    public init(start: Date, span: TimeInterval, width: Double) {
+        self.start = start; self.span = max(1, span); self.width = max(0, width)
+    }
+    public var end: Date { start.addingTimeInterval(span) }
+    public func contains(_ t: Date) -> Bool { t >= start && t <= end }
+    public func x(_ t: Date) -> Double { min(max(0, t.timeIntervalSince(start) / span), 1) * width }
+    public func time(_ x: Double) -> Date {
+        start.addingTimeInterval(span * min(max(0, x / max(1, width)), 1))
+    }
+}

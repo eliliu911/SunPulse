@@ -95,6 +95,16 @@ struct RoofHologramCard: View {
             }
         }
         .task { await loadDays() }
+        // A replay time must belong to the displayed day (today: not after now).
+        .onChange(of: replay) { _, r in
+            guard let r else { return }
+            let d = scrubberDay
+            if d.isToday {
+                if r < d.start || r > Date() { replay = nil }
+            } else if r < d.start || r >= d.end {
+                replay = min(max(r, d.start), d.end.addingTimeInterval(-60))
+            }
+        }
         .onAppear { applyLaunchOverrides() }
         .onDisappear {
             // Leaving the page goes back to live today.
@@ -490,6 +500,9 @@ struct RoofHologramCard: View {
             let tick = 1.0 / 30
             while !Task.isCancelled, let t = replay {
                 try? await Task.sleep(nanoseconds: UInt64(tick * 1e9))
+                // Stopped while asleep (another day chosen, back to live, a drag): write nothing,
+                // or this last step would put the old day's time back into `replay`.
+                guard !Task.isCancelled else { return }
                 let next = t.addingTimeInterval(86_400 / 60 * Double(speed) * tick)
                 if d.isToday {
                     if next >= Date() { replay = nil; break }
@@ -498,7 +511,7 @@ struct RoofHologramCard: View {
                 }
                 replay = next
             }
-            playing = false
+            if !Task.isCancelled { playing = false }
         }
     }
 
@@ -745,6 +758,14 @@ struct RoofHologramCard: View {
             }
         }
         pendingSelect = d.string(forKey: "SunPulseRoofSelect")
+        // `-SunPulseRoofPlayThenToday YES`: play the chosen day, then pick today while playing
+        // (the 0.11.13 stale-playhead case), for a screenshot check.
+        if d.bool(forKey: "SunPulseRoofPlayThenToday") {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 3_000_000_000); togglePlay()
+                try? await Task.sleep(nanoseconds: 2_000_000_000); selectDay(days.today)
+            }
+        }
         #endif
     }
 }

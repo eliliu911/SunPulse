@@ -74,3 +74,27 @@ final class ReplayDaysTests: XCTestCase {
         XCTAssertEqual(c.days.count, 2)
     }
 }
+
+final class TimelineScaleTests: XCTestCase {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testMapsInsideTheTrackOnly() {
+        let s = TimelineScale(start: start, span: 86_400, width: 800)
+        XCTAssertEqual(s.x(start), 0)
+        XCTAssertEqual(s.x(start.addingTimeInterval(43_200)), 400, accuracy: 1e-9)
+        XCTAssertEqual(s.x(s.end), 800)
+        // A time of another day stays on the track's edge (never over the controls on the left).
+        XCTAssertEqual(s.x(start.addingTimeInterval(-5 * 3600)), 0)
+        XCTAssertEqual(s.x(start.addingTimeInterval(30 * 3600)), 800)
+        XCTAssertFalse(s.contains(start.addingTimeInterval(-60)))
+        XCTAssertTrue(s.contains(start.addingTimeInterval(19 * 3600)))
+    }
+
+    func testTimeIsTheInverseAndClamped() {
+        let s = TimelineScale(start: start, span: 25 * 3600, width: 1000) // a 25-hour day
+        for x in [0.0, 123.4, 500, 999.9, 1000] { XCTAssertEqual(s.x(s.time(x)), x, accuracy: 1e-6) }
+        XCTAssertEqual(s.time(-50), start)
+        XCTAssertEqual(s.time(5000), s.end)
+        XCTAssertEqual(TimelineScale(start: start, span: 86_400, width: 0).x(start.addingTimeInterval(3600)), 0)
+    }
+}

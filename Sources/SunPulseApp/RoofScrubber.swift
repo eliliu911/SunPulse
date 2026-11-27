@@ -52,9 +52,11 @@ struct RoofScrubber: View {
             controls
             GeometryReader { g in
                 let w = g.size.width
-                let x = { (d: Date) -> CGFloat in CGFloat(d.timeIntervalSince(start) / span) * w }
-                let time = { (px: CGFloat) -> Date in start.addingTimeInterval(span * Double(max(0, min(1, px / max(1, w))))) }
-                let head = replay ?? (day.isToday ? now : start)
+                // In the track's own coordinates, clamped to it.
+                let scale = TimelineScale(start: start, span: span, width: Double(w))
+                let x = { (d: Date) -> CGFloat in CGFloat(scale.x(d)) }
+                let time = { (px: CGFloat) -> Date in scale.time(Double(px)) }
+                let head = replay.flatMap { scale.contains($0) ? $0 : nil } ?? (day.isToday ? now : start)
                 ZStack(alignment: .topLeading) {
                     track(w: w, start: start, end: end, now: now, head: head, tz: tz)
                         .frame(width: w, height: Self.trackHeight)
@@ -136,7 +138,7 @@ struct RoofScrubber: View {
 
     func status(_ tz: TimeZone) -> some View {
         HStack(spacing: 8) {
-            if let r = replay ?? (day.isToday ? nil : day.start) {
+            if let r = replay.flatMap({ $0 >= day.start && $0 <= day.end ? $0 : nil }) ?? (day.isToday ? nil : day.start) {
                 Text(String(format: L("roof.scrub.review"), Self.hm(r, tz))).font(T.mono(11, .medium)).foregroundStyle(T.text)
                 Button(L("roof.scrub.backToLive")) { stopPlay(); backToLive() }.nativeButton().controlSize(.small)
             } else {
