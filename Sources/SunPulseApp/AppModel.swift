@@ -266,10 +266,13 @@ final class AppModel {
 
     /// Timeline sun arc: astronomical sunrise / sunset at `location` (dashed when estimated from
     /// the time zone). Never derived from the power curve (an outage would move the sun).
-    var sunWindow: (rise: Date, set: Date, estimated: Bool) {
-        let start = LocalDay.start(Date())
+    var sunWindow: (rise: Date, set: Date, estimated: Bool) { sunWindow(for: Date()) }
+
+    /// The same for the local day containing `date` (the roof replay of a past day).
+    func sunWindow(for date: Date) -> (rise: Date, set: Date, estimated: Bool) {
+        let start = LocalDay.start(date)
         let est = location.estimated
-        if let d = solarDay() {
+        if let d = solarDay(for: start.addingTimeInterval(12 * 3600)) {
             switch d.kind {
             case .normal: if let r = d.sunrise, let s = d.sunset { return (r, s, est) }
             case .midnightSun: return (start, start.addingTimeInterval(86_400), est)

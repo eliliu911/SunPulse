@@ -164,3 +164,61 @@ struct ThermalToggle: View {
         .fixedSize()
     }
 }
+
+/// Side-column sub-card whose header (title, optional accessory, chevron) folds it to the header
+/// alone. The state is remembered per card (`roof.card.<id>.collapsed`); folding animates the
+/// height, without motion under Reduce Motion. Collapsed, a short `summary` shows in the header.
+struct CollapsibleSubCard<Accessory: View, Content: View>: View {
+    var title: String
+    var summary: String?
+    var spacing: CGFloat
+    @AppStorage private var collapsed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let accessory: Accessory
+    private let content: Content
+
+    init(id: String, title: String, summary: String? = nil, spacing: CGFloat = 10,
+         @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+        self.title = title; self.summary = summary; self.spacing = spacing
+        _collapsed = AppStorage(wrappedValue: false, "roof.card.\(id).collapsed")
+        self.accessory = accessory(); self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { collapsed.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    SubCardTitle(text: title)
+                    Spacer(minLength: 4)
+                    accessory
+                    if collapsed, let summary {
+                        Text(summary).font(T.mono(10, .medium)).foregroundStyle(T.text2).lineLimit(1)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold)).foregroundStyle(T.text3)
+                        .rotationEffect(.degrees(collapsed ? 0 : 90))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(collapsed ? L("roof.card.expand") : L("roof.card.collapse"))
+            .accessibilityLabel(title)
+            .accessibilityValue(collapsed ? Text(L("roof.card.collapsed")) : Text(L("roof.card.expanded")))
+            if !collapsed {
+                VStack(alignment: .leading, spacing: spacing) { content }
+                    .padding(.top, spacing)
+                    .transition(.opacity)
+            }
+        }
+        .subCard()
+        .clipped()
+    }
+}
+
+extension CollapsibleSubCard where Accessory == EmptyView {
+    init(id: String, title: String, summary: String? = nil, spacing: CGFloat = 10, @ViewBuilder content: () -> Content) {
+        self.init(id: id, title: title, summary: summary, spacing: spacing, accessory: { EmptyView() }, content: content)
+    }
+}

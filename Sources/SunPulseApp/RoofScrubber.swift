@@ -15,6 +15,23 @@ struct RoofScrubber: View {
     @Binding var speed: Int
     var togglePlay: () -> Void
     var stopPlay: () -> Void
+    /// The displayed day: today (can be live) or a replayed past day.
+    var day: Day
+    /// "实时": back to live today.
+    var backToLive: () -> Void
+    /// The day control (‹ date ›), drawn first in the bar.
+    var dayPicker: AnyView
+
+    struct Day {
+        var start: Date
+        /// Today: next midnight (the axis end); a past day: its end.
+        var end: Date
+        /// Seconds the track spans (23 / 24 / 25 hours).
+        var span: TimeInterval
+        var isToday: Bool
+        var power: [APIPowerPoint]
+        var sun: (rise: Date, set: Date)
+    }
 
     @State private var hover: CGFloat?
     @State private var dragging = false
@@ -26,20 +43,23 @@ struct RoofScrubber: View {
 
     var body: some View {
         let tz = model.siteTimeZone
-        let start = LocalDay.start(Date()), now = Date()
-        let end = start.addingTimeInterval(86_400)
+        let start = day.start, span = day.span
+        // A past day has no "now": its whole day is in the past.
+        let now = day.isToday ? Date() : day.end
+        let end = start.addingTimeInterval(span)
         HStack(alignment: .center, spacing: 12) {
+            dayPicker
             controls
             GeometryReader { g in
                 let w = g.size.width
-                let x = { (d: Date) -> CGFloat in CGFloat(d.timeIntervalSince(start) / 86_400) * w }
-                let time = { (px: CGFloat) -> Date in start.addingTimeInterval(86_400 * Double(max(0, min(1, px / max(1, w))))) }
-                let head = replay ?? now
+                let x = { (d: Date) -> CGFloat in CGFloat(d.timeIntervalSince(start) / span) * w }
+                let time = { (px: CGFloat) -> Date in start.addingTimeInterval(span * Double(max(0, min(1, px / max(1, w))))) }
+                let head = replay ?? (day.isToday ? now : start)
                 ZStack(alignment: .topLeading) {
                     track(w: w, start: start, end: end, now: now, head: head, tz: tz)
                         .frame(width: w, height: Self.trackHeight)
                         .offset(y: Self.bubbleHeight + 4)
-                    axis(w: w, start: start, tz: tz)
+                    axis(w: w, start: start, span: span, tz: tz)
                         .frame(width: w, height: Self.axisHeight)
                         .offset(y: Self.bubbleHeight + 4 + Self.trackHeight + 2)
                     // Hover guide: read-out only; the playhead stays put.
@@ -116,9 +136,9 @@ struct RoofScrubber: View {
 
     func status(_ tz: TimeZone) -> some View {
         HStack(spacing: 8) {
-            if let r = replay {
+            if let r = replay ?? (day.isToday ? nil : day.start) {
                 Text(String(format: L("roof.scrub.review"), Self.hm(r, tz))).font(T.mono(11, .medium)).foregroundStyle(T.text)
-                Button(L("roof.scrub.backToLive")) { stopPlay(); replay = nil }.nativeButton().controlSize(.small)
+                Button(L("roof.scrub.backToLive")) { stopPlay(); backToLive() }.nativeButton().controlSize(.small)
             } else {
                 HStack(spacing: 4) {
                     Circle().fill(T.export).frame(width: 6, height: 6)
@@ -152,12 +172,12 @@ struct RoofScrubber: View {
     /// night bands, sunrise / sunset with their times, and the "now" marker.
     func track(w: CGFloat, start: Date, end: Date, now: Date, head: Date, tz: TimeZone) -> some View {
         let pal = HoloPalette(dark: scheme == .dark)
-        let points = model.todayPower.filter { $0.date >= start && $0.date <= end }
+        let points = day.power.filter { $0.date >= start && $0.date <= end }
         let peak = max(0.5, points.map(\.pvKW).max() ?? 0)
-        let sun = model.sunWindow
+        let sun = day.sun, span = day.span, isToday = day.isToday
         return Canvas { ctx, size in
             let h = size.height
-            func px(_ d: Date) -> CGFloat { CGFloat(d.timeIntervalSince(start) / 86_400) * size.width }
+            func px(_ d: Date) -> CGFloat { CGFloat(d.timeIntervalSince(start) / span) * size.width }
             // Track background and night (sunset → sunrise).
             let shape = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: T.innerRadius)
             ctx.fill(shape, with: .color(T.stroke.opacity(0.5)))
@@ -193,8 +213,10 @@ struct RoofScrubber: View {
                 later.stroke(line, with: .color(T.text3.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             // Future (after now): dashed baseline only.
+            if isToday {
             var future = Path(); future.move(to: CGPoint(x: px(now), y: h - 2)); future.addLine(to: CGPoint(x: size.width, y: h - 2))
             ctx.stroke(future, with: .color(T.text3.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+            }
             // Sunrise / sunset: lines with icon and time, kept inside the track.
             for (d, icon, leading) in [(sun.rise, "sunrise.fill", true), (sun.set, "sunset.fill", false)] where d > start && d < end {
                 let sx = px(d)
@@ -203,7 +225,8 @@ struct RoofScrubber: View {
                 let label = Text("\(Image(systemName: icon)) \(Self.hm(d, tz))").font(T.mono(9)).foregroundColor(pal.gold)
                 ctx.draw(label, at: CGPoint(x: sx + (leading ? -4 : 4), y: 3), anchor: leading ? .topTrailing : .topLeading)
             }
-            // Now marker: a small green triangle on the top edge.
+            // Now marker: a small green triangle on the top edge (today only).
+            guard isToday else { return }
             let nx = px(now)
             var tri = Path()
             tri.move(to: CGPoint(x: nx - 4, y: 0)); tri.addLine(to: CGPoint(x: nx + 4, y: 0)); tri.addLine(to: CGPoint(x: nx, y: 6)); tri.closeSubpath()
@@ -211,10 +234,10 @@ struct RoofScrubber: View {
         }
     }
 
-    func axis(w: CGFloat, start: Date, tz: TimeZone) -> some View {
+    func axis(w: CGFloat, start: Date, span: TimeInterval, tz: TimeZone) -> some View {
         Canvas { ctx, size in
             for hr in 0...24 {
-                let x = CGFloat(hr) / 24 * size.width
+                let x = CGFloat(Double(hr) * 3600 / span) * size.width
                 let major = hr % 3 == 0
                 var p = Path(); p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: major ? 5 : 3))
                 ctx.stroke(p, with: .color(T.text3.opacity(major ? 0.9 : 0.5)), lineWidth: 1)
@@ -231,17 +254,21 @@ struct RoofScrubber: View {
     func clamp(_ x: CGFloat, _ w: CGFloat, _ half: CGFloat) -> CGFloat { min(max(x, half), max(half, w - half)) }
 
     func jump(to t: Date, now: Date) {
-        replay = t >= now.addingTimeInterval(-90) ? nil : max(LocalDay.start(now), t)
+        if day.isToday {
+            replay = t >= now.addingTimeInterval(-90) ? nil : max(day.start, t)
+        } else {
+            replay = min(max(day.start, t), day.end.addingTimeInterval(-60)) // a past day never turns live
+        }
     }
 
     func step(_ s: TimeInterval) {
         stopPlay()
-        let now = Date()
-        jump(to: (replay ?? now).addingTimeInterval(s), now: now)
+        let now = day.isToday ? Date() : day.end
+        jump(to: (replay ?? (day.isToday ? now : day.start)).addingTimeInterval(s), now: now)
     }
 
     func kW(at t: Date) -> Double {
-        let pts = model.todayPower
+        let pts = day.power
         let ts = Int64(t.timeIntervalSince1970)
         guard let i = pts.firstIndex(where: { $0.ts >= ts }) else {
             return replay == nil ? (model.live?.pvKW ?? pts.last?.pvKW ?? 0) : 0

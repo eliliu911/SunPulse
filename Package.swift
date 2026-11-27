@@ -55,6 +55,7 @@ let package = Package(
         .executableTarget(
             name: "sunpulse-stress",
             dependencies: ["SunPulseDaemon", "SunPulseKit", "SunPulseStore",
+                           .product(name: "GRDB", package: "GRDB.swift"),
                            .product(name: "Hummingbird", package: "hummingbird")]
         ),
         .executableTarget(

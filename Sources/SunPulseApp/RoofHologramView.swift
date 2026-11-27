@@ -34,14 +34,15 @@ struct RoofHologramCard: View {
     @State private var hoverHide: Task<Void, Never>?
     /// Dev screenshots: a hover set by `-SunPulseRoofHoverBox` ignores the real pointer.
     @State private var hoverPinned = false
-    /// Dev builds only: `-SunPulseRoofDaysBack 1` replays yesterday (for screenshots).
-    private var dayOffset: Int {
-        #if DEBUG || SUNPULSE_DEV
-        -max(0, UserDefaults.standard.integer(forKey: "SunPulseRoofDaysBack"))
-        #else
-        0
-        #endif
-    }
+    /// The replayed day (`YYYY-MM-DD`, local); nil = today, which can also be live.
+    @State private var day: String?
+    /// Days the calendar offers (today plus past days with per-panel data).
+    @State private var days = ReplayDays(timestamps: [], now: Date())
+    /// The replayed past day's total power (today uses the live `model.todayPower`).
+    @State private var dayPower: [APIPowerPoint] = []
+    @State private var dayCache = DayCache<DayData>(capacity: 4)
+    @State private var loadingDay = false
+    struct DayData { var curves: [String: [APIInverterPoint]]; var power: [APIPowerPoint] }
     @State private var dragLast: CGPoint?
     @State private var zoomStart: Double?
     @State private var fast = false
@@ -84,15 +85,22 @@ struct RoofHologramCard: View {
             }
         }
         .card()
-        .task { // today's curves for the replay; refreshed every 5 minutes while the page is open
+        .task(id: day) {
+            if let d = day { await loadDay(d); return }
+            // Today's curves for the replay; refreshed every 5 minutes while the page is open.
             while !Task.isCancelled {
                 await loadCurves()
                 // Until the panel list has arrived, try again soon.
                 try? await Task.sleep(nanoseconds: curves.isEmpty ? 3_000_000_000 : 300_000_000_000)
             }
         }
+        .task { await loadDays() }
         .onAppear { applyLaunchOverrides() }
-        .onDisappear { player?.cancel(); if let m = scrollMonitor { NSEvent.removeMonitor(m); scrollMonitor = nil } }
+        .onDisappear {
+            // Leaving the page goes back to live today.
+            player?.cancel(); playing = false; replay = nil; day = nil
+            if let m = scrollMonitor { NSEvent.removeMonitor(m); scrollMonitor = nil }
+        }
     }
 
     // MARK: Header
@@ -349,8 +357,8 @@ struct RoofHologramCard: View {
         return VStack(alignment: .leading, spacing: 12) {
             // Circuits (only when the layout has them)
             if !geo.circuits.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    SubCardTitle(text: L("roof.circuit"))
+                CollapsibleSubCard(id: "circuits", title: L("roof.circuit"),
+                                   summary: frame.night ? nil : "\(Int(geo.circuits.reduce(0) { $0 + watts($1.serials) }.rounded())) W") {
                     ForEach(Array(geo.circuits.enumerated()), id: \.element.name) { i, c in
                         let w = watts(c.serials)
                         if i > 0 { Rectangle().fill(T.stroke).frame(height: 0.5) }
@@ -374,11 +382,10 @@ struct RoofHologramCard: View {
                     Text(L("roof.circuit.source")).font(.system(size: 9.5)).foregroundStyle(T.text3)
                         .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
                 }
-                .subCard()
             }
             // Array summary table
-            VStack(alignment: .leading, spacing: 8) {
-                SubCardTitle(text: L("roof.arrays"))
+            CollapsibleSubCard(id: "arrays", title: L("roof.arrays"),
+                               summary: "\(model.orientations.filter(\.confirmed).count)/\(model.orientations.count)", spacing: 8) {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 0) {
                     GridRow {
                         Text(L("roof.col.array")); Text(L("roof.col.facing"))
@@ -409,11 +416,10 @@ struct RoofHologramCard: View {
                 Text(L("roof.slotOrder")).font(.system(size: 9.5)).foregroundStyle(T.text3)
                     .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
             }
-            .subCard()
             if showMoon { MoonCard(frame: frame, sky: moonSky(frame.time), timeZone: model.siteTimeZone) }
             // Actions
-            VStack(alignment: .leading, spacing: 10) {
-                SubCardTitle(text: L("roof.actions"))
+            CollapsibleSubCard(id: "actions", title: L("roof.actions"),
+                               summary: high > 0 ? String(format: L("roof.actions.summary"), high) : nil) {
                 WrapLayout(spacing: 8) {
                     Button { model.acceptHighConfidence() } label: {
                         Label(String(format: L("roof.acceptHigh"), high), systemImage: "checkmark.seal.fill")
@@ -427,7 +433,6 @@ struct RoofHologramCard: View {
                     .disabled(!model.orientations.contains(where: \.confirmed))
                 }
             }
-            .subCard()
             Spacer(minLength: 0)
         }
     }
@@ -435,21 +440,62 @@ struct RoofHologramCard: View {
     // MARK: Timeline
 
     var timeline: some View {
-        RoofScrubber(replay: $replay, playing: playing, speed: $speed, togglePlay: togglePlay, stopPlay: stopPlay)
+        RoofScrubber(replay: $replay, playing: playing, speed: $speed, togglePlay: togglePlay, stopPlay: stopPlay,
+                     day: scrubberDay, backToLive: { selectDay(nil) },
+                     dayPicker: AnyView(ReplayDayPicker(days: days, selected: day ?? days.today, loading: loadingDay,
+                                                        select: { selectDay($0) }, refresh: { Task { await loadDays() } })))
     }
 
-    /// Plays today forward: 1× is a whole day in about 60 s. Stops at "now" (back to live).
+    /// The displayed day for the scrubber: its window, power curve and sun.
+    var scrubberDay: RoofScrubber.Day {
+        let now = Date()
+        let w = day.flatMap { ReplayDays.window(day: $0, now: now) }
+        let start = w?.start ?? LocalDay.start(now)
+        let next = day.flatMap { ReplayDays.start(of: $0) }.flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }
+            ?? start.addingTimeInterval(86_400)
+        let sun = model.sunWindow(for: start)
+        return RoofScrubber.Day(start: start, end: day == nil ? next : (w?.end ?? next), span: next.timeIntervalSince(start),
+                                isToday: day == nil, power: day == nil ? model.todayPower : dayPower, sun: (sun.rise, sun.set))
+    }
+
+    /// Start of the displayed day (today when live).
+    var dayStart: Date { day.flatMap { ReplayDays.start(of: $0) } ?? LocalDay.start(Date()) }
+
+    /// Shows `d` (nil or today = live today). A past day opens at sunrise, paused.
+    func selectDay(_ d: String?) {
+        stopPlay()
+        let target = d == days.today ? nil : d
+        guard target != day || target == nil else { return }
+        if let t = target {
+            if let c = dayCache.get(t) { curves = c.curves; dayPower = c.power } else { curves = [:]; dayPower = [] }
+            day = t
+            let start = dayStart
+            let rise = model.sunWindow(for: start).rise
+            replay = rise > start && rise < start.addingTimeInterval(86_400) ? rise : start.addingTimeInterval(6 * 3600)
+        } else {
+            if day != nil { curves = [:] }
+            day = nil; replay = nil
+        }
+    }
+
+    /// Plays the displayed day forward: 1× is a whole day in about 60 s. Today stops at "now"
+    /// (back to live); a past day stops at its end and stays there.
     func togglePlay() {
         if playing { stopPlay(); return }
-        let start = LocalDay.start(Date())
-        if replay == nil { replay = model.sunWindow.rise > start ? model.sunWindow.rise : start }
+        let d = scrubberDay
+        let rise = d.sun.rise > d.start ? d.sun.rise : d.start
+        if replay == nil || (!d.isToday && (replay ?? d.start) >= d.end.addingTimeInterval(-120)) { replay = rise }
         playing = true
         player = Task { @MainActor in
             let tick = 1.0 / 30
             while !Task.isCancelled, let t = replay {
                 try? await Task.sleep(nanoseconds: UInt64(tick * 1e9))
                 let next = t.addingTimeInterval(86_400 / 60 * Double(speed) * tick)
-                if next >= Date() { replay = nil; break }
+                if d.isToday {
+                    if next >= Date() { replay = nil; break }
+                } else if next >= d.end {
+                    replay = d.end.addingTimeInterval(-60); break
+                }
                 replay = next
             }
             playing = false
@@ -463,7 +509,7 @@ struct RoofHologramCard: View {
     /// The frame at the displayed time: live values, or today's recorded curves (no simulation).
     func makeFrame() -> RoofFrame {
         let loc = model.location
-        if let t = replay {
+        if let t = replay ?? (day != nil ? dayStart.addingTimeInterval(12 * 3600) : nil) {
             var f = RoofFrame(time: t, isLive: false)
             for (serial, pts) in curves {
                 f.kW[serial] = ReplayCurve.interpolate(pts, at: t)
@@ -501,20 +547,59 @@ struct RoofHologramCard: View {
         for o in model.orientations { f.arrayKW[o.array, default: 0] += f.kW[o.serial] ?? 0 }
     }
 
-    func loadCurves() async {
+    /// Every panel's curve over [start, end), fetched concurrently off the main actor.
+    func fetchCurves(from start: Date, to end: Date) async -> [String: [APIInverterPoint]] {
         let serials = model.panelSummary.panels.map(\.id)
-        guard !serials.isEmpty else { return }
-        let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
-        let start = LocalDay.start(day)
-        let c = model.client(), end = dayOffset == 0 ? Date().addingTimeInterval(60) : start.addingTimeInterval(86_400)
-        let result = await withTaskGroup(of: (String, [APIInverterPoint]).self) { g in
+        let c = model.client()
+        return await withTaskGroup(of: (String, [APIInverterPoint]).self) { g in
             for s in serials { g.addTask { (s, (try? await c.inverterHistory(serial: s, from: start, to: end)) ?? []) } }
             var out: [String: [APIInverterPoint]] = [:]
             for await (s, p) in g { out[s] = p }
             return out
         }
+    }
+
+    /// Which past days have per-panel data (one hourly median query over the lookback).
+    func loadDays() async {
+        let now = Date()
+        let pts = (try? await model.client().inverterMedian(from: now.addingTimeInterval(-ReplayDays.lookback), to: now,
+                                                             step: ReplayDays.probeStep)) ?? []
+        days = ReplayDays(timestamps: pts.filter { $0.kW > 0 }.map(\.ts), now: now)
+    }
+
+    /// A past day's curves and total power: from the cache, else loaded (the UI stays responsive;
+    /// a newer choice of day wins).
+    func loadDay(_ d: String) async {
+        if let c = dayCache.get(d) { curves = c.curves; dayPower = c.power; return }
+        guard let w = ReplayDays.window(day: d, now: Date()) else { return }
+        // Until the panel list has arrived (just after launch), wait for it.
+        while model.panelSummary.panels.isEmpty {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if Task.isCancelled || day != d { return }
+        }
+        loadingDay = true
+        defer { if day == d { loadingDay = false } }
+        let client = model.client()
+        async let power = (try? await client.power(from: w.start, to: w.end, step: 300)) ?? []
+        let c = await fetchCurves(from: w.start, to: w.end)
+        let p = await power
+        guard !Task.isCancelled, day == d else { return }
+        dayCache.put(d, DayData(curves: c, power: p))
+        curves = c; dayPower = p
+        applyPendingSelect()
+    }
+
+    func loadCurves() async {
+        guard !model.panelSummary.panels.isEmpty else { return }
+        let start = LocalDay.start(Date())
+        let result = await fetchCurves(from: start, to: Date().addingTimeInterval(60))
+        guard !Task.isCancelled, day == nil else { return }
         curves = result
         if let t = pendingReplay, replay == nil { replay = t; pendingReplay = nil }
+        applyPendingSelect()
+    }
+
+    func applyPendingSelect() {
         if let label = pendingSelect, let p = model.panelSummary.panels.first(where: { $0.label == label }) {
             model.selectedPanel = p.id; pendingSelect = nil
         }
@@ -523,10 +608,10 @@ struct RoofHologramCard: View {
     /// The moon's day (site time zone) for the displayed time: path, rise / set, next events.
     func moonSky(_ t: Date) -> MoonSky { MoonSky.at(t, model.location, model.siteTimeZone) }
 
-    /// Today's sun path at 13 m (above the horizon), for the dashed gold track.
+    /// The displayed day's sun path at 13 m (above the horizon), for the dashed gold track.
     func sunTrack() -> [V3] {
         let loc = model.location
-        let start = LocalDay.start(Date())
+        let start = dayStart
         return stride(from: 0.0, through: 86_400, by: 600).compactMap { s in
             let sun = ArrayModel.sun(at: start.addingTimeInterval(s), latitude: loc.latitude, longitude: loc.longitude)
             guard sun.elevation > -1 else { return nil }
@@ -649,13 +734,14 @@ struct RoofHologramCard: View {
            let i = model.roofLayout.map({ RoofGeometry(layout: $0, orientations: model.orientations).boxes })?.firstIndex(where: { $0.kind == k }) {
             hoverBox = i; hoverPinned = true
         }
+        // `-SunPulseRoofDaysBack 1` replays yesterday (with `-SunPulseRoofReplay HH:mm`).
+        let back = max(0, d.integer(forKey: "SunPulseRoofDaysBack"))
+        if back > 0, let past = Calendar.current.date(byAdding: .day, value: -back, to: Date()) { selectDay(LocalDay.string(past)) }
         if let hm = d.string(forKey: "SunPulseRoofReplay") {
             let parts = hm.split(separator: ":").compactMap { Double($0) }
             if parts.count == 2 {
-                var c = Calendar(identifier: .gregorian); c.timeZone = model.siteTimeZone
-                let day = c.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
-                let t = c.startOfDay(for: day).addingTimeInterval(parts[0] * 3600 + parts[1] * 60)
-                if t < Date() { if curves.isEmpty { pendingReplay = t } else { replay = t } }
+                let t = dayStart.addingTimeInterval(parts[0] * 3600 + parts[1] * 60)
+                if day != nil { replay = t } else if t < Date() { if curves.isEmpty { pendingReplay = t } else { replay = t } }
             }
         }
         pendingSelect = d.string(forKey: "SunPulseRoofSelect")

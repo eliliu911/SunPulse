@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.13] - 2026-11-26
+
+### 简体中文
+- 屋顶全息图可以回放以前的某一天：回放栏左侧新增日期控件（“‹ 11月24日 周二 ⌃⌄ ›”），点日期打开日历，‹ › 切换到前一天 / 后一天有数据的日子。选中后，功率曲线、逐块面板的功率和散热片温度（热力图、热成像）、日出日落，以及当天的太阳位置和月亮轨迹都换成那一天，播放和拖动时间轴与今天一样。
+- 日历只能选今天和有逐块面板数据的日子（数据保留 7 天），没有数据的日子和未来的日子是灰色的。每天的数据在后台按需加载，最近几天会缓存，切换时界面不卡。
+- 点“回到实时”或离开这个页面，回到今天的实时画面。
+- 屋顶页右侧的卡片（电路、阵列汇总、月亮、操作）可以折叠：点卡片标题收起或展开，右侧箭头随之转动，高度平滑过渡（“减弱动态效果”打开时不做动画）。收起时标题旁显示简短摘要，例如月亮“亏凸月 90%”、阵列汇总“24/24”。每张卡片的状态会记住。
+
+### English
+- The roof hologram can replay an earlier day. A date control at the left of the replay bar ("‹ Tue, Nov 24 ⌃⌄ ›") opens a calendar, and ‹ › step to the previous or next day with data. For the chosen day, the power curve, every panel's power and heat-sink temperature (heat map and thermal view), sunrise and sunset, and that day's sun position and moon track all switch to that day. Play and scrubbing work as they do for today.
+- Only today and days with per-panel data (kept for 7 days) can be chosen; days without data and future days are grey. Each day loads in the background when needed and the last few are cached, so switching days does not stall the window.
+- "Back to live", or leaving the page, returns to today's live view.
+- The cards on the right of the roof page (circuits, arrays, moon, actions) can be collapsed: click a card's title to fold or unfold it; the chevron turns and the height animates (no animation with Reduce Motion). Collapsed, the title shows a short summary, such as "Waning gibbous 90%" for the moon or "24/24" for arrays. Each card remembers its state.
+
 ## [0.11.12] - 2026-11-26
 
 ### 简体中文

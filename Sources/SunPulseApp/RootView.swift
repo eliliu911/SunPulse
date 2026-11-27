@@ -385,6 +385,17 @@ enum ScreenshotDemo {
             let size = (d.string(forKey: "SunPulseCaptureSize") ?? "1280x800").split(separator: "x").compactMap { Double($0) }
             if size.count == 2 { w.setContentSize(NSSize(width: size[0], height: size[1])) }
         }
+        // `-SunPulseCaptureScroll <points>`: scroll the page's tallest scroll view down first.
+        if d.double(forKey: "SunPulseCaptureScroll") > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay - 1.5) {
+                func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+                guard let root = MainWindow.current?.contentView,
+                      let sv = all(root).compactMap({ $0 as? NSScrollView })
+                        .max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }
+                sv.contentView.scroll(to: NSPoint(x: 0, y: d.double(forKey: "SunPulseCaptureScroll")))
+                sv.reflectScrolledClipView(sv.contentView)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             if let w = MainWindow.current, let view = w.contentView?.superview ?? w.contentView,
                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2),

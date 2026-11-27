@@ -202,17 +202,15 @@ struct MoonCard: View {
     var body: some View {
         let ph = frame.moonPhase
         let m = frame.moon
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                SubCardTitle(text: L("roof.moon.title"))
-                Spacer(minLength: 4)
-                if let e = frame.eclipse {
-                    Text(L("roof.moon.eclipse.now") + " · " + e.kind.title)
-                        .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill(T.alert))
-                }
+        CollapsibleSubCard(id: "moon", title: L("roof.moon.title"),
+                           summary: ph.map { $0.name.title + " " + "\(Int(($0.illumination * 100).rounded()))%" }, spacing: 9) {
+            if let e = frame.eclipse {
+                Text(L("roof.moon.eclipse.now") + " · " + e.kind.title)
+                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(T.alert))
             }
+        } content: {
             if let ph, let m {
                 HStack(spacing: 10) {
                     MoonDisc(illumination: ph.illumination, brightLimb: m.brightLimb, eclipsed: frame.eclipse != nil)
@@ -257,7 +255,6 @@ struct MoonCard: View {
             Text(L("roof.moon.note")).font(.system(size: 9.5)).foregroundStyle(T.text3)
                 .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
         }
-        .subCard()
     }
 
     private var transitText: String {

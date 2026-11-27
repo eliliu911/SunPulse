@@ -7,6 +7,7 @@
 //   swift run sunpulse-stress --screenshot 18788   (made-up site for README screenshots; see ScreenshotDemo.swift)
 import Darwin
 import Foundation
+import GRDB
 import Hummingbird
 import SunPulseDaemon
 import SunPulseKit
@@ -155,6 +156,36 @@ let args = CommandLine.arguments
 // Demo server: debug builds only, so a release binary can never serve mock data.
 if args.count > 2, args[1] == "--screenshot", let port = Int(args[2]) {
     try await runScreenshotDemo(port: port)
+    exit(0)
+}
+// `--copy <port>`: serves a read-only snapshot of the real database (copied with SQLite's backup
+// into the "SunPulse Demo" folder, which Dev builds open with -SunPulseScreenshotDemo YES) and
+// never polls anything: for testing history views against real data.
+if args.count > 2, args[1] == "--copy", let port = Int(args[2]) {
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    let folder = support.appendingPathComponent("SunPulse Demo")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // The demo's seed files would otherwise be imported over the copied roof.
+    for f in ["roof-layout.json", "panel-orientation.json", "panel-corrections.json"] {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(f))
+    }
+    let path = folder.appendingPathComponent("sunpulse.sqlite").path
+    for ext in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + ext) }
+    var ro = Configuration(); ro.readonly = true
+    let source = try DatabaseQueue(path: support.appendingPathComponent("SunPulse/sunpulse.sqlite").path, configuration: ro)
+    let copy = try DatabaseQueue(path: path)
+    try source.backup(to: copy)
+    try source.close(); try copy.close()
+    let db = try SunPulseDatabase(path: path)
+    let client = PVSClient(configuration: PVSConfiguration(baseURL: URL(string: "https://pvs.mock.invalid")!, password: "mock"),
+                           protocolClasses: [MockPVS.self])
+    let collector = Collector(source: client, db: db, config: DaemonConfig(host: "https://pvs.mock.invalid"))
+    await collector.markDemo() // never run: nothing is polled
+    let token = (try? TokenFile().read()) ?? "demo"
+    let app = Application(router: SunPulseAPI.router(db: db, collector: collector, token: token),
+                          configuration: .init(address: .hostname("127.0.0.1", port: port)))
+    print("copy API on http://127.0.0.1:\(port)/api/v1 (snapshot, no polling)")
+    try await app.runService()
     exit(0)
 }
 if args.count > 2, args[1] == "--serve", let port = Int(args[2]) {
