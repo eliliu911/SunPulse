@@ -273,3 +273,24 @@ struct MoonCard: View {
         }
     }
 }
+
+/// "设备说明" switch next to the moon one: on = the wall equipment cards always show; off = a
+/// box's card shows only while the pointer is on that box.
+struct DeviceLabelsToggle: View {
+    @Binding var on: Bool
+    var compact = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "text.bubble").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(on ? T.text : T.text2)
+            if !compact { Text(L("roof.deviceLabels")).font(.system(size: 11, weight: .medium)).foregroundStyle(T.text) }
+            Toggle("", isOn: $on).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+        }
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: 28)
+        .glass(in: Capsule())
+        .help(L("roof.deviceLabels.help"))
+        .accessibilityLabel(L("roof.deviceLabels"))
+        .accessibilityValue(on ? Text(L("a11y.on")) : Text(L("a11y.off")))
+        .fixedSize()
+    }
+}

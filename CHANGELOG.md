@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.12] - 2026-11-26
+
+### 简体中文
+- 屋顶全息图上外墙设备的说明卡片（主配电盘、交流断开开关、光伏子配电盘、PVS6 监控网关）默认隐藏，不再挡住屋顶。鼠标移到某个设备上时，它的卡片淡入显示；移到卡片上也不会消失。
+- 新增“设备说明”开关，在“热成像”“月轨”旁边：打开后所有卡片一直显示（以前的样子）。设置会记住。
+- 设备方块和电缆走向始终显示，只有文字卡片会隐藏。
+
+### English
+- On the roof hologram, the wall equipment cards (main panel, AC disconnect, PV sub-panel, PVS6 monitoring gateway) are hidden by default, so they no longer cover the roof. Hover over a device to fade its card in; moving onto the card keeps it shown.
+- New **Device labels** switch next to Thermal and Moon: on, all cards always show (the previous look). The setting is remembered.
+- The device boxes and the cable route always show; only the text cards hide.
+
 ## [0.11.11] - 2026-11-26
 
 ### 简体中文

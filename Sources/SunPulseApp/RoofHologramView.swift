@@ -27,6 +27,13 @@ struct RoofHologramCard: View {
     @AppStorage("roof.thermal") private var thermal = false
     /// Moon path layer (remembered).
     @AppStorage("roof.moon") private var showMoon = true
+    /// Wall equipment text cards always shown (remembered); off = only the hovered box's card.
+    @AppStorage("roof.deviceLabels") private var deviceLabels = false
+    /// The wall box under the pointer (index into `RoofGeometry.boxes`) and the pending hide.
+    @State private var hoverBox: Int?
+    @State private var hoverHide: Task<Void, Never>?
+    /// Dev screenshots: a hover set by `-SunPulseRoofHoverBox` ignores the real pointer.
+    @State private var hoverPinned = false
     /// Dev builds only: `-SunPulseRoofDaysBack 1` replays yesterday (for screenshots).
     private var dayOffset: Int {
         #if DEBUG || SUNPULSE_DEV
@@ -110,6 +117,7 @@ struct RoofHologramCard: View {
                 CapsuleSegments(items: modes, selection: $modeRaw).opacity(thermal ? 0.5 : 1)
                 ThermalToggle(on: $thermal)
                 MoonToggle(on: $showMoon)
+                DeviceLabelsToggle(on: $deviceLabels)
             }
             HStack(spacing: 10) {
                 CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
@@ -117,6 +125,7 @@ struct RoofHologramCard: View {
                 CapsuleSegments(items: modes, selection: $modeRaw, compact: true).opacity(thermal ? 0.5 : 1)
                 ThermalToggle(on: $thermal, compact: true)
                 MoonToggle(on: $showMoon, compact: true)
+                DeviceLabelsToggle(on: $deviceLabels, compact: true)
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) { CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats }
@@ -154,6 +163,8 @@ struct RoofHologramCard: View {
             r.thermal = thermal
             r.moonTrack = moonTrack
             r.showMoon = showMoon
+            r.boxLabels = deviceLabels
+            r.hoverBox = hoverBox
             return r
         }
         return GeometryReader { box in
@@ -178,6 +189,17 @@ struct RoofHologramCard: View {
                         RoofFlowLayer(scene: renderer(box.size, Date(), .dynamic).flowScene())
                     }
                 }
+                // Device labels off: each wall box's card fades in while the pointer is on the box.
+                if !deviceLabels && !animating {
+                    ForEach(geo.boxes.indices, id: \.self) { i in
+                        Canvas { ctx, size in
+                            var c = ctx; renderer(size, Date(), .boxLabel(i)).draw(&c)
+                        }
+                        .opacity(hoverBox == i ? 1 : 0)
+                        .animation(.easeOut(duration: 0.15), value: hoverBox)
+                        .allowsHitTesting(false)
+                    }
+                }
             }
             // No frame of its own: the card shows through, with only a faint glow at the centre.
             .background(
@@ -197,7 +219,29 @@ struct RoofHologramCard: View {
                 if let hit = r.hit(v.location) { model.selectedPanel = hit } else { model.selectedPanel = nil }
             })
             .onHover { h in hovering = h; installScrollMonitor() }
+            .onContinuousHover { phase in
+                guard !deviceLabels, !hoverPinned else { return }
+                switch phase {
+                case .active(let pt): setHoverBox(renderer(box.size, Date(), .base).boxHover(pt, current: hoverBox))
+                case .ended: setHoverBox(nil)
+                }
+            }
             .background(WindowVisibility(visible: $windowVisible))
+        }
+    }
+
+    /// Shows a box's card at once; hides it after a short grace, so a pointer crossing a gap or
+    /// the leader line on the way to the card does not make it flicker.
+    func setHoverBox(_ i: Int?) {
+        if let i {
+            hoverHide?.cancel(); hoverHide = nil
+            if hoverBox != i { hoverBox = i }
+        } else if hoverBox != nil, hoverHide == nil {
+            hoverHide = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled else { return }
+                hoverBox = nil; hoverHide = nil
+            }
         }
     }
 
@@ -599,6 +643,12 @@ struct RoofHologramCard: View {
         if let m = d.string(forKey: "SunPulseRoofMode"), RoofColorMode(rawValue: m) != nil { modeRaw = m }
         if d.object(forKey: "SunPulseRoofThermal") != nil { thermal = d.bool(forKey: "SunPulseRoofThermal") }
         if d.object(forKey: "SunPulseRoofMoon") != nil { showMoon = d.bool(forKey: "SunPulseRoofMoon") }
+        if d.object(forKey: "SunPulseRoofDeviceLabels") != nil { deviceLabels = d.bool(forKey: "SunPulseRoofDeviceLabels") }
+        // `-SunPulseRoofHoverBox pvs6`: as if the pointer rested on that wall box (screenshots).
+        if let k = d.string(forKey: "SunPulseRoofHoverBox"),
+           let i = model.roofLayout.map({ RoofGeometry(layout: $0, orientations: model.orientations).boxes })?.firstIndex(where: { $0.kind == k }) {
+            hoverBox = i; hoverPinned = true
+        }
         if let hm = d.string(forKey: "SunPulseRoofReplay") {
             let parts = hm.split(separator: ":").compactMap { Double($0) }
             if parts.count == 2 {

@@ -202,6 +202,16 @@ func writeDemoRoof(to folder: URL) throws {
         "arrays": [["group": "North", "azimuth": 0, "slots": north],
                    ["group": "West", "azimuth": 270, "slots": west],
                    ["group": "East", "azimuth": 90, "slots": east]],
+        // Generic wall equipment on the west wall (for the device cards; made-up ratings).
+        "equipment": [
+            ["kind": "mainPanel", "at": P(-8, -3.0), "dx": -0.14, "zLow": 0.6, "zHigh": 1.9, "halfWidth": 0.32, "halfDepth": 0.12,
+             "wall": "west", "note": ["zh-Hans": ["200 A"], "en": ["200 A"]]],
+            ["kind": "acDisconnect", "at": P(-8, -2.0), "dx": -0.14, "zLow": 1.0, "zHigh": 1.55, "halfWidth": 0.18, "halfDepth": 0.1,
+             "wall": "west", "note": ["zh-Hans": ["60 A"], "en": ["60 A"]], "conduitFromRoof": true],
+            ["kind": "subPanel", "at": P(-8, -1.2), "dx": -0.14, "zLow": 1.0, "zHigh": 1.9, "halfWidth": 0.28, "halfDepth": 0.1,
+             "wall": "west", "note": ["zh-Hans": ["40 A"], "en": ["40 A"]]],
+            ["kind": "pvs6", "at": P(-8, -0.4), "dx": -0.14, "zLow": 1.15, "zHigh": 1.8, "halfWidth": 0.22, "halfDepth": 0.1, "wall": "west"],
+        ],
     ]
     try JSONSerialization.data(withJSONObject: layout, options: [.prettyPrinted, .sortedKeys])
         .write(to: folder.appendingPathComponent("roof-layout.json"))

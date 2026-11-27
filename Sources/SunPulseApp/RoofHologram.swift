@@ -370,8 +370,15 @@ struct RoofRenderer {
     var thermal = false
     /// `.all` while the camera moves; when idle the scene is split into a still `.base` layer
     /// (redrawn only when data changes) and a light `.dynamic` overlay (flow, scan ring, light).
-    enum Layer { case all, base, dynamic }
+    /// `.boxLabel(i)`: only wall box i's text card (an overlay that fades in on hover).
+    enum Layer: Equatable { case all, base, dynamic, boxLabel(Int) }
     var layer: Layer = .all
+    /// Wall boxes' text cards in the scene (`设备说明` on); off, they show one at a time on hover
+    /// (`Layer.boxLabel`). The boxes, the junction box and the cable route always draw.
+    var boxLabels = true
+    /// With `boxLabels` off, the hovered box whose card draws in the `.all` layer (while the camera
+    /// moves the scene redraws every frame, so the card is drawn with it instead of as an overlay).
+    var hoverBox: Int?
 
     static let R = 10.5
     /// Space taken by the overlay plates (time at top-left, legend at bottom-left), incl. their inset.
@@ -395,6 +402,10 @@ struct RoofRenderer {
     }
 
     func draw(_ ctx: inout GraphicsContext) {
+        if case .boxLabel(let i) = layer {
+            for it in boxLabelLayout() where it.index == i { drawBoxLabel(&ctx, it) }
+            return
+        }
         if layer == .dynamic {
             drawScanRing(&ctx)
             drawSunGlow(&ctx)
@@ -638,26 +649,41 @@ struct RoofRenderer {
         default: V3(x: -1, y: 0, z: 0) }
     }
 
+    /// One wall box's text card: lines (plain text, so they can be measured without a context),
+    /// the leader's anchor on the box and the card's place in the column.
+    struct BoxLabel {
+        struct Line { var text: String; var size: CGFloat; var weight: Font.Weight = .regular; var mono = false; var color: Color }
+        var index: Int
+        var anchor: CGPoint
+        var lines: [Line]
+        var color: Color
+        var rect: CGRect
+    }
+
+    static func width(_ l: BoxLabel.Line) -> CGFloat {
+        let w: NSFont.Weight = l.weight == .semibold ? .semibold : l.weight == .medium ? .medium : .regular
+        let font = l.mono ? NSFont.monospacedSystemFont(ofSize: l.size, weight: w) : NSFont.systemFont(ofSize: l.size, weight: w)
+        return ceil((l.text as NSString).size(withAttributes: [.font: font]).width)
+    }
+
     /// Wall box labels as a leader-line column to the left of the boxes (on screen): sorted by the
     /// anchors' screen y, stacked 5 pt apart, kept inside the canvas — they never overlap, at any angle.
-    func drawBoxLabels(_ ctx: inout GraphicsContext) {
-        struct Item { var anchor: CGPoint; var lines: [Text]; var color: Color; var size: CGSize }
-        var items: [Item] = geo.boxes.map { b in
+    /// Every card keeps its place whether the others are shown or not.
+    func boxLabelLayout() -> [BoxLabel] {
+        var items: [BoxLabel] = geo.boxes.enumerated().map { i, b in
             let isPVS = b.kind == "pvs6"
-            let lines: [Text] = (isPVS
-                ? [Text(L("roof.pvs6")).font(.system(size: 10.5, weight: .semibold)).foregroundColor(pal.purple),
-                   Text(String(format: L("roof.pvs6.monitor"), frame.totalKW.fixed(2))).font(.system(size: 9, design: .monospaced))
-                       .foregroundColor(pal.text.opacity(0.85))]
-                : [Text(LD("roof.box." + b.kind)).font(.system(size: 9.5, weight: .medium)).foregroundColor(pal.goldBright)])
-                + b.note.map { Text($0).font(.system(size: 8.5, design: .monospaced)).foregroundColor(pal.text.opacity(0.75)) }
-            let w = lines.map { ctx.resolve($0).measure(in: CGSize(width: 400, height: 40)).width }.max() ?? 40
-            return Item(anchor: p(b.center + outward(b) * b.halfOut), lines: lines, color: isPVS ? pal.purple : pal.goldBright,
-                        size: CGSize(width: w + 20, height: CGFloat(lines.count) * 12 + 6))
+            let lines: [BoxLabel.Line] = (isPVS
+                ? [.init(text: L("roof.pvs6"), size: 10.5, weight: .semibold, color: pal.purple),
+                   .init(text: String(format: L("roof.pvs6.monitor"), frame.totalKW.fixed(2)), size: 9, mono: true, color: pal.text.opacity(0.85))]
+                : [.init(text: LD("roof.box." + b.kind), size: 9.5, weight: .medium, color: pal.goldBright)])
+                + b.note.map { .init(text: $0, size: 8.5, mono: true, color: pal.text.opacity(0.75)) }
+            let w = lines.map(Self.width).max() ?? 40
+            return BoxLabel(index: i, anchor: p(b.center + outward(b) * b.halfOut), lines: lines, color: isPVS ? pal.purple : pal.goldBright,
+                            rect: CGRect(x: 0, y: 0, width: w + 20, height: CGFloat(lines.count) * 12 + 6))
         }
-        drawJunctionBox(&ctx)
-        guard !items.isEmpty else { drawTrunkLabel(&ctx, avoiding: []); return }
+        guard !items.isEmpty else { return [] }
         items.sort { $0.anchor.y < $1.anchor.y }
-        let widest = items.map(\.size.width).max() ?? 0
+        let widest = items.map(\.rect.width).max() ?? 0
         let colRight = max(widest + 4, (items.map(\.anchor.x).min() ?? 0) - 38)
         // Keep the column on the canvas and clear of the overlays (time plate top-left, legend bottom-left).
         let colLeft = colRight - widest
@@ -666,24 +692,52 @@ struct RoofRenderer {
         var ys: [CGFloat] = []
         var next: CGFloat = top
         for it in items {
-            let y = max(next, it.anchor.y - it.size.height / 2)
-            ys.append(y); next = y + it.size.height + 5
+            let y = max(next, it.anchor.y - it.rect.height / 2)
+            ys.append(y); next = y + it.rect.height + 5
         }
-        let overflow = (ys.last ?? 0) + (items.last?.size.height ?? 0) - bottom
+        let overflow = (ys.last ?? 0) + (items.last?.rect.height ?? 0) - bottom
         if overflow > 0 { ys = ys.map { max(top, $0 - overflow) } }
-        var column: [CGRect] = []
-        for (it, y) in zip(items, ys) {
-            let rect = CGRect(x: colRight - it.size.width, y: y, width: it.size.width, height: it.size.height)
-            column.append(rect)
-            var lead = Path(); lead.move(to: CGPoint(x: rect.maxX, y: rect.midY)); lead.addLine(to: it.anchor)
-            ctx.stroke(lead, with: .color(it.color.opacity(0.7)), lineWidth: 0.8)
-            ctx.fill(Path(ellipseIn: CGRect(x: it.anchor.x - 2, y: it.anchor.y - 2, width: 4, height: 4)), with: .color(it.color))
-            let plate = Path(roundedRect: rect, cornerRadius: 5)
-            ctx.fill(plate, with: .color(pal.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.7)))
-            ctx.stroke(plate, with: .color(it.color.opacity(0.8)), lineWidth: 0.8)
-            for (k, line) in it.lines.enumerated() { ctx.draw(line, at: CGPoint(x: rect.midX, y: rect.minY + 9 + CGFloat(k) * 12)) }
+        for k in items.indices {
+            items[k].rect.origin = CGPoint(x: colRight - items[k].rect.width, y: ys[k])
         }
-        drawTrunkLabel(&ctx, avoiding: column)
+        return items
+    }
+
+    func drawBoxLabel(_ ctx: inout GraphicsContext, _ it: BoxLabel) {
+        let rect = it.rect
+        var lead = Path(); lead.move(to: CGPoint(x: rect.maxX, y: rect.midY)); lead.addLine(to: it.anchor)
+        ctx.stroke(lead, with: .color(it.color.opacity(0.7)), lineWidth: 0.8)
+        ctx.fill(Path(ellipseIn: CGRect(x: it.anchor.x - 2, y: it.anchor.y - 2, width: 4, height: 4)), with: .color(it.color))
+        let plate = Path(roundedRect: rect, cornerRadius: 5)
+        ctx.fill(plate, with: .color(pal.dark ? Color.black.opacity(0.45) : Color.white.opacity(0.7)))
+        ctx.stroke(plate, with: .color(it.color.opacity(0.8)), lineWidth: 0.8)
+        for (k, l) in it.lines.enumerated() {
+            let font: Font = l.mono ? .system(size: l.size, weight: l.weight, design: .monospaced) : .system(size: l.size, weight: l.weight)
+            ctx.draw(Text(l.text).font(font).foregroundColor(l.color), at: CGPoint(x: rect.midX, y: rect.minY + 9 + CGFloat(k) * 12))
+        }
+    }
+
+    func drawBoxLabels(_ ctx: inout GraphicsContext) {
+        drawJunctionBox(&ctx)
+        let items = boxLabelLayout().filter { boxLabels || (layer == .all && $0.index == hoverBox) }
+        for it in items { drawBoxLabel(&ctx, it) }
+        drawTrunkLabel(&ctx, avoiding: items.map(\.rect))
+    }
+
+    /// The wall box under the pointer, for the hover cards: each box's screen outline grown by 12 pt;
+    /// the one showing (`current`) also keeps the space out to its card, so moving onto the card does
+    /// not hide it. The nearest box wins where grown outlines overlap.
+    func boxHover(_ point: CGPoint, current: Int?) -> Int? {
+        func outline(_ i: Int) -> CGRect {
+            let pts = geo.boxes[i].faces.flatMap { $0 }.map(p)
+            let xs = pts.map(\.x), ys = pts.map(\.y)
+            return CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0),
+                          height: (ys.max() ?? 0) - (ys.min() ?? 0)).insetBy(dx: -12, dy: -12)
+        }
+        if let c = current, geo.boxes.indices.contains(c), let card = boxLabelLayout().first(where: { $0.index == c }),
+           outline(c).union(card.rect.insetBy(dx: -8, dy: -8)).contains(point) { return c }
+        return geo.boxes.indices.filter { outline($0).contains(point) }
+            .min { hypot(outline($0).midX - point.x, outline($0).midY - point.y) < hypot(outline($1).midX - point.x, outline($1).midY - point.y) }
     }
 
     /// "→ House / grid" at the end of the trunk, a little north; moved clear of the label column.

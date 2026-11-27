@@ -12743,6 +12743,40 @@
           }
         }
       }
+    },
+    "roof.deviceLabels": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备说明"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device labels"
+          }
+        }
+      }
+    },
+    "roof.deviceLabels.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开：外墙设备的说明卡片一直显示。关闭：鼠标停在某个设备上时才显示它的卡片。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On: the wall equipment cards always show. Off: a device's card shows only while the pointer is on that device."
+          }
+        }
+      }
     }
   }
 }
