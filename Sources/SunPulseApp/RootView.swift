@@ -363,6 +363,40 @@ enum ScreenshotDemo {
         false
         #endif
     }
+
+    /// `-SunPulseCaptureTo /path.png`: the app draws its own main window into that PNG (2×, no
+    /// metadata) after `-SunPulseCaptureDelay` seconds (default 12) and quits. Offscreen
+    /// drawing cannot show the window-server glass, so the capture uses the opaque look.
+    static var captureTo: String? {
+        #if DEBUG || SUNPULSE_DEV
+        isOn ? UserDefaults.standard.string(forKey: "SunPulseCaptureTo") : nil
+        #else
+        nil
+        #endif
+    }
+    static var capturing: Bool { captureTo != nil }
+
+    @MainActor static func captureIfRequested() {
+        guard let out = captureTo else { return }
+        let d = UserDefaults.standard
+        let delay = d.double(forKey: "SunPulseCaptureDelay") > 0 ? d.double(forKey: "SunPulseCaptureDelay") : 12
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            guard let w = MainWindow.current else { return }
+            let size = (d.string(forKey: "SunPulseCaptureSize") ?? "1280x800").split(separator: "x").compactMap { Double($0) }
+            if size.count == 2 { w.setContentSize(NSSize(width: size[0], height: size[1])) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            if let w = MainWindow.current, let view = w.contentView?.superview ?? w.contentView,
+               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2),
+                                          pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+                rep.size = view.bounds.size // 2× pixels, as on a Retina display
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+            }
+            NSApp.terminate(nil)
+        }
+    }
 }
 
 /// Permanent orange strip whenever the numbers are not from the user's device.

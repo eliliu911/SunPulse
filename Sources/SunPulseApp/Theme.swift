@@ -111,7 +111,7 @@ struct GlassReader: DynamicProperty {
     /// System Increase Contrast: stronger card borders.
     var increasedContrast: Bool { contrast == .increased }
     var active: Bool {
-        guard !reduceTransparency else { return false }
+        guard !reduceTransparency, !ScreenshotDemo.capturing else { return false }
         if #available(macOS 26.0, *) { return true } else { return false }
     }
 }

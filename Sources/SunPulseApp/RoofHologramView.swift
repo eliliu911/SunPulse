@@ -303,33 +303,35 @@ struct RoofHologramCard: View {
         func watts(_ serials: [String]) -> Double { serials.reduce(0) { $0 + (frame.kW[$1] ?? 0) } * 1000 }
         let high = model.orientations.filter { !$0.confirmed && model.confidence($0) >= 0.9 }.count
         return VStack(alignment: .leading, spacing: 12) {
-            // Circuits
-            VStack(alignment: .leading, spacing: 10) {
-                SubCardTitle(text: L("roof.circuit"))
-                ForEach(Array(geo.circuits.enumerated()), id: \.element.name) { i, c in
-                    let w = watts(c.serials)
-                    if i > 0 { Rectangle().fill(T.stroke).frame(height: 0.5) }
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(String(format: L("roof.circuit.name"), c.name)).font(.system(size: 12.5, weight: .semibold))
-                            if c.inferred { OutlineTag(text: L("roof.inferred")) }
-                            Spacer(minLength: 4)
-                            Text(frame.night ? "—" : "\(Int(w.rounded()))").font(T.mono(17, .semibold)).foregroundStyle(T.solar)
-                            + Text(frame.night ? "" : " W").font(T.mono(10)).foregroundStyle(T.text3)
-                        }
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(c.arrays.joined(separator: " → ")).font(T.mono(9.5)).foregroundStyle(T.text2)
-                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 6)
-                            Text(String(format: L("roof.circuit.panels"), c.serials.count) + " · " + (w / geo.acVolts).fixed(2) + " A")
-                                .font(T.mono(9.5)).foregroundStyle(T.text2).fixedSize()
+            // Circuits (only when the layout has them)
+            if !geo.circuits.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SubCardTitle(text: L("roof.circuit"))
+                    ForEach(Array(geo.circuits.enumerated()), id: \.element.name) { i, c in
+                        let w = watts(c.serials)
+                        if i > 0 { Rectangle().fill(T.stroke).frame(height: 0.5) }
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(String(format: L("roof.circuit.name"), c.name)).font(.system(size: 12.5, weight: .semibold))
+                                if c.inferred { OutlineTag(text: L("roof.inferred")) }
+                                Spacer(minLength: 4)
+                                Text(frame.night ? "—" : "\(Int(w.rounded()))").font(T.mono(17, .semibold)).foregroundStyle(T.solar)
+                                + Text(frame.night ? "" : " W").font(T.mono(10)).foregroundStyle(T.text3)
+                            }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(c.arrays.joined(separator: " → ")).font(T.mono(9.5)).foregroundStyle(T.text2)
+                                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 6)
+                                Text(String(format: L("roof.circuit.panels"), c.serials.count) + " · " + (w / geo.acVolts).fixed(2) + " A")
+                                    .font(T.mono(9.5)).foregroundStyle(T.text2).fixedSize()
+                            }
                         }
                     }
+                    Text(L("roof.circuit.source")).font(.system(size: 9.5)).foregroundStyle(T.text3)
+                        .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(L("roof.circuit.source")).font(.system(size: 9.5)).foregroundStyle(T.text3)
-                    .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
+                .subCard()
             }
-            .subCard()
             // Array summary table
             VStack(alignment: .leading, spacing: 8) {
                 SubCardTitle(text: L("roof.arrays"))

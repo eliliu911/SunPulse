@@ -31,6 +31,19 @@ Current version: see [`VERSION`](VERSION) and [`CHANGELOG.md`](CHANGELOG.md) (0.
 - **Liquid Glass look.** On macOS 26 and later the window is translucent, and cards, banners and buttons use system glass. Menus and date choices use the borderless System Settings style. The app follows the system's Reduce Transparency setting (opaque look) and Increase Contrast setting (stronger borders).
 - **Languages.** English and Simplified Chinese. The app follows the system language, or you can choose one in Settings.
 
+## Screenshots
+
+All screenshots show a made-up demo site (simulated data, fake serials shown masked, gateway `pvs6.local`). They were drawn by the app itself, so the window's Liquid Glass translucency is not visible in them.
+
+| | |
+| --- | --- |
+| ![Overview](docs/screenshots/overview-en.png) | ![Panels](docs/screenshots/panels-en.png) |
+| **Overview**: live power, energy flow, self-consumption and self-sufficiency, and the day timeline | **Panels**: every panel with its readings, and the inspector for one panel |
+| ![Roof hologram](docs/screenshots/roof-en.png) | ![Alerts](docs/screenshots/alerts-en.png) |
+| **Roof hologram**: panels in their slots coloured by output, the sun's path, array summary and the moon | **Alerts**: open alerts, history filters with borderless menus and dates, and CSV export |
+| ![Gateway & meters](docs/screenshots/gateway-en.png) | ![Settings](docs/screenshots/settings-en.png) |
+| **Gateway & meters**: PVS6 health, flash wear, clock offset, the hourly health record and both meters | **Settings**: device, polling and the local API, in the System Settings style |
+
 ## Requirements
 
 - macOS 14 or later. The Liquid Glass look needs macOS 26; older systems use a material look.

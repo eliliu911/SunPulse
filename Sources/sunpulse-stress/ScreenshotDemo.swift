@@ -1,5 +1,5 @@
-// Screenshot demo (debug builds only): a made-up site — generic city, fake serials, documentation
-// LAN address — behind a mock PVS6, with two weeks of simulated history, then live data.
+// Screenshot demo (debug builds only): a made-up site — generic sun position, fake serials, a
+// `.local` gateway name, a generic hip roof — behind a mock PVS6, with two weeks of simulated history, then live data.
 //   swift run sunpulse-stress --screenshot 18788
 // and start the Dev app with `-SunPulseScreenshotDemo YES` (it then opens the same
 // "SunPulse Demo" folder and hides the demo / update banners). Nothing here is real data.
@@ -13,11 +13,12 @@ import SunPulseStore
 /// The simulated site. Everything is a pure function of time, except the lifetime counters,
 /// which integrate power minute by minute.
 enum SimSite {
-    /// A generic, well-known city; pick one where it is around midday when you take the shots.
-    static let latitude = -33.87, longitude = 151.21        // Sydney
+    /// Sun position only (no city is stored or shown); pick a place where it is around midday when
+    /// you take the shots.
+    static let latitude = -33.9, longitude = 151.2
     static let timeZone = TimeZone(identifier: "Australia/Sydney")!
-    static let host = "192.168.1.10"
-    static let gatewaySerial = "ZT00000000000TEST00"
+    static let host = "pvs6.local"
+    static let gatewaySerial = "DEMO000000000000"
     static let nameplateKW = 0.327
 
     struct Panel { var serial: String; var group: Int; var factor: Double }
@@ -33,7 +34,7 @@ enum SimSite {
                 // Small panel-to-panel spread; one west panel a little shaded in the afternoon.
                 let spread = [1.0, 0.962, 1.021, 0.984, 0.947, 1.008, 0.975, 1.03, 0.958, 0.993, 1.014, 0.969][(i * 7 + g * 3) % 12]
                 let shaded = g == 1 && i == 5
-                out.append(Panel(serial: String(format: "ZT00000000000TEST%02d", n), group: g, factor: shaded ? 0.86 : spread))
+                out.append(Panel(serial: String(format: "DEMO0000000000%02d", n), group: g, factor: shaded ? 0.86 : spread))
                 n += 1
             }
         }
@@ -184,6 +185,36 @@ final class ScreenshotPVS: URLProtocol, @unchecked Sendable {
     }
 }
 
+/// A generic hip roof (16 × 10 m, ridge east–west) with the demo's three arrays, written as the
+/// roof seeds the app imports on first launch. Nothing here is a real house.
+func writeDemoRoof(to folder: URL) throws {
+    let s = 20.0, o = 200.0
+    func P(_ x: Double, _ y: Double) -> [Double] { [o + x * s, o - y * s] }
+    let north = [3.55, 1.85].flatMap { y in stride(from: -3.45, through: 3.46, by: 1.15).map { P($0, y) } }
+    let west = [-6.15, -4.75].flatMap { x in [-1.1, 0, 1.1].map { P(x, $0) } }
+    let east = [4.85, 6.2].flatMap { x in [-0.55, 0.55].map { P(x, $0) } }
+    let layout: [String: Any] = [
+        "version": 1, "origin": [o, o], "pixelsPerMeter": s,
+        "outline": [P(-8, 5), P(8, 5), P(8, -5), P(-8, -5)],
+        "ridges": [["from": P(-4, 0), "to": P(4, 0)]],
+        "eaveHeight": 3.0, "ridgeHeight": 5.2, "panelBaseHeight": 3.3, "panelLength": 1.56, "panelWidth": 1.05,
+        "tilt": SimSite.tilt,
+        "arrays": [["group": "North", "azimuth": 0, "slots": north],
+                   ["group": "West", "azimuth": 270, "slots": west],
+                   ["group": "East", "azimuth": 90, "slots": east]],
+    ]
+    try JSONSerialization.data(withJSONObject: layout, options: [.prettyPrinted, .sortedKeys])
+        .write(to: folder.appendingPathComponent("roof-layout.json"))
+    var next = [0, 0, 0]
+    let p: [[Double]] = [[0, 0, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0]] // [south, west, east, north]
+    let entries: [[String: Any]] = SimSite.panels.map { panel in
+        defer { next[panel.group] += 1 }
+        return ["serial": panel.serial, "p": p[panel.group], "array": SimSite.groups[panel.group].name, "slot": next[panel.group]]
+    }
+    try JSONSerialization.data(withJSONObject: ["source": "screenshot-demo", "panels": entries], options: [.prettyPrinted, .sortedKeys])
+        .write(to: folder.appendingPathComponent("panel-orientation.json"))
+}
+
 /// Creates the demo database (fresh), seeds the site, backfills `days` days and serves the API.
 func runScreenshotDemo(port: Int, days: Int = 14) async throws {
     setvbuf(stdout, nil, _IOLBF, 0) // progress lines show up when piped
@@ -197,10 +228,11 @@ func runScreenshotDemo(port: Int, days: Int = 14) async throws {
     try db.setSettings([
         K.host: SimSite.host, K.passwordSet: "1", K.tokenSet: "1", K.apiPort: String(port),
         K.ratedKW: "7.848", K.latitude: String(SimSite.latitude), K.longitude: String(SimSite.longitude),
-        K.timeZone: SimSite.timeZone.identifier, K.locationSource: "city", K.locationCity: "Sydney",
+        K.timeZone: SimSite.timeZone.identifier, K.locationSource: "manual",
         K.panelNameplateW: "327", K.panelModel: "SPR-E20-327-E-AC",
         K.importedConfig: "1", K.importedApp: "1", K.importedSeed: "screenshot-demo",
     ])
+    try writeDemoRoof(to: folder)
     var groupIDs: [Int64] = []
     for g in SimSite.groups {
         groupIDs.append(try db.addPanelGroup(name: g.name, orientation: g.orientation, azimuth: g.azimuth,

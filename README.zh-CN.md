@@ -35,6 +35,19 @@ SunPower PVS6 光伏网关的本地只读监控：一个原生 macOS App、一�
 - **Liquid Glass 外观。** macOS 26 起窗口半透明，卡片、提示条和按钮使用系统玻璃材质。弹出菜单和日期选择采用“系统设置”式的无边框样式。App 跟随系统的“减少透明度”（改用不透明外观）和“增强对比度”（边框更明显）设置。
 - **语言。** 英文和简体中文。默认跟随系统，也可以在设置里选择。
 
+## 截图
+
+所有截图都来自虚构的演示站点（模拟数据、假序列号且已遮蔽、网关地址为 `pvs6.local`）。截图由 App 自己绘制，因此看不到窗口的 Liquid Glass 半透明效果。
+
+| | |
+| --- | --- |
+| ![总览](docs/screenshots/overview-zh.png) | ![面板](docs/screenshots/panels-zh.png) |
+| **总览**：实时功率、能量流、自用率与自给率，以及当日时间轴 | **面板**：每块面板的读数，以及单块面板的详情 |
+| ![屋顶全息图](docs/screenshots/roof-zh.png) | ![预警](docs/screenshots/alerts-zh.png) |
+| **屋顶全息图**：面板按实际位置排列、按发电着色，太阳轨迹、阵列汇总和月亮 | **预警**：当前预警、无边框菜单和日期的历史筛选、导出 CSV |
+| ![网关与电表](docs/screenshots/gateway-zh.png) | ![设置](docs/screenshots/settings-zh.png) |
+| **网关与电表**：PVS6 状态、闪存磨损、时钟偏差、每小时健康记录和两块电表 | **设置**：设备、采集间隔和本地 API，采用“系统设置”的样式 |
+
 ## 系统要求
 
 - macOS 14 或更高。Liquid Glass 外观需要 macOS 26，更早的系统使用材质外观。

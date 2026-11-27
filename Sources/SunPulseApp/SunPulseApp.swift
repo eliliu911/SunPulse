@@ -105,7 +105,7 @@ struct SunPulseApp: App {
                 .environment(model)
                 .environment(service)
                 .environment(updater)
-                .task { startBackground() }
+                .task { startBackground(); ScreenshotDemo.captureIfRequested() }
                 // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
                 .frame(minWidth: 900, minHeight: 548)
         }

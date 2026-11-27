@@ -25,7 +25,8 @@ struct AlertsPage: View {
         let open = AlertPresentation.ordered(center.openAlerts)
         Form {
             Section { } header: { PageHeader(subtitle: nil) }
-            Section { NotificationPermissionCard() }
+            // README screenshots: the permission card shows this Mac's own notification state.
+            if !ScreenshotDemo.isOn { Section { NotificationPermissionCard() } }
             Section {
                 if open.isEmpty {
                     Label { Text(L("alerts.empty")).foregroundStyle(.secondary) } icon: {

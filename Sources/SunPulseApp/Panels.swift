@@ -300,10 +300,11 @@ struct PanelsPage: View {
         let s = model.panelSummary
         HStack(spacing: 0) {
             Page(header: nil) {
-                miniCards(s)
-                AssignmentCard()
-                RoofHologramCard()
-                table(s)
+                switch Self.devOrder {
+                case "hologram": RoofHologramCard(); miniCards(s); AssignmentCard(); table(s)
+                case "table": miniCards(s); table(s); AssignmentCard(); RoofHologramCard()
+                default: miniCards(s); AssignmentCard(); RoofHologramCard(); table(s)
+                }
             }
             if let sel = model.selectedPanel, let p = s.panels.first(where: { $0.id == sel }) {
                 Divider().overlay(T.stroke)
@@ -311,6 +312,15 @@ struct PanelsPage: View {
                     .transition(.move(edge: .trailing))
             }
         }
+    }
+
+    /// Dev screenshots: `-SunPulsePanelsFirst hologram|table` puts that card on top.
+    static var devOrder: String {
+        #if DEBUG || SUNPULSE_DEV
+        UserDefaults.standard.string(forKey: "SunPulsePanelsFirst") ?? ""
+        #else
+        ""
+        #endif
     }
 
     func miniCards(_ s: PanelSummary) -> some View {
@@ -407,7 +417,7 @@ struct PanelsPage: View {
                 TableColumn(L("panels.col.status"), value: \Row.status) { r in
                     HStack(spacing: 5) { Circle().fill(r.info.status.color).frame(width: 6, height: 6); Text(r.info.status.title) }
                 }.width(70).customizationID("status")
-                TableColumn(L("panels.serial"), value: \Row.serial) { r in Text(r.serial).font(T.mono(11)).textSelection(.enabled) }
+                TableColumn(L("panels.serial"), value: \Row.serial) { r in Text(ScreenshotDemo.isOn ? ConnectionTest.mask(r.serial) : r.serial).font(T.mono(11)).textSelection(.enabled) }
                     .width(min: 90, ideal: 130).customizationID("serial").defaultVisibility(.hidden)
                 }
             }
@@ -587,7 +597,8 @@ struct PanelInspector: View {
         GridRow(alignment: .firstTextBaseline) {
             Text(L("panels.serial")).font(.system(size: 11)).foregroundStyle(T.text2)
             HStack(spacing: 6) {
-                Text(serial).font(T.mono(11)).foregroundStyle(T.text).textSelection(.enabled)
+                // README screenshots show even the made-up serials masked.
+                Text(ScreenshotDemo.isOn ? ConnectionTest.mask(serial) : serial).font(T.mono(11)).foregroundStyle(T.text).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
                     NSPasteboard.general.clearContents()
