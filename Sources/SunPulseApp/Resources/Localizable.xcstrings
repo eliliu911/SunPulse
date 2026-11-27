@@ -12624,6 +12624,125 @@
           }
         }
       }
+    },
+    "roof.slot.confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认槽位"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm slot"
+          }
+        }
+      }
+    },
+    "roof.slot.unconfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销槽位确认"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unconfirm slot"
+          }
+        }
+      }
+    },
+    "roof.slot.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "roof.slot.confirm.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认这块面板的槽位？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm this panel's slot?"
+          }
+        }
+      }
+    },
+    "roof.slot.unconfirm.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销槽位确认？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unconfirm this slot?"
+          }
+        }
+      }
+    },
+    "roof.slot.confirm.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 将标为确认位于 %2$@ 槽 #%3$d。只改这一块面板，可以随时撤销。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ will be marked as confirmed in %2$@ slot #%3$d. Only this panel changes, and you can undo it at any time."
+          }
+        }
+      }
+    },
+    "roof.slot.unconfirm.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 仍留在 %2$@ 槽 #%3$d，但槽位改回推测。朝向和阵列仍保持已确认。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ stays in %2$@ slot #%3$d, but the slot goes back to inferred. Its facing and array stay confirmed."
+          }
+        }
+      }
     }
   }
 }

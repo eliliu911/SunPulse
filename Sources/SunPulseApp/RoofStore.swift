@@ -102,6 +102,19 @@ extension AppModel {
         commit(orientations.map { o in var o = o; if o.serial == serial { o.confirmed = true }; return o })
     }
 
+    /// Confirms (or undoes) this panel's slot only; the row records "用户确认" / "用户撤销槽位确认"
+    /// with the local time (stored data, not UI text).
+    func setSlotConfirmed(_ serial: String, _ on: Bool) {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = siteTimeZone; f.dateFormat = "yyyy-MM-dd HH:mm"
+        let source = (on ? "用户确认 " : "用户撤销槽位确认 ") + f.string(from: Date())
+        site.setSlotConfirmed(serial, on, source: source)
+        orientations = site.orientations
+    }
+
+    /// The slot can be confirmed: the panel has an array and a slot that exist in the layout.
+    func canConfirmSlot(_ o: PanelOrientation) -> Bool { o.settingSlotConfirmed(true, layout: roofLayout) != nil }
+
     /// Moves the panel to `array`: it swaps places with the least likely unconfirmed panel there and
     /// is then confirmed.
     func movePanel(_ serial: String, to array: String) {

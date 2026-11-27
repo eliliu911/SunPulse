@@ -53,6 +53,35 @@ extension SunPulseDatabase {
         }
     }
 
+    /// Confirms (or undoes the confirmation of) one panel's slot, in one transaction that touches
+    /// only that row: `source` and `updated` record who and when. A confirmed panel joins the panel
+    /// group of its array. Returns false (nothing written) when the serial is unknown, the slot is
+    /// not in the stored layout, or the row already is in that state.
+    @discardableResult
+    public func setSlotConfirmed(serial: String, _ on: Bool, source: String, now: Date = Date()) throws -> Bool {
+        let ts = Int64(now.timeIntervalSince1970)
+        return try writer.write { db in
+            guard let r = try Row.fetchOne(db, sql: "SELECT * FROM panel_orientation WHERE serial = ?", arguments: [serial]) else { return false }
+            let layout = try String.fetchOne(db, sql: "SELECT json FROM roof_layout WHERE id = 1")
+                .flatMap { try? JSONDecoder().decode(RoofLayout.self, from: Data($0.utf8)) }
+            guard let o = Self.orientation(r).settingSlotConfirmed(on, layout: layout) else { return false }
+            try db.execute(sql: """
+                UPDATE panel_orientation SET confirmed = ?, slot_confirmed = ?, array_confirmed = ?, source = ?, updated = ?
+                WHERE serial = ?
+                """, arguments: [o.confirmed ? 1 : 0, o.slotConfirmed ? 1 : 0, o.arrayConfirmed ? 1 : 0, source, ts, serial])
+            if on, let g = try Row.fetchAll(db, sql: "SELECT id, name FROM panel_group ORDER BY position, id")
+                .first(where: { ($0["name"] as String).hasPrefix(o.array) }) {
+                try db.execute(sql: "UPDATE device SET roof = ? WHERE serial = ? AND type = 'inverter'",
+                               arguments: [String(g["id"] as Int64), serial])
+            }
+            try db.execute(sql: """
+                INSERT INTO setting (key, value, updated_at) VALUES ('_revision', '1', ?)
+                ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at
+                """, arguments: [ts])
+            return true
+        }
+    }
+
     public enum CorrectionOutcome: Equatable, Sendable { case applied, alreadyApplied, refused(String) }
 
     /// Applies a user-confirmed correction once, in one transaction: moves and confirms the named

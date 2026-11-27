@@ -1,4 +1,5 @@
 import XCTest
+import GRDB
 import SunPulseKit
 @testable import SunPulseStore
 
@@ -118,5 +119,52 @@ final class RoofStoreTests: XCTestCase {
         XCTAssertEqual(try db.applyPanelCorrection(c, layout: layout), .refused("unknown panel …Q"))
         XCTAssertNil(try db.settings()["roof.correction.bad"])
         XCTAssertFalse(try db.panelOrientations()[0].confirmed)
+    }
+
+    func testSlotConfirmationTouchesOnlyThatPanel() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                arrays: [.init(group: "AR-03", azimuth: 270, slots: [.init(1, 1), .init(2, 2)])])
+        try db.setRoofLayout(layout)
+        let west = try db.addPanelGroup(name: "AR-03 西", orientation: "W")
+        try db.writer.write { d in
+            for s in ["WA", "WB"] { try SunPulseDatabase.touchDevice(d, serial: s, type: "inverter", kind: nil, model: nil, ts: 1) }
+        }
+        try db.setPanelOrientations([
+            PanelOrientation(serial: "WA", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 0, confirmed: true, arrayConfirmed: true,
+                             slotBasis: PanelOrientation.SlotBasis.shadeGeometry),
+            PanelOrientation(serial: "WB", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 1, confirmed: true, arrayConfirmed: true,
+                             slotBasis: PanelOrientation.SlotBasis.shadeGeometry),
+            PanelOrientation(serial: "XX", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 7)], // slot not in the layout
+            source: "inferred", now: Date(timeIntervalSince1970: 100))
+        let before = try db.panelOrientations()
+        let rev = try db.settingsRevision()
+
+        XCTAssertTrue(try db.setSlotConfirmed(serial: "WA", true, source: "用户确认 2026-11-27 10:15", now: Date(timeIntervalSince1970: 200)))
+        var rows = try db.panelOrientations()
+        XCTAssertTrue(rows[0].slotConfirmed)
+        XCTAssertEqual(rows[0].slot, 0)
+        XCTAssertEqual(rows[0].slotBasis, PanelOrientation.SlotBasis.shadeGeometry) // kept for an undo
+        XCTAssertEqual(Array(rows[1...]), Array(before[1...]))                      // nothing else moved
+        let meta = try db.writer.read { try Row.fetchAll($0, sql: "SELECT source, updated FROM panel_orientation ORDER BY serial") }
+        XCTAssertEqual(meta.map { $0["source"] as String }, ["用户确认 2026-11-27 10:15", "inferred", "inferred"])
+        XCTAssertEqual(meta.map { $0["updated"] as Int64 }, [200, 100, 100])
+        XCTAssertEqual(try db.writer.read { try String.fetchOne($0, sql: "SELECT roof FROM device WHERE serial = 'WA'") }, String(west.id))
+        XCTAssertGreaterThan(try db.settingsRevision(), rev)
+
+        // Again, an unknown serial, or a slot outside the layout: nothing is written.
+        XCTAssertFalse(try db.setSlotConfirmed(serial: "WA", true, source: "x"))
+        XCTAssertFalse(try db.setSlotConfirmed(serial: "NOPE", true, source: "x"))
+        XCTAssertFalse(try db.setSlotConfirmed(serial: "XX", true, source: "x"))
+        XCTAssertFalse(try db.setSlotConfirmed(serial: "WB", false, source: "x")) // not confirmed yet
+
+        // Undo: back to inferred; facing and array stay confirmed.
+        XCTAssertTrue(try db.setSlotConfirmed(serial: "WA", false, source: "用户撤销槽位确认 2026-11-27 10:16"))
+        rows = try db.panelOrientations()
+        XCTAssertFalse(rows[0].slotConfirmed)
+        XCTAssertTrue(rows[0].confirmed && rows[0].arrayConfirmed)
+        XCTAssertEqual(rows[0].slotBasis, PanelOrientation.SlotBasis.shadeGeometry)
+        XCTAssertEqual(Array(rows[1...]), Array(before[1...]))
     }
 }

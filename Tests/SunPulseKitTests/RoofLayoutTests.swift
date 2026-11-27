@@ -202,4 +202,27 @@ final class RoofLayoutTests: XCTestCase {
         let f = try JSONDecoder().decode(PanelCorrections.self, from: Data(json.utf8))
         XCTAssertEqual(f.corrections[0].panels, [.init(serial: "A", array: "S", slot: 0)])
     }
+
+    func testSettingSlotConfirmed() {
+        let layout = RoofLayout(origin: .init(0, 0), pixelsPerMeter: 20, outline: [], ridges: [], eaveHeight: 2.8, ridgeHeight: 3.6,
+                                panelBaseHeight: 3, panelLength: 1.6, panelWidth: 1, tilt: 18,
+                                arrays: [.init(group: "AR-03", azimuth: 270, slots: [.init(1, 1)])])
+        let o = PanelOrientation(serial: "A", probabilities: [0, 1, 0, 0], array: "AR-03", slot: 0, slotBasis: "shading")
+        let c = o.settingSlotConfirmed(true, layout: layout)
+        XCTAssertEqual(c?.slotConfirmed, true)
+        XCTAssertEqual(c?.confirmed, true)
+        XCTAssertEqual(c?.arrayConfirmed, true)
+        XCTAssertEqual(c?.slot, 0)
+        XCTAssertNil(c?.settingSlotConfirmed(true, layout: layout))       // already confirmed
+        XCTAssertNil(o.settingSlotConfirmed(false, layout: layout))       // nothing to undo
+        XCTAssertNil(o.settingSlotConfirmed(true, layout: nil))           // no layout
+        var off = o; off.slot = 3
+        XCTAssertNil(off.settingSlotConfirmed(true, layout: layout))      // slot not in the layout
+        var none = o; none.array = ""
+        XCTAssertNil(none.settingSlotConfirmed(true, layout: layout))     // no array
+        let undone = c?.settingSlotConfirmed(false, layout: layout)
+        XCTAssertEqual(undone?.slotConfirmed, false)
+        XCTAssertEqual(undone?.arrayIsConfirmed, true)
+        XCTAssertEqual(undone?.slotBasis, "shading")
+    }
 }

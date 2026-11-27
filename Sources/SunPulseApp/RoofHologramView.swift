@@ -621,6 +621,7 @@ struct PanelOrientationSection: View {
     var serial: String
     var panel: PanelInfo?
     var today: [APIInverterPoint] = []
+    @State private var askSlot = false
 
     var body: some View {
         if let o = model.orientations.first(where: { $0.serial == serial }) {
@@ -711,10 +712,33 @@ struct PanelOrientationSection: View {
                     .buttonStyle(HoloButtonStyle(primary: false))
                     .fixedSize()
                 }
+                // The slot on its own row: only the user can settle it (see `roof.slotOrder`).
+                if model.canConfirmSlot(o) {
+                    Button { askSlot = true } label: {
+                        Label(L("roof.slot.confirm"), systemImage: "mappin.circle.fill")
+                    }
+                    .buttonStyle(HoloButtonStyle(primary: o.confirmed))
+                    .fixedSize()
+                } else if o.slotConfirmed {
+                    Button { askSlot = true } label: {
+                        Label(L("roof.slot.unconfirm"), systemImage: "arrow.uturn.backward.circle")
+                    }
+                    .buttonStyle(HoloButtonStyle(primary: false))
+                    .fixedSize()
+                }
                 Text(L("roof.slotOrder")).font(.system(size: 9.5)).foregroundStyle(T.text3)
                     .lineSpacing(9.5 * 0.5).fixedSize(horizontal: false, vertical: true)
             }
             .subCard()
+            .alert(o.slotConfirmed ? L("roof.slot.unconfirm.title") : L("roof.slot.confirm.title"), isPresented: $askSlot) {
+                Button(o.slotConfirmed ? L("roof.slot.unconfirm") : L("roof.slot.confirm")) {
+                    model.setSlotConfirmed(serial, !o.slotConfirmed)
+                }
+                Button(L("roof.slot.cancel"), role: .cancel) {}
+            } message: {
+                Text(String(format: o.slotConfirmed ? L("roof.slot.unconfirm.message") : L("roof.slot.confirm.message"),
+                            panel?.label ?? "", o.array, o.slot))
+            }
         }
     }
 

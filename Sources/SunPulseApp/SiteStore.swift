@@ -93,6 +93,9 @@ final class SiteStore {
     func updateGroup(_ g: PanelGroup) { write { try $0.updatePanelGroup(g) }; reload(force: true); bump() }
     func deleteGroup(_ id: Int64) { write { try $0.deletePanelGroup(id: id) }; reload(force: true); bump() }
     func assign(_ serials: [String], to group: Int64?) { write { try $0.assignPanels(serials, to: group) }; bump() }
+    func setSlotConfirmed(_ serial: String, _ on: Bool, source: String) {
+        write { try $0.setSlotConfirmed(serial: serial, on, source: source) }; reload(force: true)
+    }
     /// A failed write is kept in `lastError` (shown as a banner) instead of being dropped.
     private func write(_ body: (SunPulseDatabase) throws -> Void) {
         guard let db else { lastError = "database not open"; return }

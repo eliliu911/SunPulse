@@ -167,6 +167,18 @@ public struct PanelOrientation: Codable, Sendable, Equatable, Identifiable {
     }
     public func probability(_ f: Facing) -> Double { f.rawValue < probabilities.count ? probabilities[f.rawValue] : 0 }
 
+    /// This row with its slot confirmed (`true`) or back to inferred (`false`); nil when the slot is
+    /// not in `layout` or nothing would change. A confirmed slot also confirms the facing and the
+    /// array; undoing it keeps both (the array stays the user's word) and the earlier `slotBasis`.
+    public func settingSlotConfirmed(_ on: Bool, layout: RoofLayout?) -> PanelOrientation? {
+        guard !array.isEmpty, let a = layout?.arrays.first(where: { $0.group == array }), a.slots.indices.contains(slot),
+              slotConfirmed != on else { return nil }
+        var o = self
+        o.slotConfirmed = on
+        o.confirmed = true; o.arrayConfirmed = true
+        return o
+    }
+
     /// Moves `serial` into `array` (facing `facing`): it swaps places with the least likely
     /// unconfirmed panel there and is confirmed. nil when there is nothing to swap with.
     public static func moving(_ rows: [PanelOrientation], serial: String, to array: String, facing: Facing) -> [PanelOrientation]? {

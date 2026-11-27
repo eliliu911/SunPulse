@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.11] - 2026-11-26
+
+### 简体中文
+- 屋顶页面板详情新增“确认槽位”：面板已在某个阵列的槽位上、但槽位还是推测时可以点。点后会弹出确认，确认后只改这一块面板：槽位标为“已确认”，朝向和阵列也一并确认，并记下“用户确认”和时间。
+- 已确认槽位的面板显示“撤销槽位确认”：槽位改回推测（保留原来的推测依据），朝向和阵列仍是已确认。
+- 这两个按钮单独一行，不会把“确认朝向”和“改到”挤窄。
+
+### English
+- The panel details on the roof page have a new **Confirm slot** action. It shows when a panel sits in a slot of an array but the slot is only inferred. After you confirm in the alert, only that panel changes: its slot is marked confirmed, its facing and array are confirmed too, and the change is recorded as "user confirmed" with the time.
+- Panels with a confirmed slot show **Unconfirm slot**. It puts the slot back to inferred (keeping what the inference was based on); the facing and array stay confirmed.
+- These actions have their own row, so "Confirm facing" and "Move to" keep their full width.
+
 ## [0.11.10] - 2026-11-26
 
 ### 简体中文
