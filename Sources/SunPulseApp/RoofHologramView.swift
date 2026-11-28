@@ -942,8 +942,9 @@ struct PanelOrientationSection: View {
             Text(L("roof.metric.curve")).font(.system(size: 9.5)).foregroundStyle(T.text3)
             GeometryReader { g in
                 let start = LocalDay.start(Date()).timeIntervalSinceReferenceDate
+                let dayLength = LocalDay.end(Date()).timeIntervalSinceReferenceDate - start
                 let top = max(0.05, today.map(\.kW).max() ?? 0)
-                let pts = today.map { CGPoint(x: g.size.width * ($0.date.timeIntervalSinceReferenceDate - start) / 86_400,
+                let pts = today.map { CGPoint(x: g.size.width * ($0.date.timeIntervalSinceReferenceDate - start) / dayLength,
                                                y: g.size.height * (1 - $0.kW / top)) }
                 let line = Path { p in p.addLines(pts) }
                 let area = Path { p in
@@ -957,7 +958,7 @@ struct PanelOrientationSection: View {
                 if let lo = temps.map(\.1).min(), let hi = temps.map(\.1).max() {
                     let span = max(4, hi - lo)
                     let tl = Path { p in
-                        p.addLines(temps.map { CGPoint(x: g.size.width * ($0.0.timeIntervalSinceReferenceDate - start) / 86_400,
+                        p.addLines(temps.map { CGPoint(x: g.size.width * ($0.0.timeIntervalSinceReferenceDate - start) / dayLength,
                                                        y: g.size.height * (1 - ($0.1 - lo) / span)) })
                     }
                     tl.stroke(Self.tempColor, style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))

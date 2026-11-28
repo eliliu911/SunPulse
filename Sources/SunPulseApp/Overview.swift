@@ -38,7 +38,7 @@ struct OverviewPage: View {
     }
 
     var header: String {
-        Date().formatted(.dateTime.year().month(.wide).day().weekday(.wide)) + " · " + L("overview.pvOnly")
+        Date().formatted(.site.year().month(.wide).day().weekday(.wide)) + " · " + L("overview.pvOnly")
             + " · " + String(format: model.ratedIsEstimate ? L("overview.rated.estimate") : L("overview.rated"),
                             SiteSettings.formatKW(model.ratedKW))
     }
@@ -143,8 +143,9 @@ struct SunArc: View {
     var body: some View {
         GeometryReader { geo in
             let start = LocalDay.start(Date())
+            let dayLength = LocalDay.end(start).timeIntervalSince(start) // 23–25 h on a DST change
             let w = geo.size.width, h = geo.size.height
-            let x: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(start) / 86_400) * w }
+            let x: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(start) / dayLength) * w }
             let win = model.sunWindow
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
                 Canvas { g, _ in
@@ -199,7 +200,7 @@ struct SunArc: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                model.scrub(to: start.addingTimeInterval(Double(max(0, min(w, v.location.x)) / w) * 86_400))
+                model.scrub(to: start.addingTimeInterval(Double(max(0, min(w, v.location.x)) / w) * dayLength))
             })
             .help(L("timeline.dragHint"))
         }
@@ -459,11 +460,7 @@ struct HourlyEnergyCard: View {
     }
 
     var missingHours: [Date] {
-        let start = LocalDay.start(time)
-        return (0..<24).compactMap { i in
-            let h = Calendar.current.date(byAdding: .hour, value: i, to: start)!
-            return h <= time && isMissing(h) ? h : nil
-        }
+        LocalDay.hours(time).filter { h in h <= time && isMissing(h) }
     }
 
     struct Bar: Identifiable {
@@ -472,10 +469,8 @@ struct HourlyEnergyCard: View {
     }
 
     var bars: [Bar] {
-        let start = LocalDay.start(time)
         let byHour = Dictionary(hours.map { ($0.hour, $0) }, uniquingKeysWith: { a, _ in a })
-        return (0..<24).flatMap { i -> [Bar] in
-            let h = Calendar.current.date(byAdding: .hour, value: i, to: start)!
+        return LocalDay.hours(time).flatMap { h -> [Bar] in
             guard h <= time else { return [Bar(hour: h, series: "future", kWh: 0.06, future: true)] }
             let e = byHour[h] ?? HourEnergy(hour: h)
             let toGrid = e.exportedKWh, toHome = max(0, e.pvKWh - e.exportedKWh)
@@ -590,7 +585,7 @@ struct PowerTodayCard: View {
                         RuleMark(x: .value(L("chart.time"), hover)).foregroundStyle(T.text2.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                     }
                 }
-                .chartXScale(domain: start...start.addingTimeInterval(86_400))
+                .chartXScale(domain: start...LocalDay.end(start))
                 .chartYScale(domain: -lim...lim)
                 .chartXSelection(value: $hover)
                 .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 3)) { v in

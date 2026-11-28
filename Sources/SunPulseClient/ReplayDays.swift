@@ -14,7 +14,7 @@ public struct ReplayDays: Equatable, Sendable {
     public var timeZone: TimeZone
 
     /// `timestamps`: bucket times of any per-panel series over the lookback (e.g. the median curve).
-    public init(timestamps: [Int64], now: Date, timeZone: TimeZone = .current) {
+    public init(timestamps: [Int64], now: Date, timeZone: TimeZone = LocalDay.timeZone) {
         self.timeZone = timeZone
         today = LocalDay.string(now, timeZone: timeZone)
         let t = today
@@ -36,7 +36,7 @@ public struct ReplayDays: Equatable, Sendable {
     }
 
     /// Midnight starting `day` in `timeZone`; nil for a malformed string.
-    public static func start(of day: String, timeZone: TimeZone = .current) -> Date? {
+    public static func start(of day: String, timeZone: TimeZone = LocalDay.timeZone) -> Date? {
         let p = day.split(separator: "-").compactMap { Int($0) }
         guard p.count == 3 else { return nil }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
@@ -45,7 +45,7 @@ public struct ReplayDays: Equatable, Sendable {
 
     /// The query window for one day: midnight to the next midnight (23 or 25 hours across a DST
     /// change); for today, midnight to just after `now`.
-    public static func window(day: String, now: Date, timeZone: TimeZone = .current) -> (start: Date, end: Date, isToday: Bool)? {
+    public static func window(day: String, now: Date, timeZone: TimeZone = LocalDay.timeZone) -> (start: Date, end: Date, isToday: Bool)? {
         guard let start = start(of: day, timeZone: timeZone) else { return nil }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
         let next = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)

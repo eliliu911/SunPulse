@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.18] - 2026-11-27
+
+### 简体中文
+- 时间统一按站点时区显示：设置 › 位置 里的时区（选城市时会自动设置）现在用于 App 里所有的日期分界和时刻，包括总览的今日电量、功率曲线和逐时柱、面板曲线、屋顶回放、预警时间和日期选择。之前一部分用站点时区、一部分用这台 Mac 的时区，两者不同时，日期和小时会错开，“今日”的数值也可能对不上后台按站点时区统计的那一天。站点时区和 Mac 相同时，显示不变。
+- 夏令时切换的那一天（23 或 25 小时）的功率曲线、时间轴和逐时柱按实际时长绘制，不再按固定 24 小时。
+- 免打扰时段也按站点时区判断，与后台一致。
+
+### English
+- Times follow the site's time zone: the zone in Settings › Location (set automatically when you pick a city) now drives every day boundary and clock time in the app: today's energy, power curve and hourly bars on Overview, panel curves, roof replay, alert times and date pickers. Before, some parts used the site's zone and others this Mac's, so with different zones days and hours were shifted and "today" could disagree with the day sunpulsed counts in the site's zone. When the site and the Mac share a zone, nothing changes.
+- On a daylight-saving change (a 23- or 25-hour day) the power curve, timeline and hourly bars use the real day length instead of a fixed 24 hours.
+- Quiet hours are judged in the site's zone too, as sunpulsed does.
+
 ## [0.11.17] - 2026-11-27
 
 ### 简体中文

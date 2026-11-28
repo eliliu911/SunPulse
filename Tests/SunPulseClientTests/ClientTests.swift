@@ -130,3 +130,30 @@ final class ClientTests: XCTestCase {
         XCTAssertTrue(APIGatewayHealth.restarts([rows[0]]).isEmpty)
     }
 }
+
+/// 0.11.18: day boundaries follow the site's time zone, and DST days have 23 / 25 hours.
+final class LocalDayTests: XCTestCase {
+    func testSiteZoneDrivesDayBoundaries() {
+        let saved = NSTimeZone.default
+        defer { NSTimeZone.default = saved }
+        let t = Date(timeIntervalSince1970: 1_795_752_000) // 2026-11-27 04:00 UTC
+        LocalDay.use(TimeZone(identifier: "America/Los_Angeles")!)
+        XCTAssertEqual(LocalDay.string(t), "2026-11-26")
+        LocalDay.use(TimeZone(identifier: "Asia/Shanghai")!)
+        XCTAssertEqual(LocalDay.string(t), "2026-11-27")
+        XCTAssertEqual(Calendar.current.timeZone.identifier, "Asia/Shanghai")
+        XCTAssertEqual(ReplayDays(timestamps: [], now: t).today, "2026-11-27")
+    }
+
+    func testDSTDaysHave23And25Hours() {
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = la
+        let spring = cal.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 12))!
+        let fall = cal.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12))!
+        let normal = cal.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 12))!
+        XCTAssertEqual(LocalDay.hours(spring, timeZone: la).count, 23)
+        XCTAssertEqual(LocalDay.hours(fall, timeZone: la).count, 25)
+        XCTAssertEqual(LocalDay.hours(normal, timeZone: la).count, 24)
+        XCTAssertEqual(LocalDay.end(normal, timeZone: la).timeIntervalSince(LocalDay.start(normal, timeZone: la)), 86_400)
+    }
+}

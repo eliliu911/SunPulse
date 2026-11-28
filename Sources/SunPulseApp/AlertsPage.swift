@@ -321,8 +321,8 @@ enum AlertPresentation {
     static func color(_ level: String) -> Color { level == "critical" ? T.alert : level == "warning" ? T.warn : T.home }
     static func time(_ t: Int64) -> String {
         let d = Date(timeIntervalSince1970: TimeInterval(t))
-        return Calendar.current.isDateInToday(d) ? d.formatted(date: .omitted, time: .shortened)
-            : d.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        return Calendar.current.isDateInToday(d) ? d.formatted(.site(date: .omitted, time: .shortened))
+            : d.formatted(.site.month(.abbreviated).day().hour().minute())
     }
 }
 

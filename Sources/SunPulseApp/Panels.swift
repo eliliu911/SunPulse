@@ -496,7 +496,7 @@ struct PanelInspector: View {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                     serialRow(inv.serial)
                     kv(L("panels.col.status"), panel.status.title)
-                    kv(L("panels.lastReport"), Clock.hm(panel.lastReport) + (Calendar.current.isDateInToday(panel.lastReport) ? "" : " · " + panel.lastReport.formatted(.dateTime.month().day())))
+                    kv(L("panels.lastReport"), Clock.hm(panel.lastReport) + (Calendar.current.isDateInToday(panel.lastReport) ? "" : " · " + panel.lastReport.formatted(.site.month().day())))
                     kv(L("panels.col.dcV"), inv.dcVolts.map { $0.fixed(1) + " V" }, lastKnown: true)
                     kv(L("panels.col.dcA"), inv.dcAmps.map { $0.fixed(2) + " A" }, lastKnown: true)
                     kv(L("panels.acV"), inv.acVolts.map { $0.fixed(1) + " V" }, lastKnown: true)
@@ -523,7 +523,7 @@ struct PanelInspector: View {
                                 .foregroundStyle(T.solar)
                         }
                     }
-                    .chartXScale(domain: LocalDay.start(Date())...LocalDay.start(Date()).addingTimeInterval(86_400))
+                    .chartXScale(domain: LocalDay.start(Date())...LocalDay.end(Date()))
                     .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 6)) { v in
                         AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
                     } }

@@ -41,7 +41,7 @@ struct LocationSettingsSection: View {
             }
             Picker(L("location.timeZone"), selection: Binding(get: { model.site.settings[SiteSettings.Key.timeZone] ?? "" },
                                                             set: { model.setTimeZone($0.isEmpty ? nil : $0) })) {
-                Text(String(format: L("location.timeZone.system"), TimeZone.current.identifier)).tag("")
+                Text(String(format: L("location.timeZone.system"), NSTimeZone.system.identifier)).tag("")
                 ForEach(zoneChoices, id: \.self) { Text($0).tag($0) }
             }
             .borderlessMenu().formRow(L("location.timeZone"))

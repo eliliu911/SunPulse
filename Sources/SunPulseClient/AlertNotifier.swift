@@ -63,7 +63,7 @@ public enum AlertNotifier {
 
     static func notifiable(_ level: String) -> Bool { level == "critical" || level == "warning" }
 
-    public static func decide(_ alerts: [APIAlert], prefs: AlertNotifyPrefs, now: Date, timeZone: TimeZone = .current,
+    public static func decide(_ alerts: [APIAlert], prefs: AlertNotifyPrefs, now: Date, timeZone: TimeZone = LocalDay.timeZone,
                               state: inout State) -> [Note] {
         var notes: [Note] = []
         let t = Int64(now.timeIntervalSince1970)

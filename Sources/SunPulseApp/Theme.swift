@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SunPulseClient
 
 /// SunPulse v3 design system. Colours adapt to dark/light through dynamic NSColors.
 enum T {
@@ -332,8 +333,8 @@ struct BorderlessDatePicker: View {
     var body: some View {
         Button { open.toggle() } label: {
             HStack(spacing: 4) {
-                Text(isTime ? selection.formatted(date: .omitted, time: .shortened)
-                            : selection.formatted(date: .abbreviated, time: .omitted))
+                Text(isTime ? selection.formatted(.site(date: .omitted, time: .shortened))
+                            : selection.formatted(.site(date: .abbreviated, time: .omitted)))
                     .monospacedDigit()
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
             }
@@ -518,6 +519,14 @@ struct Pal {
 }
 
 /// 24-hour clock strings regardless of the locale's 12/24-hour preference.
+extension FormatStyle where Self == Date.FormatStyle {
+    /// `.dateTime` in the site's time zone (FormatStyle otherwise uses the Mac's zone).
+    static var site: Date.FormatStyle { Date.FormatStyle(timeZone: LocalDay.timeZone) }
+    static func site(date: Date.FormatStyle.DateStyle?, time: Date.FormatStyle.TimeStyle?) -> Date.FormatStyle {
+        Date.FormatStyle(date: date, time: time, timeZone: LocalDay.timeZone)
+    }
+}
+
 enum Clock {
     private static func f(_ fmt: String) -> DateFormatter {
         let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = fmt; return d

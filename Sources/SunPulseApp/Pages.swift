@@ -156,7 +156,7 @@ struct GatewayHealthCard: View {
                 HStack(alignment: .top, spacing: 18) {
                     chart(restarts: restarts).frame(height: 120).frame(maxWidth: .infinity)
                     Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
-                        row(L("gateway.health.recorded"), latest.map { $0.date.formatted(.dateTime.month(.defaultDigits).day().hour().minute()) })
+                        row(L("gateway.health.recorded"), latest.map { $0.date.formatted(.site.month(.defaultDigits).day().hour().minute()) })
                         row(L("gateway.uptime"), latest?.uptimeSeconds.map(Self.uptime))
                         row(L("gateway.cpu"), latest?.cpuPercent.map(Self.pct))
                         row(L("gateway.ram"), latest?.ramPercent.map(Self.pct))

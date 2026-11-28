@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SunPulseClient
 import SunPulseKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -105,6 +106,9 @@ struct SunPulseApp: App {
                 .environment(model)
                 .environment(service)
                 .environment(updater)
+                // Dates, pickers and charts show the site's time zone (Settings › Location).
+                .environment(\.timeZone, model.siteZone)
+                .environment(\.calendar, LocalDay.calendar(model.siteZone))
                 .task { startBackground(); ScreenshotDemo.captureIfRequested() }
                 // 900 × 600 window minimum (the 52 pt toolbar sits on top of the content height).
                 .frame(minWidth: 900, minHeight: 548)
@@ -126,7 +130,9 @@ struct SunPulseApp: App {
         // MenuBarImage mirrors the setting instead.
         MenuBarExtra(isInserted: Binding(get: { menuBarImage.show },
                                          set: { UserDefaults.standard.set($0, forKey: MenuBarKeys.show) })) {
-            MenuBarView().environment(model).environment(updater).task { model.start(); updater.start() }
+            MenuBarView().environment(model).environment(updater)
+                .environment(\.timeZone, model.siteZone).environment(\.calendar, LocalDay.calendar(model.siteZone))
+                .task { model.start(); updater.start() }
         } label: {
             MenuBarLabel(store: menuBarImage)
                 .modifier(MainWindowOpener())

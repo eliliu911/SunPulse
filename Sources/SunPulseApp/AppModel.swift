@@ -149,6 +149,17 @@ final class AppModel {
         roofLayout = site.roofLayout; orientations = site.orientations
         observedMaxKW = site.observedMaxKW()
         if let s = defaults.string(forKey: "SunPulseSection"), let sec = NavSection(rawValue: s) { section = sec }
+        syncSiteZone()
+    }
+
+    /// The site's zone as views see it (observable, injected as the environment's time zone).
+    private(set) var siteZone: TimeZone = NSTimeZone.system
+
+    /// Days, hours and clock times everywhere follow the site's zone (as sunpulsed's do).
+    private func syncSiteZone() {
+        let z = siteTimeZone
+        LocalDay.use(z)
+        if siteZone.identifier != z.identifier { siteZone = z }
     }
 
     /// Picks up changes written elsewhere (another window, onboarding, sunpulsed's flags).
@@ -156,6 +167,7 @@ final class AppModel {
         let prevHost = site.settings.host
         guard site.reload(force: force) else { site.savePrefsFromDefaults(); return }
         let st = site.settings
+        syncSiteZone()
         if ratedSetting != st.ratedKW { ratedSetting = st.ratedKW }
         if latitude != st.latitude { latitude = st.latitude }
         if longitude != st.longitude { longitude = st.longitude }
@@ -200,7 +212,7 @@ final class AppModel {
     func setLocation(city c: City) {
         let name = uiIsEnglish ? c.nameEN : c.nameZH
         setLocation(latitude: c.latitude, longitude: c.longitude, source: "city", city: name)
-        setTimeZone(c.timeZone == TimeZone.current.identifier ? nil : c.timeZone)
+        setTimeZone(c.timeZone == NSTimeZone.system.identifier ? nil : c.timeZone)
     }
 
     func clearLocation() { setLocation(latitude: nil, longitude: nil, source: "manual") }
@@ -209,6 +221,7 @@ final class AppModel {
     func setTimeZone(_ id: String?) {
         guard site.settings[Key.timeZone] != id else { return }
         site.set(Key.timeZone, id)
+        syncSiteZone()
     }
 
     private func storeCoordinate(_ path: ReferenceWritableKeyPath<AppModel, Double?>, _ key: String, _ v: Double?, limit: Double) {
@@ -224,7 +237,7 @@ final class AppModel {
     var location: SiteLocation { SiteLocation.resolve(latitude: latitude, longitude: longitude, timeZone: siteTimeZone) }
 
     /// The site's time zone (Settings › 位置), else the Mac's.
-    var siteTimeZone: TimeZone { site.settings[SiteSettings.Key.timeZone].flatMap(TimeZone.init(identifier:)) ?? .current }
+    var siteTimeZone: TimeZone { site.settings[SiteSettings.Key.timeZone].flatMap(TimeZone.init(identifier:)) ?? NSTimeZone.system }
 
     /// Day / night (moon icon, no pulse at night): solar elevation at `location`; a producing array
     /// (PV ≥ 0.05 kW) is never night. PV for other moments comes from today's curve.
@@ -388,7 +401,7 @@ final class AppModel {
         let c = client()
         let now = Date()
         let start = LocalDay.start(now)
-        let yStart = Calendar.current.date(byAdding: .day, value: -1, to: start)!
+        let yStart = LocalDay.calendar.date(byAdding: .day, value: -1, to: start)!
         // A failed request keeps what is shown (same day); only a successful answer without a row
         // for today (just after midnight) means zero so far.
         let day = dayString
@@ -445,7 +458,7 @@ final class AppModel {
     }
 
     func history(_ period: String) async -> [APIEnergy] {
-        let cal = Calendar.current
+        let cal = LocalDay.calendar
         let now = Date()
         let from: String? = switch period {
         case "day": LocalDay.string(cal.date(byAdding: .day, value: -30, to: now)!)
@@ -465,7 +478,7 @@ final class AppModel {
     /// Today's curve (vs the array median) and the last 7 days of energy for one panel.
     func panelDetail(serial: String) async -> PanelDetail {
         let c = client(), now = Date(), start = LocalDay.start(now)
-        let weekStart = Calendar.current.date(byAdding: .day, value: -6, to: start)!
+        let weekStart = LocalDay.calendar.date(byAdding: .day, value: -6, to: start)!
         let end = now.addingTimeInterval(60)
         let median = (try? await c.inverterMedian(from: start, to: end)) ?? []
         if let h = try? await c.panelHistory(serial: serial, from: weekStart, to: end) {
