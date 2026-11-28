@@ -81,7 +81,20 @@ final class AppModel {
     var panelLowPercent: Double
     /// The house's measured rotation (Settings table, from a site seed); the roof view turns by it.
     var roofAzimuthOffset: Double = 0
-    var hotspotDeltaC: Double { didSet { site.set(Key.hotspotDeltaC, SiteSettings.text(hotspotDeltaC)) } }
+    /// The hot-spot rule's threshold (°C above same-facing peers). One source for the roof view
+    /// and the alert: the `panel.hotspot` rule JSON. The older `panels.hotspotDeltaC` key only seeds
+    /// it and is cleared on the first write, so a later "reset rules" goes back to the default.
+    var hotspotDeltaC: Double {
+        didSet {
+            guard hotspotDeltaC != oldValue else { return }
+            let rule = AlertRule.rule(.panelHotspot)
+            var c = site.settings.alertRule(.panelHotspot)
+            guard c.value != hotspotDeltaC else { return }
+            c.value = hotspotDeltaC
+            site.set([AlertRuleConfig.key(.panelHotspot): SiteSettings.alertRuleJSON(c.clamped(for: rule)),
+                      Key.hotspotDeltaC: nil])
+        }
+    }
     /// Icon-only sidebar (View › 紧凑侧边栏, ⌃⌘S); stored in the settings table.
     var sidebarCompact = false {
         didSet { if sidebarCompact != oldValue { site.set(Key.sidebarCompact, sidebarCompact ? "1" : nil) } }

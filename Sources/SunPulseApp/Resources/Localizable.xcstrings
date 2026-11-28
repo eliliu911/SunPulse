@@ -8993,13 +8993,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "屋顶热成像中，比同一时刻所有面板温度中位数高出这么多的面板标为热点。"
+            "value": "比同一时刻同朝向面板（至少 3 块）的散热片温度中位数高出这么多，就在屋顶热成像中标为热点；“面板过热”预警用的也是这个值，与 预警 › 规则 里的阈值是同一项。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In the roof thermal view, a panel this much hotter than the median of all panels at the same moment is marked as a hot spot."
+            "value": "A panel whose heat sink is this much hotter than the median of the panels facing the same way (at least 3) at the same moment is marked as a hot spot in the roof thermal view. The panel hot-spot alert uses the same value; it is the same threshold as in Alerts › Rules."
           }
         }
       }

@@ -419,7 +419,7 @@ struct SettingsPage: View {
             Section(L("settings.panels")) {
                 LabeledContent(L("settings.hotspot")) {
                     HStack {
-                        Slider(value: $model.hotspotDeltaC, in: 4...20, step: 1).labelsHidden().frame(width: 220)
+                        Slider(value: $model.hotspotDeltaC, in: 2...30, step: 1).labelsHidden().frame(width: 220)
                         Text("\(Int(model.hotspotDeltaC)) °C").monospacedDigit().frame(width: 48, alignment: .trailing)
                     }
                 }

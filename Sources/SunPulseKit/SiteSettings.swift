@@ -119,7 +119,9 @@ public struct SiteSettings: Equatable, Sendable {
     public var panelLowPercent: Double { 100 - (alertRule(.panelLow).value ?? 100 - Defaults.panelLowPercent) }
     /// Panel offline after this long without a report in daytime: the panel-offline rule's duration.
     public var panelAlertMinutes: Double { alertRule(.panelSilent).min ?? Defaults.panelAlertMinutes }
-    public var hotspotDeltaC: Double { double(Key.hotspotDeltaC).map { min(max($0, 2), 30) } ?? Defaults.hotspotDeltaC }
+    /// The hot-spot threshold the roof view and the alert share: the `panel.hotspot` rule's value
+    /// (which the legacy `panels.hotspotDeltaC` key seeds), clamped to the rule's 2–30 °C.
+    public var hotspotDeltaC: Double { alertRule(.panelHotspot).value ?? Defaults.hotspotDeltaC }
     public var refreshSeconds: Double { double(Key.refreshSeconds) ?? Defaults.refreshSeconds }
     public var panelNameplateW: Double? { double(Key.panelNameplateW).flatMap { $0 > 0 ? $0 : nil } }
     public var timeZone: TimeZone? { self[Key.timeZone].flatMap(TimeZone.init(identifier:)) }

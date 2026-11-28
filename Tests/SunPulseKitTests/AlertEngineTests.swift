@@ -226,4 +226,20 @@ final class AlertEngineTests: XCTestCase {
         let end = AlertMute.today.until(now: t0, timeZone: tz)!
         XCTAssertEqual(end, cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: t0)))
     }
+
+    /// 0.11.17: the roof view's hot-spot threshold and the alert rule are one value.
+    func testHotspotThresholdHasOneSource() {
+        XCTAssertEqual(SiteSettings().hotspotDeltaC, 8)
+        // The legacy key seeds the rule…
+        let legacy = SiteSettings([SiteSettings.Key.hotspotDeltaC: "12"])
+        XCTAssertEqual(legacy.hotspotDeltaC, 12)
+        XCTAssertEqual(legacy.alertRule(.panelHotspot).value, 12)
+        // …and a stored rule value wins for both.
+        let json = SiteSettings.alertRuleJSON(AlertRuleConfig(on: true, value: 15))
+        let both = SiteSettings([SiteSettings.Key.hotspotDeltaC: "12", AlertRuleConfig.key(.panelHotspot): json])
+        XCTAssertEqual(both.hotspotDeltaC, 15)
+        XCTAssertEqual(both.alertRule(.panelHotspot).value, 15)
+        // Clamped to the rule's range.
+        XCTAssertEqual(SiteSettings([SiteSettings.Key.hotspotDeltaC: "99"]).hotspotDeltaC, 30)
+    }
 }

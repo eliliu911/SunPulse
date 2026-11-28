@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.17] - 2026-11-27
+
+### 简体中文
+- 热点阈值只保留一份：设置 › 面板 里的“热点阈值”和 预警 › 规则 里“面板过热”的阈值现在是同一个值，改任意一处，屋顶热成像和过热预警都跟着变。之前两处分开保存，在预警规则里改过阈值后，热成像上标的热点和实际的预警可能对不上。
+- “热点阈值”滑块范围改为 2–30 °C，与预警规则一致；说明文字更正为“与同朝向面板比较”。
+- “恢复默认规则”现在也会让热点阈值回到默认的 8 °C。
+
+### English
+- One hot-spot threshold: "Hot-spot threshold" in Settings › Panels and the panel hot-spot threshold in Alerts › Rules are now the same value; changing either updates both the roof thermal view and the alert. They used to be stored separately, so after changing the rule the hot spots on the thermal view and the alerts could disagree.
+- The slider now spans 2–30 °C like the rule, and its note says panels are compared with those facing the same way.
+- Resetting the alert rules also puts the hot-spot threshold back to the default 8 °C.
+
 ## [0.11.16] - 2026-11-27
 
 ### 简体中文
