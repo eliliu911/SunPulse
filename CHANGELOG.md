@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.22] - 2026-11-27
+
+### 简体中文
+- 逐块面板的 15 分钟曲线开始长期保存：每块面板每 15 分钟的平均和最高功率、电量（来自累计电量计数器）、平均和最高散热片温度，以及读数次数。之前逐块面板的原始数据只保留 7 天，以后的多日曲线对比、面板变化趋势和损失估算都以它为基础。
+- 后台每小时整理一次；升级后第一次整理会把磁盘上还有的最近 7 天原始数据补进去。原始数据只有在整理进 15 分钟曲线之后才会按 7 天期限清理，整理失败时不会丢。
+- 数据量很小：24 块面板一年约 30 万行。
+- 本地 API 新增 `GET /history/inverters/slots?from=&to=&serial=`（`serial` 可选、可用逗号分隔多块）。
+- 数据库结构升级到 v12；升级前会照常自动备份。
+
+### English
+- Per-panel 15-minute curves are now kept long term: for each panel and 15-minute slot, mean and highest power, energy (from the lifetime counter), mean and highest heat-sink temperature, and the number of reports. Raw per-panel data was kept for only 7 days; multi-day curve comparisons, panel trends and loss estimates will build on this.
+- The background service summarizes hourly; the first run after the upgrade backfills the last 7 days of raw data still on disk. Raw data is removed after 7 days only once it has been summarized, so a failed run loses nothing.
+- Small: about 300,000 rows a year for 24 panels.
+- New local API endpoint `GET /history/inverters/slots?from=&to=&serial=` (`serial` optional, comma-separated for several panels).
+- Database schema v12; the usual backup is made before the upgrade.
+
 ## [0.11.21] - 2026-11-27
 
 ### 简体中文

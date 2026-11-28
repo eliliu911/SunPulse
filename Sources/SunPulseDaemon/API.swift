@@ -12,6 +12,7 @@ extension EnergyRow: ResponseEncodable {}
 extension AlertRow: ResponseEncodable {}
 extension EnergySlotRow: ResponseEncodable {}
 extension InverterPoint: ResponseEncodable {}
+extension InverterSlotRow: ResponseEncodable {}
 extension PanelHistory: ResponseEncodable {}
 extension CollectorStatus: ResponseEncodable {}
 
@@ -179,6 +180,17 @@ public enum SunPulseAPI {
             let (from, to, step) = try SunPulseAPI.range(req.uri.queryParameters, now: now())
             return Envelope(data: try db.inverterHistory(serial: String(serial), from: from, to: to, step: step))
         }
+        // /history/inverters/slots?from&to[&serial=a,b] — per-panel 15-minute slots (kept long term).
+        // Default last 24 h; up to a year, but at most `maxSlotRows` rows (pick panels for long ranges).
+        api.get("history/inverters/slots") { req, _ -> Envelope<[InverterSlotRow]> in
+            let (from, to, _) = try SunPulseAPI.range(req.uri.queryParameters, now: now())
+            let serials = req.uri.queryParameters.get("serial").map { $0.split(separator: ",").map(String.init) }
+            let rows = try db.panelSlots(from: from, to: to, serials: serials)
+            guard rows.count <= SunPulseAPI.maxSlotRows else {
+                throw HTTPError(.badRequest, message: "too many rows (\(rows.count)): narrow the range or pick panels with serial=")
+            }
+            return Envelope(data: rows)
+        }
         api.get("history/inverters/median") { req, _ -> Envelope<[InverterPoint]> in
             let (from, to, step) = try SunPulseAPI.range(req.uri.queryParameters, now: now())
             return Envelope(data: try db.inverterMedianHistory(from: from, to: to, step: step))
@@ -252,6 +264,8 @@ public enum SunPulseAPI {
     public static let maxSpan: TimeInterval = 366 * 86_400
     public static let maxPoints = 2000
     public static let maxSlotSpan: TimeInterval = 92 * 86_400
+    /// Most per-panel slot rows in one answer (about 2 months of all 24 panels' daylight slots).
+    public static let maxSlotRows = 60_000
 
     /// from/to (epoch s, default last 24 h) and step (s, default 300). Ranges over a year are
     /// rejected; a step that would return more than `maxPoints` buckets is raised (downsampled).

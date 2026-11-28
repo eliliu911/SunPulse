@@ -295,6 +295,7 @@ public actor Collector {
             // live samples of a day without a summary, so a failed summary only delays their clean-up.
             var failed: String?
             do { try db.summarizeFinishedDays(now: now) } catch { failed = "summary: \(error)" }
+            do { try db.summarizePanelSlots(now: now) } catch { failed = "panel slots: \(error)" }
             do { try db.applyRetention(now: now); lastRetention = now } catch { failed = "retention: \(error)" }
             status.maintenance = failed
             if let failed { maintenanceError = failed }

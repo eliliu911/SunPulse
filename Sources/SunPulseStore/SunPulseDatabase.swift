@@ -291,6 +291,22 @@ public final class SunPulseDatabase: Sendable {
                 """)
             try dropFasterPollSettings(db)
         }
+        m.registerMigration("v12") { db in
+            // Per-panel 15-minute curves, kept long term (raw inverter samples live 7 days). Filled by
+            // the hourly housekeeping; its first run backfills the raw samples still on disk.
+            try db.execute(sql: """
+                CREATE TABLE inverter_15min (
+                    slot INTEGER NOT NULL,
+                    serial TEXT NOT NULL,
+                    kw_avg REAL NOT NULL, kw_max REAL NOT NULL,
+                    kwh REAL,
+                    heatsink_avg REAL, heatsink_max REAL,
+                    samples INTEGER NOT NULL,
+                    PRIMARY KEY (slot, serial)
+                );
+                CREATE INDEX inverter_15min_serial ON inverter_15min(serial, slot);
+                """)
+        }
         return m
     }
 
@@ -591,7 +607,7 @@ extension SunPulseDatabase {
     }
 
     /// Deletes live samples older than `live` and meter/inverter/gateway samples older than `raw`.
-    /// Energy tables are kept; resolved alerts for a year. Live samples of a day that has no
+    /// Energy tables and per-panel 15-minute slots are kept; resolved alerts for a year. Live samples of a day that has no
     /// `day_summary` yet (its roll-up failed or has not run) are kept until it has one.
     public func applyRetention(_ r: Retention = Retention(), now: Date = Date()) throws {
         let rawCut = Self.ts(now.addingTimeInterval(-r.raw))
@@ -600,9 +616,12 @@ extension SunPulseDatabase {
             try db.execute(sql: "DELETE FROM alert WHERE resolved_at IS NOT NULL AND resolved_at < ?", arguments: [alertCut])
             let liveCut = try liveRetentionCut(db, wanted: now.addingTimeInterval(-r.live))
             try db.execute(sql: "DELETE FROM live_sample WHERE ts < ?", arguments: [liveCut])
-            for t in ["meter_sample", "inverter_sample", "gateway_sample"] {
+            for t in ["meter_sample", "gateway_sample"] {
                 try db.execute(sql: "DELETE FROM \(t) WHERE ts < ?", arguments: [rawCut])
             }
+            // Inverter samples only once their 15-minute slots are in `inverter_15min`.
+            try db.execute(sql: "DELETE FROM inverter_sample WHERE ts < ?",
+                           arguments: [try inverterRetentionCut(db, wanted: rawCut)])
             try db.execute(sql: "DELETE FROM gateway_health WHERE ts < ?", arguments: [Self.ts(now.addingTimeInterval(-r.health))])
         }
     }

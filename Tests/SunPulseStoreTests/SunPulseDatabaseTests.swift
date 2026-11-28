@@ -362,4 +362,46 @@ final class SunPulseDatabaseTests: XCTestCase {
         try db.writer.write { try SunPulseDatabase.dropFasterPollSettings($0) }
         XCTAssertEqual(SiteSettings(try db.settings()).liveInterval, 30)
     }
+
+    /// 0.11.22: per-panel 15-minute slots from raw samples; idempotent; raw samples are deleted
+    /// only once summarized.
+    func testPanelSlotsSummarizeAndGuardRetention() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let t0 = Date(timeIntervalSince1970: 1_795_377_600) // on a 15-minute boundary
+        func report(_ minute: Double, kw: Double, heat: Double?, life: Double) throws {
+            let t = t0.addingTimeInterval(minute * 60)
+            let inv = InverterReading(serial: "E00122000001", model: "AC_Module_Type_H", measuredAt: t, acKW: kw,
+                                      acVolts: 240, acAmps: nil, frequencyHz: 60, heatsinkC: heat, lifetimeKWh: life,
+                                      dcVolts: nil, dcAmps: nil, dcKW: nil)
+            XCTAssertEqual(try db.insertInverters([inv], at: t), 1)
+        }
+        try report(0, kw: 0.20, heat: 30, life: 100.00)
+        try report(5, kw: 0.25, heat: 34, life: 100.02)
+        try report(10, kw: 0.30, heat: nil, life: 100.04)
+        try report(15, kw: 0.24, heat: 32, life: 100.06)
+        // Nothing finished yet at minute 14.
+        XCTAssertEqual(try db.summarizePanelSlots(now: t0.addingTimeInterval(14 * 60)), 0)
+        // Minute 31: slots 0 and 15 are finished.
+        XCTAssertEqual(try db.summarizePanelSlots(now: t0.addingTimeInterval(31 * 60)), 2)
+        let rows = try db.panelSlots(from: t0, to: t0.addingTimeInterval(3600))
+        XCTAssertEqual(rows.count, 2)
+        let a = rows[0]
+        XCTAssertEqual(a.samples, 3)
+        XCTAssertEqual(a.kwAvg, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(a.kwMax, 0.30, accuracy: 1e-9)
+        XCTAssertEqual(a.kWh ?? 0, 0.04, accuracy: 1e-9) // first report has no earlier counter
+        XCTAssertEqual(a.heatsinkAvg ?? 0, 32, accuracy: 1e-9)
+        XCTAssertEqual(a.heatsinkMax, 34)
+        XCTAssertEqual(rows[1].kWh ?? 0, 0.02, accuracy: 1e-9) // counter step from the previous slot's report
+        // Nothing new: nothing written again.
+        XCTAssertEqual(try db.summarizePanelSlots(now: t0.addingTimeInterval(31 * 60)), 0)
+        XCTAssertEqual(try db.panelSlots(from: t0, to: t0.addingTimeInterval(3600), serials: ["other"]).count, 0)
+
+        // Retention far in the future: samples after the last summarized slot stay.
+        try report(30, kw: 0.2, heat: 30, life: 100.08)
+        var r = SunPulseDatabase.Retention(); r.raw = 60
+        try db.applyRetention(r, now: t0.addingTimeInterval(86_400))
+        XCTAssertEqual(try db.inverterSamples(from: t0, to: t0.addingTimeInterval(3600)).count, 1, "minute 30 is not summarized yet")
+        XCTAssertEqual(try db.panelSlots(from: t0, to: t0.addingTimeInterval(3600)).count, 2, "slots are kept")
+    }
 }
