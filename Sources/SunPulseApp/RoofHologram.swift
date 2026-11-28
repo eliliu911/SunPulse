@@ -260,7 +260,7 @@ struct HoloPalette {
     var faint: Color { dark ? hex(0x4FE3FF, 0.16) : hex(0x0A86A8, 0.22) }
     var background: [Color] { dark ? [hex(0x0B1424), hex(0x05070C)] : [hex(0xF3F8FD), hex(0xDCE8F3)] }
 
-    /// 0…327 W: #1c3358 → #4fe3ff → #f5b841.
+    /// 0…nameplate W: #1c3358 → #4fe3ff → #f5b841.
     func power(_ f: Double) -> Color {
         let stops: [(Double, UInt32)] = [(0, dark ? 0x1C3358 : 0x9DB3D3), (0.5, dark ? 0x4FE3FF : 0x1BA9CC), (1, dark ? 0xF5B841 : 0xD98E0B)]
         let f = max(0, min(1, f))
@@ -384,7 +384,8 @@ struct RoofRenderer {
     /// Space taken by the overlay plates (time at top-left, legend at bottom-left), incl. their inset.
     static let infoPlate = CGSize(width: 290, height: 48)
     static let legendPlate = CGSize(width: 350, height: 100)
-    static let nameplateKW = 0.327
+    /// Per-panel nameplate (kW) for the power colours and flow speeds: Settings › panel nameplate.
+    var nameplateKW = AppModel.defaultNameplateW / 1000
 
     func p(_ v: V3) -> CGPoint { cam.pt(v, size) }
 
@@ -553,7 +554,7 @@ struct RoofRenderer {
         switch mode {
         case .power:
             let kw = frame.kW[serial] ?? 0
-            return (pal.power(kw / Self.nameplateKW), frame.night ? L("roof.sleeping") : "\(Int((kw * 1000).rounded())) W")
+            return (pal.power(kw / nameplateKW), frame.night ? L("roof.sleeping") : "\(Int((kw * 1000).rounded())) W")
         case .energy:
             let mx = max(0.01, frame.kWh.values.max() ?? 0)
             let e = frame.kWh[serial] ?? 0
@@ -832,10 +833,10 @@ struct RoofRenderer {
         for c in geo.circuits {
             var acc = 0.0
             let cum = c.adds.map { s -> Double in if let s { acc += frame.kW[s] ?? 0 }; return acc }
-            let rated = Double(max(1, c.serials.count)) * Self.nameplateKW
+            let rated = Double(max(1, c.serials.count)) * nameplateKW
             flow(c.vertices, cum: cum, ratedKW: rated, speedFrac: acc / rated, base: 1.6)
         }
-        let rated = max(0.3, Double(geo.panels.count) * Self.nameplateKW)
+        let rated = max(0.3, Double(geo.panels.count) * nameplateKW)
         flow(geo.trunk, cum: Array(repeating: total, count: geo.trunk.count), ratedKW: rated, speedFrac: total / rated, base: 3)
     }
 
@@ -884,10 +885,10 @@ struct RoofRenderer {
         for c in geo.circuits {
             var acc = 0.0
             let cum = c.adds.map { s -> Double in if let s { acc += frame.kW[s] ?? 0 }; return acc }
-            let rated = Double(max(1, c.serials.count)) * Self.nameplateKW
+            let rated = Double(max(1, c.serials.count)) * nameplateKW
             flow(c.vertices, cum: cum, ratedKW: rated, speedFrac: acc / rated, base: 1.6)
         }
-        let rated = max(0.3, Double(geo.panels.count) * Self.nameplateKW)
+        let rated = max(0.3, Double(geo.panels.count) * nameplateKW)
         flow(geo.trunk, cum: Array(repeating: frame.totalKW, count: geo.trunk.count), ratedKW: rated, speedFrac: frame.totalKW / rated, base: 3)
         return scene
     }

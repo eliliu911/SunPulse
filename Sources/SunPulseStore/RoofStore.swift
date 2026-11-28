@@ -70,14 +70,11 @@ extension SunPulseDatabase {
                 WHERE serial = ?
                 """, arguments: [o.confirmed ? 1 : 0, o.slotConfirmed ? 1 : 0, o.arrayConfirmed ? 1 : 0, source, ts, serial])
             if on, let g = try Row.fetchAll(db, sql: "SELECT id, name FROM panel_group ORDER BY position, id")
-                .first(where: { ($0["name"] as String).hasPrefix(o.array) }) {
+                .first(where: { Self.groupNamed($0["name"] as String, array: o.array) }) {
                 try db.execute(sql: "UPDATE device SET roof = ? WHERE serial = ? AND type = 'inverter'",
                                arguments: [String(g["id"] as Int64), serial])
             }
-            try db.execute(sql: """
-                INSERT INTO setting (key, value, updated_at) VALUES ('_revision', '1', ?)
-                ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at
-                """, arguments: [ts])
+            try Self.bumpRevision(db, ts: ts)
             return true
         }
     }
@@ -110,18 +107,23 @@ extension SunPulseDatabase {
                     UPDATE panel_orientation SET array = ?, slot = ?, confirmed = 1, slot_confirmed = ?, array_confirmed = 1, slot_basis = ?,
                         p_south = ?, p_west = ?, p_east = ?, p_north = ?, source = ?, updated = ? WHERE serial = ?
                     """, arguments: [o.array, o.slot, o.slotConfirmed ? 1 : 0, o.slotBasis, p[0], p[1], p[2], p[3], c.source, ts, o.serial])
-                if let g = groups.first(where: { ($0["name"] as String).hasPrefix(o.array) }) {
+                if let g = groups.first(where: { Self.groupNamed($0["name"] as String, array: o.array) }) {
                     try db.execute(sql: "UPDATE device SET roof = ? WHERE serial = ? AND type = 'inverter'",
                                    arguments: [String(g["id"] as Int64), o.serial])
                 }
             }
             try db.execute(sql: "INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)",
                            arguments: [key, c.source, ts])
-            try db.execute(sql: """
-                INSERT INTO setting (key, value, updated_at) VALUES ('_revision', '1', ?)
-                ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at
-                """, arguments: [ts])
+            try Self.bumpRevision(db, ts: ts)
             return .applied
         }
+    }
+
+    /// A panel group belongs to an array when its name is the array id, or starts with it followed
+    /// by something that is not a letter or digit ("AR-01 南"), so "AR-1" never matches "AR-10".
+    static func groupNamed(_ name: String, array: String) -> Bool {
+        guard !array.isEmpty, name.hasPrefix(array) else { return false }
+        guard let next = name.dropFirst(array.count).unicodeScalars.first else { return true }
+        return !CharacterSet.alphanumerics.contains(next)
     }
 }

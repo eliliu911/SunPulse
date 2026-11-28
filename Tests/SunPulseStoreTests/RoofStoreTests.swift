@@ -4,6 +4,14 @@ import SunPulseKit
 @testable import SunPulseStore
 
 final class RoofStoreTests: XCTestCase {
+    /// 0.11.20: "AR-1" is not a prefix match for "AR-10".
+    func testGroupNameMatchesArrayOnWordBoundary() {
+        XCTAssertTrue(SunPulseDatabase.groupNamed("AR-01 南", array: "AR-01"))
+        XCTAssertTrue(SunPulseDatabase.groupNamed("AR-01", array: "AR-01"))
+        XCTAssertFalse(SunPulseDatabase.groupNamed("AR-10 西", array: "AR-1"))
+        XCTAssertFalse(SunPulseDatabase.groupNamed("AR-01", array: ""))
+    }
+
     func testLayoutAndOrientationsRoundTrip() throws {
         let db = try SunPulseDatabase.inMemory()
         XCTAssertNil(try db.roofLayout())

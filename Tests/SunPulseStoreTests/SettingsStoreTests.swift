@@ -102,6 +102,34 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(SiteSettings(try db.settings()).latitude, 34.2)
     }
 
+    /// 0.11.20: a write that changes nothing does not bump `_revision` (sunpulsed reloads on it).
+    func testNoOpWriteKeepsRevision() throws {
+        let db = try SunPulseDatabase.inMemory()
+        try db.setSettings([SiteSettings.Key.ratedKW: "7"])
+        let r = try db.settingsRevision()
+        try db.setSettings([SiteSettings.Key.ratedKW: "7", "missing.key": nil])
+        XCTAssertEqual(try db.settingsRevision(), r)
+        try db.setSettings([SiteSettings.Key.ratedKW: "8"])
+        XCTAssertEqual(try db.settingsRevision(), r + 1)
+    }
+
+    /// 0.11.20: the app and sunpulsed importing the same seed at once create the groups once.
+    func testConcurrentSeedImportCreatesGroupsOnce() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sp-seed-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("t.sqlite").path
+        let a = try SunPulseDatabase(path: path), b = try SunPulseDatabase(path: path)
+        let seed = SiteSeed(id: "race-1", settings: [:],
+                            groups: [.init(name: "AR-01", azimuth: 180), .init(name: "AR-02", azimuth: 270)])
+        let results = Box()
+        DispatchQueue.concurrentPerform(iterations: 8) { i in
+            if (try? (i % 2 == 0 ? a : b).importSiteSeed(seed)) == true { results.append("imported") }
+        }
+        XCTAssertEqual(results.items.count, 1)
+        XCTAssertEqual(try a.panelGroups().map(\.name), ["AR-01", "AR-02"])
+    }
+
     func testCoordinateTextKeepsFourDecimals() {
         XCTAssertEqual(SiteSettings.coordinateText(34.1173), "34.1173")
         XCTAssertEqual(SiteSettings.coordinateText(-117.5393), "-117.5393")
@@ -128,4 +156,11 @@ final class SettingsStoreTests: XCTestCase {
         _ = try db.insertInverters([], at: t0.addingTimeInterval(12 * 3600))
         XCTAssertEqual(try db.latestInverters().map(\.serial), ["E1", "E2"])
     }
+}
+
+final class Box: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _items: [String] = []
+    func append(_ s: String) { lock.withLock { _items.append(s) } }
+    var items: [String] { lock.withLock { _items } }
 }

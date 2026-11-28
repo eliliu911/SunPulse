@@ -177,6 +177,7 @@ struct RoofHologramCard: View {
             var r = RoofRenderer(geo: geo, cam: camera.current, size: size, pal: pal, frame: frame, mode: mode,
                                  orientations: orientations, labels: labels, confidence: { model.confidence($0) },
                                  selected: selected, sunTrack: track, t: t.timeIntervalSinceReferenceDate, motion: !reduceMotion)
+            r.nameplateKW = model.colorScaleW / 1000
             r.layer = layer
             r.thermal = thermal
             r.moonTrack = moonTrack
@@ -343,7 +344,7 @@ struct RoofHologramCard: View {
                 case .power, .energy:
                     LinearGradient(colors: [pal.power(0), pal.power(0.5), pal.power(1)], startPoint: .leading, endPoint: .trailing)
                         .frame(width: 70, height: 6).clipShape(Capsule())
-                    Text(mode == .power ? "0–327 W" : L("roof.legend.energy")).foregroundStyle(pal.text.opacity(0.8))
+                    Text(mode == .power ? "0–\(Int(model.colorScaleW)) W" : L("roof.legend.energy")).foregroundStyle(pal.text.opacity(0.8))
                 case .confidence:
                     ForEach([(pal.cyan, L("roof.conf.confirmed")), (pal.green, "≥90%"), (pal.gold, "70–90%"), (pal.orange, "<70%")], id: \.1) { c, t in
                         Circle().fill(c).frame(width: 7, height: 7); Text(t).foregroundStyle(pal.text.opacity(0.8))

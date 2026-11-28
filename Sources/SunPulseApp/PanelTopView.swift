@@ -85,6 +85,7 @@ struct RoofPlan {
 struct PanelTopView: View {
     var plan: RoofPlan
     var summary: PanelSummary
+    var scaleW: Double = AppModel.defaultNameplateW
     var selected: String?
     var onTap: (PanelInfo) -> Void
     @Environment(\.colorScheme) private var scheme
@@ -140,7 +141,7 @@ struct PanelTopView: View {
         let byEnergy = summary.isSleeping
         let kWh = p?.inverter.todayKWh ?? 0
         let w = (p?.isReporting ?? false) ? (p?.inverter.acKW ?? 0) * 1000 : 0
-        let f = p == nil ? 0 : byEnergy ? kWh / max(summary.maxTodayKWh, 0.001) : w / 320
+        let f = p == nil ? 0 : byEnergy ? kWh / max(summary.maxTodayKWh, 0.001) : w / scaleW
         let fill = Heat.color(f, dark: scheme == .dark)
         let caption = p == nil ? "—" : byEnergy ? kWh.fixed(kWh < 10 ? 2 : 1) : (p!.isReporting ? "\(Int(w.rounded()))" : "—")
         let size = CGSize(width: q.size.width * s - 1.5, height: q.size.height * s - 1.5)

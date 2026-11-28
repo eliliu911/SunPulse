@@ -34,10 +34,19 @@ public final class SunPulseDatabase: Sendable {
         let dir = url.deletingLastPathComponent(), prefix = url.lastPathComponent + ".pre-"
         let target = dir.appendingPathComponent(prefix + last + ".bak")
         let fm = FileManager.default
+        // Write the new copy first (to a temporary name); only once it exists are older copies removed.
+        let tmp = dir.appendingPathComponent(prefix + last + ".bak.tmp")
+        try? fm.removeItem(at: tmp)
+        do {
+            try pool.backup(to: try DatabaseQueue(path: tmp.path))
+        } catch {
+            try? fm.removeItem(at: tmp)
+            throw error
+        }
         for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(prefix) && old.hasSuffix(".bak") {
             try? fm.removeItem(at: dir.appendingPathComponent(old))
         }
-        try pool.backup(to: try DatabaseQueue(path: target.path))
+        try fm.moveItem(at: tmp, to: target)
     }
 
     /// In-memory database, for tests.

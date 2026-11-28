@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.20] - 2026-11-27
+
+### 简体中文
+- 面板颜色统一按设置里的单板额定功率（本站 327 W）：面板热力图、总览屋顶平面图和屋顶全息图的颜色满格、图例和电流动画速度都用这个值。之前全息图写死 327 W，热力图写死 320 W。没有填写时按 320 W。
+- 数据库升级前的备份更安全：先完整写好新备份再删旧的，备份失败时旧备份保留，不会一份都没有。
+- 站点种子导入改为一次完成：App 和后台服务同时启动时，不会把面板分组建两遍。
+- 设置没有实际变化时不再通知后台服务重新加载。
+- 面板确认时按阵列名找分组更严格：“AR-1”不会误匹配到“AR-10”。
+
+### English
+- Panel colours follow the per-panel nameplate from Settings (327 W at this site): the full scale, legends and current-flow speed of the panel heat map, the Overview roof plan and the roof hologram. Before, the hologram used a fixed 327 W and the heat map a fixed 320 W. Without a nameplate, 320 W.
+- Safer backup before a database upgrade: the new copy is written completely before the old one is removed, so a failed backup leaves the old copy in place.
+- The site seed is imported in one transaction, so the app and the background service starting together cannot create the panel groups twice.
+- A settings write that changes nothing no longer makes the background service reload.
+- Confirming a panel finds its array's group on a word boundary: "AR-1" no longer matches "AR-10".
+
 ## [0.11.19] - 2026-11-27
 
 ### 简体中文

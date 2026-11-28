@@ -42,23 +42,31 @@ extension SunPulseDatabase {
         return try importSiteSeed(seed)
     }
 
+    /// One write transaction: the check that this seed is new, the groups and the settings, so the
+    /// app and sunpulsed starting together cannot both import it (and create the groups twice).
     @discardableResult
     public func importSiteSeed(_ seed: SiteSeed) throws -> Bool {
-        let current = SiteSettings(try settings())
-        guard current[SiteSettings.Key.importedSeed] != seed.id else { return false }
-        var changes: [String: String?] = [SiteSettings.Key.importedSeed: seed.id]
-        // Secrets never come from a seed.
-        for (k, v) in seed.settings where current[k] == nil && !k.hasPrefix("secret.") && !v.isEmpty {
-            changes[k] = v
-        }
-        for (k, v) in seed.overrides ?? [:] where !k.hasPrefix("secret.") && !v.isEmpty { changes[k] = v }
-        if let groups = seed.groups, !groups.isEmpty, try panelGroups().isEmpty {
-            for g in groups {
-                try addPanelGroup(name: g.name, orientation: g.azimuth.map(PanelGroup.compass), azimuth: g.azimuth,
-                                  alternateAzimuth: g.alternateAzimuth, tilt: g.tilt, expectedCount: g.expectedCount)
+        let ts = Self.ts(Date())
+        return try writer.write { db in
+            var values: [String: String] = [:]
+            for r in try Row.fetchAll(db, sql: "SELECT key, value FROM setting") { values[r["key"]] = r["value"] }
+            let current = SiteSettings(values)
+            guard current[SiteSettings.Key.importedSeed] != seed.id else { return false }
+            var changes: [String: String?] = [SiteSettings.Key.importedSeed: seed.id]
+            // Secrets never come from a seed.
+            for (k, v) in seed.settings where current[k] == nil && !k.hasPrefix("secret.") && !v.isEmpty {
+                changes[k] = v
             }
+            for (k, v) in seed.overrides ?? [:] where !k.hasPrefix("secret.") && !v.isEmpty { changes[k] = v }
+            let haveGroups = (try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM panel_group") ?? 0) > 0
+            if let groups = seed.groups, !groups.isEmpty, !haveGroups {
+                for g in groups {
+                    _ = try Self.insertPanelGroup(db, name: g.name, orientation: g.azimuth.map(PanelGroup.compass), azimuth: g.azimuth,
+                                                  alternateAzimuth: g.alternateAzimuth, tilt: g.tilt, expectedCount: g.expectedCount)
+                }
+            }
+            try Self.applySettings(db, changes, ts: ts)
+            return true
         }
-        try setSettings(changes)
-        return true
     }
 }

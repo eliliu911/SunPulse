@@ -255,6 +255,11 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertEqual(try backups(), ["t.sqlite.pre-\(all[all.count - 2]).bak"])
         let copy = try DatabaseQueue(path: dir.appendingPathComponent(try backups()[0]).path)
         XCTAssertGreaterThan(try copy.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM grdb_migrations") ?? 0 }, 0)
+        // 0.11.20: a newer copy replaces the old one only once it is written; no temp file is left.
+        try pool.write { try $0.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = ?", arguments: [all[all.count - 2]]) }
+        try SunPulseDatabase.backupBeforeMigrating(pool, path: path, timeZone: .current)
+        XCTAssertEqual(try backups(), ["t.sqlite.pre-\(all[all.count - 3]).bak"])
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: dir.path).contains { $0.hasSuffix(".tmp") })
     }
 
     func testRetention() throws {

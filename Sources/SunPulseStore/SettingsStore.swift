@@ -39,26 +39,35 @@ extension SunPulseDatabase {
         }
     }
 
-    /// nil value = remove the key (back to the neutral default).
+    /// nil value = remove the key (back to the neutral default). `_revision` is bumped only when a
+    /// value actually changed, so sunpulsed does not reload for a no-op write.
     public func setSettings(_ changes: [String: String?], at time: Date = Date()) throws {
         let ts = Self.ts(time)
-        try writer.write { db in
-            for (key, value) in changes {
-                if let value {
-                    try db.execute(sql: """
-                        INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
-                        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-                        WHERE value != excluded.value
-                        """, arguments: [key, value, ts])
-                } else {
-                    try db.execute(sql: "DELETE FROM setting WHERE key = ?", arguments: [key])
-                }
+        try writer.write { db in try Self.applySettings(db, changes, ts: ts) }
+    }
+
+    static func applySettings(_ db: Database, _ changes: [String: String?], ts: Int64) throws {
+        let before = db.totalChangesCount
+        for (key, value) in changes {
+            if let value {
+                try db.execute(sql: """
+                    INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                    WHERE value != excluded.value
+                    """, arguments: [key, value, ts])
+            } else {
+                try db.execute(sql: "DELETE FROM setting WHERE key = ?", arguments: [key])
             }
-            try db.execute(sql: """
-                INSERT INTO setting (key, value, updated_at) VALUES ('_revision', '1', ?)
-                ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at
-                """, arguments: [ts])
         }
+        guard db.totalChangesCount != before else { return }
+        try bumpRevision(db, ts: ts)
+    }
+
+    static func bumpRevision(_ db: Database, ts: Int64) throws {
+        try db.execute(sql: """
+            INSERT INTO setting (key, value, updated_at) VALUES ('_revision', '1', ?)
+            ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at
+            """, arguments: [ts])
     }
 
     /// Revision and values from one read transaction, so the values always belong to that revision
@@ -92,6 +101,14 @@ extension SunPulseDatabase {
     public func addPanelGroup(name: String, orientation: String? = nil, azimuth: Double? = nil,
                               alternateAzimuth: Double? = nil, tilt: Double? = nil, expectedCount: Int? = nil) throws -> PanelGroup {
         try writer.write { db in
+            try Self.insertPanelGroup(db, name: name, orientation: orientation, azimuth: azimuth,
+                                      alternateAzimuth: alternateAzimuth, tilt: tilt, expectedCount: expectedCount)
+        }
+    }
+
+    static func insertPanelGroup(_ db: Database, name: String, orientation: String?, azimuth: Double?,
+                                 alternateAzimuth: Double?, tilt: Double?, expectedCount: Int?) throws -> PanelGroup {
+        do {
             let pos = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(position), -1) + 1 FROM panel_group") ?? 0
             try db.execute(sql: """
                 INSERT INTO panel_group (name, orientation, position, azimuth, alt_azimuth, tilt, expected_count)

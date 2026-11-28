@@ -5,7 +5,7 @@ import SunPulseKit
 import SunPulseStore
 
 /// Heat colour on a 0…1 scale: #141B2B → gold (0.5) → bright (1).
-/// Daytime: watts / 320 W. Sleeping: today's kWh / the best panel's kWh today.
+/// Daytime: watts / the panel nameplate (Settings, else 320 W). Sleeping: today's kWh / the best panel's kWh today.
 enum Heat {
     static func color(_ f: Double, dark: Bool) -> Color {
         let stops: [(Double, UInt32)] = dark
@@ -19,7 +19,6 @@ enum Heat {
                      green: ch(a.1, 8) + (ch(b.1, 8) - ch(a.1, 8)) * t,
                      blue: ch(a.1, 0) + (ch(b.1, 0) - ch(a.1, 0)) * t)
     }
-    static func color(watts: Double, dark: Bool) -> Color { color(watts / 320, dark: dark) }
 }
 
 extension PanelStatus {
@@ -96,6 +95,7 @@ extension PanelInfo {
 /// Panels grouped by roof, as tiles shaped like modules.
 struct PanelHeatmap: View {
     var summary: PanelSummary
+    var scaleW: Double = AppModel.defaultNameplateW
     var groups: [PanelGroup] = []
     var selected: String?
     var tileWidth: CGFloat = 34
@@ -124,7 +124,7 @@ struct PanelHeatmap: View {
         let byEnergy = summary.isSleeping
         let kWh = p.inverter.todayKWh ?? 0
         let w = p.isReporting ? p.inverter.acKW * 1000 : 0
-        let f = byEnergy ? kWh / max(summary.maxTodayKWh, 0.001) : w / 320
+        let f = byEnergy ? kWh / max(summary.maxTodayKWh, 0.001) : w / scaleW
         let fill = Heat.color(f, dark: scheme == .dark)
         let caption = byEnergy ? kWh.fixed(kWh < 10 ? 2 : 1) : p.isReporting ? "\(Int(w.rounded()))" : "—"
         let lineColor = Color.black.opacity(0.12)
@@ -155,13 +155,14 @@ struct PanelHeatmap: View {
 struct HeatLegend: View {
     var sleeping: Bool
     var maxKWh: Double
+    var scaleW: Double = AppModel.defaultNameplateW
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack(spacing: 6) {
             Text(sleeping ? "0 kWh" : "0 W").font(T.mono(9)).foregroundStyle(T.text3)
             LinearGradient(colors: [0, 0.25, 0.5, 0.75, 1].map { Heat.color($0, dark: scheme == .dark) }, startPoint: .leading, endPoint: .trailing)
                 .frame(width: 110, height: 6).clipShape(Capsule())
-            Text(sleeping ? maxKWh.fixed(2) + " kWh" : "320 W").font(T.mono(9)).foregroundStyle(T.text3)
+            Text(sleeping ? maxKWh.fixed(2) + " kWh" : "\(Int(scaleW)) W").font(T.mono(9)).foregroundStyle(T.text3)
             Circle().fill(T.alert).frame(width: 6, height: 6).padding(.leading, 8)
             Text(L("panels.legend.attention")).font(.system(size: 10)).foregroundStyle(T.text2)
         }
@@ -200,8 +201,8 @@ struct PanelHeatmapCard: View {
             } else if let layout = model.roofLayout, !model.orientations.isEmpty {
                 plan(RoofPlan(layout: layout, orientations: model.orientations, azimuthOffset: model.roofAzimuthOffset), s)
             } else {
-                PanelHeatmap(summary: s, groups: model.panelGroups, selected: model.selectedPanel, tileWidth: compact ? 30 : 40, onTap: open)
-                HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
+                PanelHeatmap(summary: s, scaleW: model.colorScaleW, groups: model.panelGroups, selected: model.selectedPanel, tileWidth: compact ? 30 : 40, onTap: open)
+                HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh, scaleW: model.colorScaleW)
             }
         }
         .card()
@@ -229,7 +230,7 @@ struct PanelHeatmapCard: View {
     /// plan keeps the roof's proportions, so the card is only as tall as the drawing needs.
     @ViewBuilder func plan(_ plan: RoofPlan, _ s: PanelSummary) -> some View {
         let h: CGFloat = compact ? 420 : 480
-        let top = PanelTopView(plan: plan, summary: s, selected: model.selectedPanel, onTap: open)
+        let top = PanelTopView(plan: plan, summary: s, scaleW: model.colorScaleW, selected: model.selectedPanel, onTap: open)
         let placed = Set(plan.panels.map(\.serial))
         let rest = s.panels.filter { !placed.contains($0.id) }
         ViewThatFits(in: .horizontal) {
@@ -238,17 +239,17 @@ struct PanelHeatmapCard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     FacingSummaryList(summary: s)
                     Spacer(minLength: 0)
-                    HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
+                    HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh, scaleW: model.colorScaleW)
                 }
                 .frame(minWidth: 250, maxWidth: .infinity, maxHeight: h, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 12) {
                 top.aspectRatio(plan.aspect, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: h)
-                HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh)
+                HeatLegend(sleeping: s.isSleeping, maxKWh: s.maxTodayKWh, scaleW: model.colorScaleW)
             }
         }
         if !rest.isEmpty {
-            PanelHeatmap(summary: { var r = s; r.panels = rest; return r }(), selected: model.selectedPanel,
+            PanelHeatmap(summary: { var r = s; r.panels = rest; return r }(), scaleW: model.colorScaleW, selected: model.selectedPanel,
                          tileWidth: compact ? 30 : 40, sectionTitle: L("panels.top.unplaced"), onTap: open)
         }
     }
