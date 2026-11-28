@@ -6,6 +6,14 @@ public enum AppUpdate {
     public static let bundleID = "app.sunpulse"
     public static let agentLabel = "app.sunpulse.sunpulsed"
 
+    /// Post-update health check: the running sunpulsed is this app's own. With a build number (from
+    /// 0.11.19) it must be exactly this build, so a rebuild with the same version still waits for the
+    /// new sunpulsed; an older sunpulsed without one is matched by version only.
+    public static func daemonMatches(version: String?, build: String?, appVersion: String, appBuild: String) -> Bool {
+        if let build { return build == appBuild }
+        return version == appVersion
+    }
+
     public static var defaultSource: String {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("WorkSpace/SunPulse/build/SunPulse.app").path
     }

@@ -18,6 +18,8 @@ public struct APIStatus: Codable, Sendable, Equatable {
     public var online: Bool
     /// nil for sunpulsed builds older than 0.3.0.
     public var version: String?
+    /// Build number of the app bundle sunpulsed runs from (≥ 0.11.19; nil outside a bundle).
+    public var build: String?
     /// true only from the development demo server (mock gateway).
     public var demo: Bool?
     /// Last hourly summary / retention failure in sunpulsed (≥ 0.11.8); nil when fine.

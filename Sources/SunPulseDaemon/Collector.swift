@@ -63,6 +63,19 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
 
     /// sunpulsed version (from ./VERSION at build time).
     public var version: String { SunPulseVersion.version }
+    /// Build number (CFBundleVersion) of the SunPulse.app this sunpulsed runs from; nil outside a
+    /// bundle (swift run, tests). The app's post-update health check compares it with its own.
+    public var build: String? = CollectorStatus.bundleBuild
+
+    /// `…/SunPulse.app/Contents/Helpers/sunpulsed` → that app's `Contents/Info.plist` CFBundleVersion.
+    public static let bundleBuild: String? = bundleBuild(executable: Bundle.main.executableURL)
+    public static func bundleBuild(executable: URL?) -> String? {
+        guard let exe = executable?.resolvingSymlinksInPath() else { return nil }
+        let contents = exe.deletingLastPathComponent().deletingLastPathComponent()
+        guard exe.deletingLastPathComponent().lastPathComponent == "Helpers", contents.lastPathComponent == "Contents",
+              let info = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist")) else { return nil }
+        return info["CFBundleVersion"] as? String
+    }
 
     /// Last hourly summary / retention failure (nil once a run succeeds). Encoded only when set.
     public var maintenance: String?
@@ -71,7 +84,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
     /// permanent "demo data" banner.
     public var demo = false
 
-    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, demo, link, requests, maintenance }
+    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, build, demo, link, requests, maintenance }
     public init(startedAt: Int64) { self.startedAt = startedAt }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -83,6 +96,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         link = try c.decodeIfPresent(Link.self, forKey: .link) ?? Link()
         requests = try c.decodeIfPresent(Int.self, forKey: .requests) ?? 0
         maintenance = try c.decodeIfPresent(String.self, forKey: .maintenance)
+        build = try c.decodeIfPresent(String.self, forKey: .build)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -92,6 +106,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         try c.encode(gateway, forKey: .gateway)
         try c.encode(online, forKey: .online)
         try c.encode(version, forKey: .version)
+        try c.encodeIfPresent(build, forKey: .build)
         if demo { try c.encode(true, forKey: .demo) }
         try c.encode(link, forKey: .link)
         try c.encode(requests, forKey: .requests)

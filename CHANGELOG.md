@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.19] - 2026-11-27
+
+### 简体中文
+- 自动更新的健康检查更严格：后台服务现在会报告它所在 App 的构建号，新版本安装后要等到“同一个构建号”的后台服务跑起来才算成功。之前只比较版本号，同一版本重新构建时，旧的后台服务也能通过检查。
+- 安装更新时复制新版本改在后台进行，复制期间窗口不再卡住。
+- 设置 › 关于 里的后台版本后面显示构建号；本地 API 的 `/status` 新增 `build` 字段。
+
+### English
+- Stricter health check after an automatic update: the background service now reports the build number of the app it runs from, and an update counts as healthy only once the service of that exact build is running. Before, only the version was compared, so after a rebuild with the same version the old service could pass.
+- Copying the new version during an update happens in the background, so the window no longer stalls meanwhile.
+- Settings › About shows the background service's build after its version; the local API's `/status` has a new `build` field.
+
 ## [0.11.18] - 2026-11-27
 
 ### 简体中文

@@ -51,4 +51,13 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertFalse(AppUpdate.shouldAutoInstall(appActive: false, idleFor: 60, candidateAge: 600))  // just used
         XCTAssertFalse(AppUpdate.shouldAutoInstall(appActive: false, idleFor: 600, candidateAge: 30))  // build just appeared
     }
+
+    /// 0.11.19: after an update, sunpulsed must be this exact build when it reports one.
+    func testDaemonMatchesByBuildWhenKnown() {
+        XCTAssertTrue(AppUpdate.daemonMatches(version: "0.11.19", build: "202611272100", appVersion: "0.11.19", appBuild: "202611272100"))
+        XCTAssertFalse(AppUpdate.daemonMatches(version: "0.11.19", build: "202611272055", appVersion: "0.11.19", appBuild: "202611272100"),
+                       "a rebuild with the same version still waits for its own sunpulsed")
+        XCTAssertTrue(AppUpdate.daemonMatches(version: "0.11.18", build: nil, appVersion: "0.11.18", appBuild: "202611272100"))
+        XCTAssertFalse(AppUpdate.daemonMatches(version: "0.11.17", build: nil, appVersion: "0.11.18", appBuild: "202611272100"))
+    }
 }

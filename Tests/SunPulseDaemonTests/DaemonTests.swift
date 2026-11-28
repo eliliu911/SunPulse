@@ -26,6 +26,21 @@ final class InverterQuietPeriodTests: XCTestCase {
     }
 }
 
+final class BundleBuildTests: XCTestCase {
+    /// sunpulsed reads the build of the app bundle it runs from (Contents/Helpers/sunpulsed).
+    func testBundleBuildFromHelpersPath() throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("bb-\(UUID().uuidString)/SunPulse.app")
+        let helpers = app.appendingPathComponent("Contents/Helpers")
+        try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+        try (["CFBundleVersion": "202611272100"] as NSDictionary).write(to: app.appendingPathComponent("Contents/Info.plist"))
+        let exe = helpers.appendingPathComponent("sunpulsed")
+        FileManager.default.createFile(atPath: exe.path, contents: Data())
+        XCTAssertEqual(CollectorStatus.bundleBuild(executable: exe), "202611272100")
+        XCTAssertNil(CollectorStatus.bundleBuild(executable: URL(fileURLWithPath: "/usr/local/bin/sunpulsed")))
+    }
+}
+
 final class FakeSource: PVSSource, @unchecked Sendable {
     let lock = NSLock()
     var pvLifetime = 12345.67

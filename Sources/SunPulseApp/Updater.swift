@@ -50,7 +50,8 @@ final class Updater {
     static let healthWindow: TimeInterval = 170
 
     /// sunpulsed's version, or nil while it does not answer (set by the app at start).
-    @ObservationIgnored var daemonVersion: (() async -> String?)?
+    /// sunpulsed's version and, from 0.11.19, the build of the bundle it runs from.
+    @ObservationIgnored var daemonIdentity: (() async -> (version: String?, build: String?)?)?
     @ObservationIgnored private var failedBuild: String?
     @ObservationIgnored private var confirming: Task<Void, Never>?
 
@@ -88,7 +89,9 @@ final class Updater {
         confirming = Task { [weak self] in
             let started = Date()
             while !Task.isCancelled, Date().timeIntervalSince(started) < Self.healthWindow {
-                if let v = await self?.daemonVersion?(), v == AppVersion.version {
+                if let id = await self?.daemonIdentity?(),
+                   AppUpdate.daemonMatches(version: id.version, build: id.build,
+                                           appVersion: AppVersion.version, appBuild: AppVersion.build) {
                     try? Data(AppVersion.build.utf8).write(to: Self.okFile)
                     return
                 }
@@ -143,9 +146,23 @@ final class Updater {
         let fm = FileManager.default
         let stage = fm.temporaryDirectory.appendingPathComponent("SunPulseUpdate-\(UUID().uuidString)", isDirectory: true)
         let staged = stage.appendingPathComponent("SunPulse.app")
+        let source = sourcePath
+        Task { [weak self] in
+            // Copying a whole app bundle takes a moment: off the main thread, so the UI stays responsive.
+            let copied: Result<Void, Error> = await Task.detached {
+                Result {
+                    try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+                    try Updater.run("/usr/bin/ditto", [source, staged.path])
+                }
+            }.value
+            self?.finishInstall(copied: copied, stage: stage, staged: staged, helper: helper)
+        }
+    }
+
+    private func finishInstall(copied: Result<Void, Error>, stage: URL, staged: URL, helper: URL) {
+        let fm = FileManager.default
         do {
-            try fm.createDirectory(at: stage, withIntermediateDirectories: true)
-            try run("/usr/bin/ditto", [sourcePath, staged.path])
+            try copied.get()
             guard case .success = AppUpdate.validate(info: AppUpdate.info(atApp: staged.path),
                                                      currentVersion: AppVersion.version, currentBuild: AppVersion.build) else {
                 throw UpdateError(L("update.err.invalid"))
@@ -167,7 +184,7 @@ final class Updater {
         }
     }
 
-    private func run(_ tool: String, _ args: [String]) throws {
+    nonisolated private static func run(_ tool: String, _ args: [String]) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
