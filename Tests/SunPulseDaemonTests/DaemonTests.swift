@@ -8,6 +8,24 @@ import SunPulseClient
 
 /// Fake gateway shaped like the real PV-only PVS6: livedata net/load "nan", per-field meters,
 /// no inverters at night, device clock ~4 h behind.
+final class InverterQuietPeriodTests: XCTestCase {
+    /// By day 15 minutes; at night an hour, shortened so it never runs past sunrise (min 15 min).
+    func testQuietPeriodByDayNightAndNearSunrise() throws {
+        var c = DaemonConfig(host: "https://pvs.test")
+        c.latitude = 37.77; c.longitude = -122.42; c.timeZone = "America/Los_Angeles"
+        let tz = TimeZone(identifier: "America/Los_Angeles")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = tz
+        func at(_ h: Int, _ m: Int = 0) -> Date { cal.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: h, minute: m))! }
+        XCTAssertEqual(Collector.inverterQuietPeriod(now: at(12), config: c), PVSClient.quietPeriod)
+        XCTAssertEqual(Collector.inverterQuietPeriod(now: at(23), config: c), PVSClient.nightQuietPeriod)
+        XCTAssertEqual(Collector.inverterQuietPeriod(now: at(2), config: c), PVSClient.nightQuietPeriod)
+        let rise = try XCTUnwrap(SolarClock.day(for: at(12), latitude: 37.77, longitude: -122.42, timeZone: tz).sunrise)
+        let p = Collector.inverterQuietPeriod(now: rise.addingTimeInterval(-30 * 60), config: c)
+        XCTAssertEqual(p, 30 * 60, accuracy: 1, "30 minutes before sunrise: quiet only until sunrise")
+        XCTAssertEqual(Collector.inverterQuietPeriod(now: rise.addingTimeInterval(-5 * 60), config: c), PVSClient.quietPeriod)
+    }
+}
+
 final class FakeSource: PVSSource, @unchecked Sendable {
     let lock = NSLock()
     var pvLifetime = 12345.67

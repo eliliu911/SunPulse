@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.15] - 2026-11-27
+
+### 简体中文
+- 夜里少登录：天黑后面板（逆变器）不发电，网关对面板查询回答 400。之前后台每 15 分钟把它当成会话失效重新登录一次，而且面板的两种查询各登录一次，一夜大约 100 次。现在天黑后面板查询每小时才再试一次（离日出不到 1 小时时只等到日出，最少 15 分钟），白天仍是 15 分钟。
+- 刚重新登录过、重试仍是 400 时，紧接着的另一种面板查询直接当作“暂无数据”，不再登录第二次。
+- 电表不受影响：电网和家庭用电照常每 5 分钟读一次，实时功率照常每 20 秒一次，夜间用电记录完整。
+
+### English
+- Fewer logins at night. After dark the panels (microinverters) are asleep and the gateway answers 400 to the panel query. sunpulsed used to treat that as a dropped session every 15 minutes and log in again, once for each of the two panel queries: about 100 logins a night. After dark the panel query is now tried once an hour (only until sunrise when that is less than an hour away, at least 15 minutes); by day it stays 15 minutes.
+- Right after a re-login whose retry still got 400, the other panel query is taken as "no data yet" without a second login.
+- Meters are unaffected: grid and home use are still read every 5 minutes and live power every 20 seconds, so the night-time usage record stays complete.
+
 ## [0.11.14] - 2026-11-26
 
 ### 简体中文

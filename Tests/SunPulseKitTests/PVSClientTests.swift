@@ -89,6 +89,34 @@ final class PVSClientTests: XCTestCase {
         for r in reqs where r.url?.query != "login" { XCTAssertEqual(r.value(forHTTPHeaderField: "Cookie"), "session=abc123") }
     }
 
+    /// 0.11.15: at night the inverter match and its blob fallback both stay 400. Only the first
+    /// one logs in again; the fallback, right after that futile re-login on the same session, is
+    /// taken as empty. Both stay quiet for the period the collector set (an hour at night).
+    func testInverterFallbackDoesNotLogInTwiceAtNight() async throws {
+        let state = Counter()
+        StubProtocol.handler = { req in
+            let q = req.url?.query ?? ""
+            if q == "login" { state.logins += 1; return (200, [:], Data(#"{"session":"s\#(state.logins)"}"#.utf8)) }
+            if q.contains("inverter") { return (400, [:], Self.bad0040) }
+            return (200, [:], Data(#"{"/sys/devices/meter/0/sn":"M1c"}"#.utf8))
+        }
+        let client = makeClient()
+        await client.setQuietPeriod(PVSClient.nightQuietPeriod)
+        _ = try await client.vars(match: PVSClient.matchMeters, cache: "sp_mtr") // first login, session s1
+        let inv = try await client.inverters()
+        XCTAssertTrue(inv.isEmpty)
+        XCTAssertEqual(state.logins, 2, "one re-login for the inverter match, none for its fallback")
+        let relogins = await client.relogins
+        XCTAssertEqual(relogins, 1)
+        // Next device poll within the hour: no login, no retry; meters still answer.
+        let before = StubProtocol.requests.count
+        _ = try await client.inverters()
+        let meters = try await client.vars(match: PVSClient.matchMeters, cache: "sp_mtr")
+        XCTAssertEqual(meters["/sys/devices/meter/0/sn"] as? String, "M1c")
+        XCTAssertEqual(state.logins, 2)
+        XCTAssertEqual(StubProtocol.requests.count - before, 3, "two quiet inverter queries + one meter query")
+    }
+
     static let bad0040 = Data(#"{"status": 400, "description" : "Bad request", "errorcode" : "0x0040"}"#.utf8)
 
     /// The gateway dropped the cache / session: 400 0x0040, then fine after one re-login under a new cache name.

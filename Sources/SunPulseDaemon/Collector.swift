@@ -14,12 +14,15 @@ public protocol PVSSource: Sendable {
     func relogin() async throws
     /// HTTP requests sent so far (0 if not counted).
     func requestCount() async -> Int
+    /// How long a query that stays 400 after a re-login is left alone (longer at night).
+    func setQuietPeriod(_ seconds: TimeInterval) async
 }
 
 extension PVSSource {
     public func probe() async throws { _ = try await liveData() }
     public func relogin() async throws {}
     public func requestCount() async -> Int { 0 }
+    public func setQuietPeriod(_ seconds: TimeInterval) async {}
 }
 
 extension PVSClient: PVSSource {
@@ -206,9 +209,26 @@ public actor Collector {
             let sig = [m.totalKW, m.importedKWh, m.exportedKWh, m.l1KW, m.l2KW, m.l1nVolts, m.frequencyHz].map { $0.map { String($0) } ?? "-" }.joined(separator: "|")
             if meterChanged[m.serial]?.signature != sig { meterChanged[m.serial] = (sig, now) }
         }
+        await source.setQuietPeriod(Self.inverterQuietPeriod(now: now, config: config))
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
         try trackHotspots(inverters)
+    }
+
+    /// Quiet period for the inverter match: the usual 15 minutes by day; at night (sun below the
+    /// apparent horizon) one hour, but never past sunrise (at least 15 minutes), so the panels'
+    /// first morning reports are not missed. Polar night: one hour.
+    public static func inverterQuietPeriod(now: Date, config: DaemonConfig) -> TimeInterval {
+        let loc = config.location
+        guard !SolarClock.isUp(at: now, latitude: loc.latitude, longitude: loc.longitude) else { return PVSClient.quietPeriod }
+        let tz = config.resolvedTimeZone
+        var rise = SolarClock.day(for: now, latitude: loc.latitude, longitude: loc.longitude, timeZone: tz).sunrise
+        if rise.map({ $0 <= now }) ?? true {
+            rise = SolarClock.day(for: now.addingTimeInterval(86_400), latitude: loc.latitude,
+                                  longitude: loc.longitude, timeZone: tz).sunrise
+        }
+        guard let rise else { return PVSClient.nightQuietPeriod }
+        return min(PVSClient.nightQuietPeriod, max(PVSClient.quietPeriod, rise.timeIntervalSince(now)))
     }
 
     /// Hot-spot streaks: a new reading counts when the panel's heat sink is `value` °C above the

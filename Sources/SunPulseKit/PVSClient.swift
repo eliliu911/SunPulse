@@ -67,7 +67,20 @@ public actor PVSClient {
     /// (400 0x0040 / 401 / 403, see `query`). No periodic re-login: each login costs the PVS6 more
     /// than a query.
     public static let quietPeriod: TimeInterval = 15 * 60
+    /// At night the inverter match stays 400 until the panels wake: try it once an hour instead
+    /// (set by the collector, which knows the site's sunrise). Meters are separate keys and are
+    /// unaffected: they answer 200 day and night.
+    public static let nightQuietPeriod: TimeInterval = 3600
     public static let cacheOffPeriod: TimeInterval = 3600
+    /// A re-login whose retry still got 400 ("nothing there", not a dropped session). For this long
+    /// afterwards, on the same session, another match answering 400 is taken as empty without a
+    /// further login (the inverter match and its blob fallback used to log in once each).
+    public static let futileReloginWindow: TimeInterval = 60
+    private var futileReloginAt: Date?
+    /// Quiet period applied to the next query that stays 400 after a re-login.
+    private var currentQuietPeriod: TimeInterval = PVSClient.quietPeriod
+    /// The collector sets `nightQuietPeriod` (or less, up to sunrise) at night, `quietPeriod` by day.
+    public func setQuietPeriod(_ seconds: TimeInterval) { currentQuietPeriod = max(60, seconds) }
     /// `Cookie` header captured from the login response. Sent by hand on every request,
     /// so it does not depend on URLSession cookie storage accepting the gateway's cookie.
     private var cookieHeader: String?
@@ -202,7 +215,15 @@ public actor PVSClient {
         try await ensureSession()
         var (data, status) = try await send(url("/vars", query: await items()))
         let now = Date()
-        let quiet = status == 400 && (quietUntil[key] ?? .distantPast) > now
+        var quiet = status == 400 && (quietUntil[key] ?? .distantPast) > now
+        // Just logged in again and the retry still said 400: the session is fresh, so another
+        // match's 400 means "nothing there" too. Quiet it without another login.
+        if status == 400, isMatch, !quiet, let futile = futileReloginAt,
+           now.timeIntervalSince(futile) < Self.futileReloginWindow,
+           let last = lastLogin, last <= futile {
+            quiet = true
+            quietUntil[key] = now.addingTimeInterval(currentQuietPeriod)
+        }
         if [400, 401, 403].contains(status) && !quiet {
             relogins += 1
             onRelogin?("HTTP \(status) \(Self.errorCode(data) ?? "") on \(isMatch ? "match " : "name ")\(key)")
@@ -211,7 +232,8 @@ public actor PVSClient {
             (data, status) = try await send(url("/vars", query: await items()))
             if status == 400 {
                 await stillFailing()
-                quietUntil[key] = now.addingTimeInterval(Self.quietPeriod)
+                quietUntil[key] = now.addingTimeInterval(currentQuietPeriod)
+                futileReloginAt = Date()
             }
         }
         if status == 200 {
