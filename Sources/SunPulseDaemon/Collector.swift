@@ -142,7 +142,8 @@ public actor Collector {
     var alerts = AlertEngine()
     var meterChanged: [String: (signature: String, at: Date)] = [:]
     var meterKinds: [String: String] = [:]
-    var hotStreak: [String: (count: Int, delta: Double)] = [:]
+    /// Consecutive new reports above the hot-spot threshold: count, latest excess and when it began.
+    var hotStreak: [String: (count: Int, delta: Double, since: Date)] = [:]
     var lastMeasured: [String: Date] = [:]
     var lastAlertRun = Date.distantPast
 
@@ -227,7 +228,7 @@ public actor Collector {
         await source.setQuietPeriod(Self.inverterQuietPeriod(now: now, config: config))
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
-        try trackHotspots(inverters)
+        try trackHotspots(inverters, at: now)
     }
 
     /// Quiet period for the inverter match: the usual 15 minutes by day; at night (sun below the
@@ -248,7 +249,7 @@ public actor Collector {
 
     /// Hot-spot streaks: a new reading counts when the panel's heat sink is `value` °C above the
     /// median of the panels facing the same way (at least 3 of them) in this report.
-    func trackHotspots(_ inverters: [InverterReading]) throws {
+    func trackHotspots(_ inverters: [InverterReading], at now: Date) throws {
         let delta = config.rule(.panelHotspot).value ?? 8
         let keys = try PanelInventory.orientationKeys(db: db)
         var temps: [String: Double] = [:]
@@ -266,7 +267,7 @@ public actor Collector {
                 hotStreak[serial] = nil; continue
             }
             let d = c - med
-            hotStreak[serial] = d >= delta ? ((hotStreak[serial]?.count ?? 0) + 1, d) : nil
+            hotStreak[serial] = d >= delta ? ((hotStreak[serial]?.count ?? 0) + 1, d, hotStreak[serial]?.since ?? now) : nil
         }
     }
 

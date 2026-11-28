@@ -51,7 +51,7 @@ public struct AlertRule: Sendable, Equatable, Identifiable {
                   daytimeOnly: true, dependsOnGateway: true),
         AlertRule(id: .panelLow, category: .panels, level: .warning, defaultOn: true, defaultMinutes: 30, defaultValue: 70,
                   unit: .percentOfMedian, daytimeOnly: true, dependsOnGateway: true),
-        AlertRule(id: .panelHotspot, category: .panels, level: .warning, defaultOn: true, defaultMinutes: nil, defaultValue: 8,
+        AlertRule(id: .panelHotspot, category: .panels, level: .warning, defaultOn: true, defaultMinutes: 30, defaultValue: 8,
                   unit: .celsius, daytimeOnly: true, dependsOnGateway: true),
         AlertRule(id: .siteLowMidday, category: .panels, level: .info, defaultOn: true, defaultMinutes: 120, defaultValue: 50,
                   unit: .percentOfClearSky, daytimeOnly: true, dependsOnGateway: true, availableFrom: "0.9.2"),
@@ -67,8 +67,6 @@ public struct AlertRule: Sendable, Equatable, Identifiable {
 
     public static func rule(_ id: ID) -> AlertRule { all.first { $0.id == id }! }
 
-    /// Hot spots need this many consecutive readings above the threshold.
-    public static let hotspotReadings = 3
     /// Recovery has to hold this long before an alert counts as resolved.
     public static let recoveryDebounce: TimeInterval = 300
     /// Alerts (and their history) are kept for a year.

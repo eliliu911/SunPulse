@@ -62,6 +62,8 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     var panels: [String: Double] = [:]
     var frozen: Set<String> = []
     var reportTime: [String: Date] = [:]
+    /// Heat-sink temperature per serial (default 30 °C).
+    var heat: [String: Double] = [:]
     var now = Date()
 
     func vars() -> ([String: Any], [String: Any]) {
@@ -96,7 +98,7 @@ final class FakeSource: PVSSource, @unchecked Sendable {
             panels.keys.sorted().map { sn in
                 if !frozen.contains(sn) || reportTime[sn] == nil { reportTime[sn] = now }
                 return InverterReading(serial: sn, model: "AC_Module_Type_H", measuredAt: reportTime[sn], acKW: panels[sn]!,
-                                       acVolts: 240, acAmps: nil, frequencyHz: 60, heatsinkC: 30, lifetimeKWh: panelLifetime,
+                                       acVolts: 240, acAmps: nil, frequencyHz: 60, heatsinkC: heat[sn] ?? 30, lifetimeKWh: panelLifetime,
                                        dcVolts: 40, dcAmps: 6, dcKW: nil)
             }
         }
@@ -303,6 +305,34 @@ final class CollectorTests: XCTestCase {
         src.lock.withLock { src.now = clock.date }
         await c.tick(.live)
         await c.tick(.devices)
+    }
+
+    /// 0.11.21: a heat tail after a brief output dip (hot for ~20 minutes) raises no alert; a heat
+    /// sink that stays above the threshold for the rule's 30 minutes does.
+    func testHotspotNeedsThirtyMinutes() async throws {
+        let (c, src, db, clock) = try make()
+        let serials = ["E00000000000001", "E00000000000002", "E00000000000003", "E00000000000004"]
+        let g = try db.addPanelGroup(name: "AR-01", azimuth: 180, expectedCount: 4)
+        src.lock.withLock { src.pvKW = 3.0; for sn in serials { src.panels[sn] = 0.25 } }
+        await cycle(c, src, clock)
+        try db.assignPanels(serials, to: g.id)
+        func hot() throws -> Bool { try db.alerts(openOnly: true).contains { $0.code == "panel.hotspot" } }
+
+        // Transient: +12 °C for 20 minutes (new report every 5 minutes), then normal.
+        src.lock.withLock { src.heat["E00000000000004"] = 42 }
+        for _ in 0..<4 { clock.advance(300); await cycle(c, src, clock) }
+        XCTAssertFalse(try hot(), "a 20-minute heat tail is not a hot spot")
+        src.lock.withLock { src.heat["E00000000000004"] = 30 }
+        clock.advance(300); await cycle(c, src, clock)
+
+        // Sustained: still hot after 30 minutes.
+        src.lock.withLock { src.heat["E00000000000004"] = 42 }
+        for _ in 0..<6 { clock.advance(300); await cycle(c, src, clock) }
+        XCTAssertFalse(try hot())
+        clock.advance(300); await cycle(c, src, clock)
+        let a = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "panel.hotspot" })
+        XCTAssertEqual(a.params["panel"], "P04")
+        XCTAssertEqual(a.params["delta"], "12.0")
     }
 
     func testPanelLowOutputAndOfflineAlerts() async throws {

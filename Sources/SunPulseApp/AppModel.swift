@@ -448,7 +448,7 @@ final class AppModel {
     /// Per-panel nameplate (W) from Settings, for "% of nameplate".
     var nameplateW: Double? { site.settings.panelNameplateW }
     /// Full scale of the panel power colours: the nameplate from Settings, else 320 W.
-    static let defaultNameplateW = 320.0
+    nonisolated static let defaultNameplateW = 320.0
     var colorScaleW: Double { nameplateW ?? Self.defaultNameplateW }
 
     func refreshAll() async { await refreshFast(); lastSlow = .distantPast; await refreshSlow() }

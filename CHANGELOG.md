@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.21] - 2026-11-27
+
+### 简体中文
+- “面板过热”预警不再被短暂的发电骤降误触发。分析最近 5 天的 6 条过热预警，全部是同一种情况：某块面板在一次读数里发电突然掉到同组的 3–50%，散热片同时比同朝向中位数高 15–22 °C，下一次读数发电就恢复了，温度再用 15–20 分钟慢慢降下来；预警是在温度回落的这段时间里触发的，那时发电早已正常。
+- 现在散热片要连续 30 分钟高于阈值才预警（之前是连续 3 次读数，约 15 分钟）。持续时间可以在 预警 › 规则 里调整。用新规则回看这 5 天的数据，6 条都不会再出现；持续发热的面板仍会预警。
+- 屋顶热成像仍按每次读数实时标出热点，不受影响。
+
+### English
+- The panel hot-spot alert no longer fires after brief output dips. All 6 hot-spot alerts of the last 5 days looked the same: in one report a panel's output fell to 3–50 % of its group while its heat sink read 15–22 °C above the median of its facing; by the next report the output was back, and the temperature took 15–20 minutes to settle. The alert fired during that cool-down, when the panel was already producing normally.
+- The heat sink now has to stay above the threshold for 30 minutes (before: 3 readings in a row, about 15 minutes). The duration can be changed in Alerts › Rules. Replayed on these 5 days, none of the 6 alerts would fire; a panel that stays hot still raises one.
+- The roof thermal view still marks hot spots per report, as before.
+
 ## [0.11.20] - 2026-11-27
 
 ### 简体中文

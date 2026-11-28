@@ -92,10 +92,13 @@ extension Collector {
                     default: break
                     }
                 }
-                for (serial, h) in hotStreak where h.count >= AlertRule.hotspotReadings {
+                // Held for the rule's minutes (30 by default) since the first report above the
+                // threshold. A one-report output dip leaves a heat tail of 15–20 minutes, which
+                // must not raise an alert; a heat sink that stays hot does.
+                for (serial, h) in hotStreak {
                     hot.conditions[AlertKey(hotRule.code, serial)] = .init(params: [
                         "panel": labels[serial] ?? serial, "delta": String(format: "%.1f", h.delta),
-                        "readings": String(h.count)])
+                        "readings": String(h.count)], since: h.since)
                 }
             }
             out += [silent, low, hot]
