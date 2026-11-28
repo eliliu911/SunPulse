@@ -97,6 +97,13 @@ public struct SunPulseAPIClient: Sendable {
         try await get("history/inverters/median", range(from, to, step))
     }
 
+    /// Per-panel 15-minute slots in [from, to) for some panels (sunpulsed ≥ 0.11.22).
+    public func panelSlots(from: Date, to: Date, serials: [String]) async throws -> [APIInverterSlot] {
+        try await get("history/inverters/slots", [URLQueryItem(name: "from", value: String(Int(from.timeIntervalSince1970))),
+                                                  URLQueryItem(name: "to", value: String(Int(to.timeIntervalSince1970))),
+                                                  URLQueryItem(name: "serial", value: serials.joined(separator: ","))])
+    }
+
     /// Power curve and daily energy for one panel (`/inverters/{serial}/history`).
     public func panelHistory(serial: String, from: Date, to: Date, step: Int = 300) async throws -> APIPanelHistory {
         let safe = serial.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? serial

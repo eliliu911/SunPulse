@@ -12998,6 +12998,278 @@
           }
         }
       }
+    },
+    "overlay.button": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多日对比"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare days"
+          }
+        }
+      }
+    },
+    "overlay.col.day": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日期"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        }
+      }
+    },
+    "overlay.col.kWh": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发电 kWh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Energy kWh"
+          }
+        }
+      }
+    },
+    "overlay.col.peers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同伴中位 kWh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peer median kWh"
+          }
+        }
+      }
+    },
+    "overlay.col.vsPeers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相对同伴"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs. peers"
+          }
+        }
+      }
+    },
+    "overlay.days": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 天"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d days"
+          }
+        }
+      }
+    },
+    "overlay.done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "overlay.failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取失败（需要 sunpulsed 0.11.22 以上）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load (needs sunpulsed 0.11.22 or later)"
+          }
+        }
+      }
+    },
+    "overlay.mode.ratio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相对同伴"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs. peers"
+          }
+        }
+      }
+    },
+    "overlay.mode.watts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "功率 W"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Power W"
+          }
+        }
+      }
+    },
+    "overlay.note.ratio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条线是这块面板除以同伴面板同一时段的中位数：100% 表示和同伴一样；持续偏低多半是遮挡或故障，只在某天偏低多半是临时遮挡。天色太暗的时段不比较。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each line is this panel divided by the median of its peers in the same slot: 100% means on par. Low every day points to shade or a fault; low on one day only, to something passing. Dark slots aren't compared."
+          }
+        }
+      }
+    },
+    "overlay.note.watts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条线是一天里每 15 分钟的平均功率，按当地钟点对齐；缺数据的时段留空。点下面的日期可以单独高亮那一天。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each line is one day's average power per 15 minutes, aligned by local clock time; missing slots stay as gaps. Tap a day below to highlight it."
+          }
+        }
+      }
+    },
+    "overlay.peers.all": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比对象：全部面板（未设置屋顶布局）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peers: all panels (no roof layout)"
+          }
+        }
+      }
+    },
+    "overlay.peers.facing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比对象：同朝向的面板"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peers: panels with the same facing"
+          }
+        }
+      }
+    },
+    "overlay.title": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 多日对比"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · day by day"
+          }
+        }
+      }
+    },
+    "overlay.today": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
+    "overlay.fewPeers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同朝向的其他面板不足 %d 块，没法做相对比较"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fewer than %d other panels share this facing, so there is nothing to compare against"
+          }
+        }
+      }
     }
   }
 }

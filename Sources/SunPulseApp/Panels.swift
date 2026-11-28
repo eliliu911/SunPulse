@@ -464,6 +464,7 @@ struct PanelInspector: View {
     var panel: PanelInfo
     var summary: PanelSummary
     @State private var detail = AppModel.PanelDetail()
+    @State private var showOverlay = false
 
     var body: some View {
         let inv = panel.inverter
@@ -509,7 +510,14 @@ struct PanelInspector: View {
                     kv(L("panels.model"), inv.model)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    CardTitle(text: L("panels.curve"))
+                    HStack {
+                        CardTitle(text: L("panels.curve"))
+                        Spacer()
+                        Button { showOverlay = true } label: {
+                            Label(L("overlay.button"), systemImage: "chart.line.uptrend.xyaxis").font(.system(size: 11))
+                        }
+                        .buttonStyle(.borderless)
+                    }
                     Chart {
                         RuleMark(x: .value(L("chart.time"), Date())).foregroundStyle(T.text3.opacity(0.6))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
@@ -565,6 +573,9 @@ struct PanelInspector: View {
         }
         .background(.ultraThinMaterial)
         .task(id: panel.id) { detail = await model.panelDetail(serial: panel.id) }
+        .sheet(isPresented: $showOverlay) {
+            PanelOverlaySheet(panel: panel, allSerials: summary.panels.map(\.id)).environment(model)
+        }
     }
 
     func warning(_ title: String, _ detail: String, _ code: String, _ color: Color) -> some View {

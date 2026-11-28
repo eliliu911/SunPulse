@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.23] - 2026-11-27
+
+### 简体中文
+- 面板详情里新增“多日对比”：在“今日曲线 vs 中位数”旁边点开，可以把这块面板最近 3 / 7 / 14 / 30 天每天的 15 分钟功率曲线叠在一起看，按当地钟点对齐，今天用金色、越早的日子颜色越淡；缺数据的时段留空，不会连成直线。
+- “相对同伴”模式：每个时段用这块面板的功率除以同朝向其他面板同一时段的中位数，100% 表示和同伴一样。天天偏低多半是遮挡或故障，只在某天偏低多半是临时遮挡；比如 P13 这几天 10:45 和 12:15 的单次骤降，在图上一眼就能看出来。天色暗的时段（同伴不到当天最高值的 25%）不比较，免得黎明黄昏几瓦对几瓦的比值乱跳；同朝向其他面板不足 2 块时会说明无法比较。
+- 下方列出每天的发电量、同伴中位数和相对同伴的百分比；点某一天可以单独高亮。
+- 数据来自 0.11.22 开始保存的逐块面板 15 分钟曲线，所以目前最早到 11 月 23 日。
+
+### English
+- New "Compare days" in the panel details, next to "Today vs. median": overlays this panel's 15-minute power curves of the last 3 / 7 / 14 / 30 days, aligned by local clock time, today in gold and older days fainter. Missing slots stay as gaps instead of being bridged.
+- "vs. peers" mode: each slot is this panel's power divided by the median of the other panels with the same facing, so 100 % means on par. Low every day points to shade or a fault; low on one day only, to something passing. The one-report dips of P13 at 10:45 and 12:15 on recent days, for example, stand out at a glance. Dark slots (peers below 25 % of their best slot that day) aren't compared, so a few watts against a few watts at dawn and dusk don't swing the line; with fewer than 2 other panels on the same facing the sheet says there is nothing to compare against.
+- Below the chart, each day's energy, the peer median and the difference in percent; tap a day to highlight it.
+- Built on the per-panel 15-minute curves kept since 0.11.22, so the history currently starts on November 23.
+
 ## [0.11.22] - 2026-11-27
 
 ### 简体中文
