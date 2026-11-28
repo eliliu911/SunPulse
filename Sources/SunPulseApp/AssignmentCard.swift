@@ -55,7 +55,7 @@ struct AssignmentCard: View {
     }
 
     private func matchesCurrent(_ a: APIAssignment) -> Bool {
-        let current = Dictionary(uniqueKeysWithValues: model.panelSummary.panels.map { ($0.inverter.serial, $0.groupID) })
+        let current = Dictionary(model.panelSummary.panels.map { ($0.inverter.serial, $0.groupID) }, uniquingKeysWith: { a, _ in a })
         return a.panels.allSatisfy { current[$0.serial] == .some($0.arrayID) }
     }
 
@@ -64,7 +64,7 @@ struct AssignmentCard: View {
     }
 
     private var labels: [String: String] {
-        Dictionary(uniqueKeysWithValues: model.panelSummary.panels.map { ($0.inverter.serial, $0.label) })
+        Dictionary(model.panelSummary.panels.map { ($0.inverter.serial, $0.label) }, uniquingKeysWith: { a, _ in a })
     }
 
     // MARK: Ready

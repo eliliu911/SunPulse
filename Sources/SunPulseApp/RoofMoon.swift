@@ -94,7 +94,10 @@ extension RoofRenderer {
             }
         }
         let r = night ? 11.0 : 8.0
-        let eclipsed = frame.eclipse.map { $0.u1 != nil && frame.time >= $0.u1! && frame.time <= $0.u4! } ?? false
+        let eclipsed = frame.eclipse.map { e in
+            guard let u1 = e.u1, let u4 = e.u4 else { return false }
+            return frame.time >= u1 && frame.time <= u4
+        } ?? false
         ctx.opacity = night ? 1 : 0.6
         ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(pal.moonShade))
         if let ph = frame.moonPhase {

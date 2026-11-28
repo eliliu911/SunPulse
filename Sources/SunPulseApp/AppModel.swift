@@ -376,9 +376,17 @@ final class AppModel {
         let now = Date()
         let start = LocalDay.start(now)
         let yStart = Calendar.current.date(byAdding: .day, value: -1, to: start)!
-        today = (try? await c.energy(period: "day", from: dayString))?.first { $0.period == dayString }
-            ?? APIEnergy(period: dayString, pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)
-        todayPower = (try? await c.power(from: start, to: now.addingTimeInterval(60), step: 300)) ?? todayPower
+        // A failed request keeps what is shown (same day); only a successful answer without a row
+        // for today (just after midnight) means zero so far.
+        let day = dayString
+        let sameDay = today?.period == day
+        let zero = APIEnergy(period: day, pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)
+        if let rows = try? await c.energy(period: "day", from: day) {
+            today = rows.first { $0.period == day } ?? zero
+        } else if !sameDay {
+            today = zero
+        }
+        todayPower = (try? await c.power(from: start, to: now.addingTimeInterval(60), step: 300)) ?? (sameDay ? todayPower : [])
         if let slots = try? await c.energySlots(from: yStart, to: now.addingTimeInterval(60)) {
             let todaySlots = slots.filter { $0.slot >= Int64(start.timeIntervalSince1970) }
             todayHours = Hourly.fromSlots(todaySlots)
@@ -390,7 +398,8 @@ final class AppModel {
         } else {
             todayHours = Hourly.estimate(from: todayPower, step: 300) // older sunpulsed without slots
         }
-        todayGaps = (try? await c.energyGaps(from: start, to: now.addingTimeInterval(60))) ?? []
+        if let gaps = try? await c.energyGaps(from: start, to: now.addingTimeInterval(60)) { todayGaps = gaps }
+        else if !sameDay { todayGaps = [] }
         inverters = (try? await c.inverters()) ?? inverters
         meters = (try? await c.meters()) ?? meters
         gateway = (try? await c.gateway()) ?? gateway
@@ -400,7 +409,7 @@ final class AppModel {
         }
         if now.timeIntervalSince(lastAssignment) >= 600 {
             lastAssignment = now
-            assignment = try? await c.panelAssignment()
+            if let a = try? await c.panelAssignment() { assignment = a } else { lastAssignment = .distantPast }
         }
     }
 

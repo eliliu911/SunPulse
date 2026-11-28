@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.16] - 2026-11-27
+
+### 简体中文
+- 修复“今日发电 / 用电”偶尔闪成 0.00 kWh：之前 App 向后台请求今日电量只要失败一次（例如后台正忙或刚重启），就把今日数值换成 0。现在请求失败时保留已显示的数值，只有换到新的一天才从 0 开始。
+- 今日功率曲线、数据缺口标注和面板归属建议同样在请求失败时保留，不再变空；归属建议下一分钟自动再试。
+- 修复两处可能导致 App 崩溃的地方：月食数据缺少结束时间时的屋顶月亮绘制，以及面板列表出现重复序列号时的归属建议卡片。
+
+### English
+- Fixed "Today" energy sometimes flashing to 0.00 kWh: one failed request for today's energy (for example while the background service was busy or restarting) replaced the figures with zero. A failed request now keeps what is shown; only a new day starts from zero.
+- Today's power curve, the data-gap marks and the panel assignment suggestion are kept the same way instead of going blank; the suggestion is retried a minute later.
+- Fixed two possible crashes: drawing the moon on the roof when an eclipse has no end time, and the assignment card when the panel list holds a duplicate serial.
+
 ## [0.11.15] - 2026-11-27
 
 ### 简体中文
