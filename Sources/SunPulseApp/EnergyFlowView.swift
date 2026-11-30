@@ -154,7 +154,7 @@ struct EnergyFlowView: View {
         }
         let gridSub = dir == .importing ? L("flow.importing") : dir == .exporting ? L("flow.exporting") : L("flow.noExchange")
         drawNode(g, p, at: gridP, r: r, color: gridColor, intensity: min(1, abs(net) / max(ratedKW, 1)),
-                 symbol: "bolt.horizontal.fill", label: L("series.grid"), value: live?.gridKW.map(abs), sub: gridSub) { _ in }
+                 symbol: GridIcon.symbol, label: L("series.grid"), value: live?.gridKW.map(abs), sub: gridSub) { _ in }
         let share = live.flatMap(EnergyRatios.solarShareNow) ?? 0
         let load = live?.loadKW ?? 0
         drawNode(g, p, at: homeP, r: r, color: p.home, intensity: min(1, load / max(ratedKW, 1)), symbol: "house.fill",
@@ -180,9 +180,15 @@ struct EnergyFlowView: View {
         g.fill(circle, with: .color(p.nodeFill))
         g.stroke(circle, with: .color(color.opacity(0.55)), lineWidth: 1)
         extra(g)
-        var icon = g.resolve(Image(systemName: symbol))
-        icon.shading = .color(color)
-        g.draw(icon, in: CGRect(x: c.x - r * 0.42, y: c.y - r * 0.42, width: r * 0.84, height: r * 0.84))
+        let iconRect = CGRect(x: c.x - r * 0.42, y: c.y - r * 0.42, width: r * 0.84, height: r * 0.84)
+        if symbol == GridIcon.symbol {
+            let pr = iconRect.insetBy(dx: r * 0.04, dy: r * 0.04)
+            g.stroke(PylonShape().path(in: pr), with: .color(color), style: PylonShape.style(pr.width))
+        } else {
+            var icon = g.resolve(Image(systemName: symbol))
+            icon.shading = .color(color)
+            g.draw(icon, in: iconRect)
+        }
         if mini {
             g.draw(Text(value.map { $0.fixed(2) } ?? "—").font(T.number(11)).foregroundColor(p.text),
                    at: CGPoint(x: c.x, y: c.y + r + 4), anchor: .top)

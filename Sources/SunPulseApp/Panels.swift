@@ -302,9 +302,9 @@ struct PanelsPage: View {
         HStack(spacing: 0) {
             Page(header: nil) {
                 switch Self.devOrder {
-                case "hologram": RoofHologramCard(); miniCards(s); AssignmentCard(); table(s)
-                case "table": miniCards(s); table(s); AssignmentCard(); RoofHologramCard()
-                default: miniCards(s); AssignmentCard(); RoofHologramCard(); table(s)
+                case "hologram": PanelDisplayCard(); miniCards(s); AssignmentCard(); table(s)
+                case "table": miniCards(s); table(s); AssignmentCard(); PanelDisplayCard()
+                default: miniCards(s); AssignmentCard(); PanelDisplayCard(); table(s)
                 }
             }
             if let sel = model.selectedPanel, let p = s.panels.first(where: { $0.id == sel }) {

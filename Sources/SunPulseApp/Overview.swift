@@ -24,6 +24,7 @@ struct OverviewPage: View {
             } right: {
                 PowerTodayCard(time: s.time)
             }
+            EnergySankeyCard(totals: s.totals)
             if !Self.heatmapFirst { PanelHeatmapCard(compact: true) }
         }
     }
@@ -229,7 +230,7 @@ struct KPIRow: View {
                     value: s.live?.loadKW?.fixed(2) ?? "—", unit: "kW",
                     sub: L("flow.solarShare") + " " + (s.live.flatMap(EnergyRatios.solarShareNow)?.percent ?? "—"),
                     spark: pts.compactMap(\.loadKW))
-            KPICard(title: L("kpi.gridNow"), symbol: "bolt.horizontal.fill", color: netColor,
+            KPICard(title: L("kpi.gridNow"), symbol: GridIcon.symbol, color: netColor,
                     value: s.live?.gridKW.map { abs($0).fixed(2) } ?? "—", unit: "kW",
                     sub: NetDirection(net) == .importing ? L("flow.importing") : NetDirection(net) == .exporting ? L("flow.exporting") : L("flow.noExchange"),
                     spark: pts.compactMap(\.gridKW))

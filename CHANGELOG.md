@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.24] - 2026-11-29
+
+### 简体中文
+- 面板页新增“阵列网格”显示方式：在原来“屋顶全息方位图”标题的位置切换（全息方位图 / 阵列网格），会记住你的选择。网格把 24 块面板按阵列分组，像 CPU 核心监控那样一块一块排开，每读一次数据就刷新。
+- 每块磁贴显示：大号数值（可切换 实时功率 / 今日电量 / 温度 / 相对同伴）、底色高度表示占铭牌功率的比例、最近 1 小时的小曲线（日落后显示全天）、散热片温度和今日电量。颜色：绿色正常，琥珀色比同朝向同伴低 10% 以上，红色低 25% 以上或离线，灰色是夜间休眠。点一块磁贴打开右侧的面板详情。
+- 总览新增“今日能量流向”桑基图：各阵列 → 光伏 → 送入电网 / 家庭，以及电网购电 → 家庭，色带宽度就是今天到现在的电量。右上角可切换“面板”，24 块面板逐块展开。光伏总量取发电电表，各阵列和面板按自己计数器的占比分摊，所以每一列加起来一致；鼠标移到色带或节点上显示电量和占比。
+- 电网图标从闪电改成通用的输电铁塔（总览的“电网”卡片、能量流图和菜单栏小图）。
+
+### English
+- New "Panel grid" display on the Panels page: switch where the roof hologram's title was (Roof hologram / Panel grid); the choice is remembered. The grid lays out the 24 panels by array, like a CPU-core monitor, refreshed with every reading.
+- Each tile shows a large figure (Power now / Today / Temperature / vs. peers), a fill as high as the share of the nameplate, the last hour's curve (the whole day after sunset), heat-sink temperature and today's energy. Green is normal, amber more than 10 % below its same-facing peers, red more than 25 % below or offline, grey asleep at night. Click a tile to open the panel inspector.
+- New "Where today's energy went" Sankey on the Overview: arrays → solar → to the grid / home, plus from the grid → home, each band as wide as its energy so far today. "Panels" in the corner expands all 24 panels. The solar total is the production meter's; arrays and panels share it by their own counters, so every column adds up. Hover over a band or node for its energy and share.
+- The grid icon is now the usual transmission tower instead of a lightning bolt (the Overview "Grid" card, the energy flow diagram and the menu bar mini view).
+
 ## [0.11.23] - 2026-11-27
 
 ### 简体中文

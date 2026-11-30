@@ -130,7 +130,7 @@ struct RoofHologramCard: View {
         // Full labels when there is room; otherwise icons with tooltips, then a second row.
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
+                PanelDisplaySwitch(); Spacer(minLength: 8); stats
                 CapsuleSegments(items: views, selection: viewBinding)
                 CapsuleSegments(items: modes, selection: $modeRaw).opacity(thermal ? 0.5 : 1)
                 ThermalToggle(on: $thermal)
@@ -138,7 +138,7 @@ struct RoofHologramCard: View {
                 DeviceLabelsToggle(on: $deviceLabels)
             }
             HStack(spacing: 10) {
-                CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats
+                PanelDisplaySwitch(compact: true); Spacer(minLength: 8); stats
                 CapsuleSegments(items: views, selection: viewBinding, compact: true)
                 CapsuleSegments(items: modes, selection: $modeRaw, compact: true).opacity(thermal ? 0.5 : 1)
                 ThermalToggle(on: $thermal, compact: true)
@@ -146,7 +146,7 @@ struct RoofHologramCard: View {
                 DeviceLabelsToggle(on: $deviceLabels, compact: true)
             }
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) { CardTitle(text: L("roof.title")); Spacer(minLength: 8); stats }
+                HStack(spacing: 10) { PanelDisplaySwitch(); Spacer(minLength: 8); stats }
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
                     CapsuleSegments(items: views, selection: viewBinding)

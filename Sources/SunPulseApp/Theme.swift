@@ -437,8 +437,7 @@ struct IconBadge: View {
     var color: Color
     var size: CGFloat = 26
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.5, weight: .semibold))
+        SymbolImage(symbol: symbol, size: size * 0.5)
             .foregroundStyle(color)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(color.opacity(0.16)))
