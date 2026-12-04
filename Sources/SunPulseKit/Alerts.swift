@@ -46,6 +46,11 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         let bundle = Self.localizationBundle(for: locale)
         switch code {
         case .panelSilent:
+            if let count = p["count"] {
+                // Site-level: many panels silent together (a gateway-side data gap).
+                return String(localized: "alert.panel.silent_many \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(Int(p["minutes"] ?? "") ?? 0)",
+                              bundle: bundle, locale: locale)
+            }
             return String(localized: "alert.panel.silent \(p["panel"] ?? "?") \(Int(p["minutes"] ?? "") ?? 0)",
                           bundle: bundle, locale: locale)
         case .panelLowOutput:

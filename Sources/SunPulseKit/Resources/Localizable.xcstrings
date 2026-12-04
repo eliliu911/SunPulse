@@ -217,6 +217,22 @@
           }
         }
       }
+    },
+    "alert.panel.silent_many %lld %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld panels have not reported for %3$lld min (gateway data gap)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 块面板中 %1$lld 块已 %3$lld 分钟没有报文（网关数据缺口）"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -77,13 +77,21 @@ extension Collector {
                 let (panels, peers, judged) = try PanelInventory.evaluate(db: db, config: cfg, now: now)
                 let labels = PanelAnalysis.labels(serials: panels.map(\.serial))
                 if !judged { low.judged = false }
+                let window = cfg.panelAlertMinutes * 60
+                let held = Set(alerts.since.keys.filter { $0.code == silentRule.code })
+                    .union(try db.openAlertStates().filter { $0.key.code == silentRule.code && $0.status != .resolved }.map(\.key))
+                silent.conditions = PanelSilence.conditions(
+                    code: silentRule.code,
+                    panels: panels.map { p in
+                        let last = Date(timeIntervalSince1970: TimeInterval(p.ts))
+                        return .init(serial: p.serial, label: labels[p.serial] ?? p.serial, lastReport: last,
+                                     offline: p.status == PanelState.offline.rawValue, stale: now.timeIntervalSince(last) >= window)
+                    },
+                    daytimeSince: try db.daytimeSince(thresholdKW: cfg.daylightRatedKW * PanelAnalysis.daytimeShare),
+                    held: held, now: now)
                 for p in panels {
                     let label = labels[p.serial] ?? p.serial
                     switch PanelState(rawValue: p.status ?? "") ?? .sleeping {
-                    case .offline:
-                        let last = Date(timeIntervalSince1970: TimeInterval(p.ts))
-                        silent.conditions[AlertKey(silentRule.code, p.serial)] =
-                            .init(params: ["panel": label, "minutes": minutes(now.timeIntervalSince(last))], since: last)
                     case .low:
                         guard let median = peers[p.serial], median > 0 else { break }
                         low.conditions[AlertKey(lowRule.code, p.serial)] = .init(params: [

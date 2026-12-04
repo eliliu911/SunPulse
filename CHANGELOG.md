@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.25] - 2026-12-04
+
+### 简体中文
+- 减少“面板无数据”告警的噪音。12 月 4 日早上网关一度只送来 1 块面板的数据，结果一次冒出 23 条告警，10 分钟后自动解除，一小时后又冒出 23 条。现在：
+  - 一半以上的面板（至少 3 块）同时没有报文时，只发一条全站告警“24 块面板中 23 块已 40 分钟没有报文（网关数据缺口）”，不再逐块报。只有少数几块不报时，仍按块提醒。
+  - 早上的等待时间从当天开始发电算起，不再从前一天傍晚最后一次报文算（以前会显示“915 分钟”）。
+  - 告警一旦发出，要等面板真的重新报文才解除；云层让发电短暂变弱时不会先解除、再重新告警。
+
+### English
+- Less noise from "panel not reporting" alerts. On the morning of 4 December the gateway sent data for only 1 panel for a while, which raised 23 alerts at once; they cleared 10 minutes later and 23 came back an hour after that. Now:
+  - When half or more of the panels (at least 3) stop reporting together, there is one site alert, "23 of 24 panels have not reported for 40 min (gateway data gap)", instead of one per panel. A few silent panels are still reported one by one.
+  - In the morning, the wait counts from when production started today, not from the last report the evening before (which used to show "915 min").
+  - Once raised, the alert stays until the panels actually report again; a cloud briefly weakening output no longer clears it and raises it again.
+
 ## [0.11.24] - 2026-11-29
 
 ### 简体中文
