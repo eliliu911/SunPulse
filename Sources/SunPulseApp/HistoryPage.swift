@@ -309,14 +309,23 @@ struct HistoryPage: View {
         } else if period != .day, r.partialDays > 0 {
             Text(String(format: L("history.partialNote"), r.partialDays)).font(.caption).foregroundStyle(T.text3)
         }
+        // Energy of a gap across midnight is in no day's total: always say so, with the figures.
+        ForEach(r.gaps.filter(crossesMidnight), id: \.from) { g in
+            Text(String(format: L("hourly.gapNote.crossDay"), gapTime(g.start), gapTime(g.end), g.pvKWh.fixed(1),
+                        g.importedKWh.fixed(1), g.exportedKWh.fixed(1)))
+                .font(.caption).foregroundStyle(T.text3)
+        }
         if period != .day {
-            ForEach(r.gaps.filter { $0.end.timeIntervalSince($0.start) >= 3600 }, id: \.from) { g in
-                Text(String(format: L("history.gapLine"), g.start.formatted(Date.FormatStyle(locale: uiLocale, calendar: cal, timeZone: cal.timeZone).month(.abbreviated).day().hour().minute()),
-                            g.end.formatted(Date.FormatStyle(locale: uiLocale, calendar: cal, timeZone: cal.timeZone).month(.abbreviated).day().hour().minute()),
-                            g.pvKWh.fixed(1)))
+            ForEach(r.gaps.filter { !crossesMidnight($0) && $0.end.timeIntervalSince($0.start) >= 3600 }, id: \.from) { g in
+                Text(String(format: L("history.gapLine"), gapTime(g.start), gapTime(g.end), g.pvKWh.fixed(1)))
                     .font(.caption).foregroundStyle(T.text3)
             }
         }
+    }
+
+    private func crossesMidnight(_ g: APIEnergyGap) -> Bool { !cal.isDate(g.start, inSameDayAs: g.end) }
+    private func gapTime(_ d: Date) -> String {
+        d.formatted(Date.FormatStyle(locale: uiLocale, calendar: cal, timeZone: cal.timeZone).month(.abbreviated).day().hour().minute())
     }
 }
 

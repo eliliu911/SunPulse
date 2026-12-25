@@ -151,18 +151,24 @@ struct PanelTopView: View {
         let landscape = size.width > size.height
         let text = f > 0.38 ? Color.black.opacity(0.75) : T.text.opacity(0.85)
         let dot: Color? = p.flatMap { $0.status == .low || $0.status == .offline ? $0.status.color : nil }
+        // Worked out before the view: inside it, the type checker sometimes gave up on these.
+        let figure: String = p.map { byEnergy ? kWh.fixed(2) + " kWh" : $0.wattsText + " W" } ?? ""
+        let words: [String] = p.map { [$0.label, figure, $0.status.title] } ?? []
+        let border: Color = isSel ? T.home : T.stroke
+        let borderWidth: CGFloat = isSel ? 2 : 0.8
+        let glow: Color = fill.opacity(scheme == .dark && f > 0.2 ? 0.35 : 0)
         return Button { if let p { onTap(p) } } label: {
             PlanTile(fill: fill, label: p?.label ?? "", caption: short >= 26 ? caption : nil, font: font, text: text,
                      landscape: landscape, textRotation: -plan.rotation, dot: dot)
                 .frame(width: size.width, height: size.height)
-                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSel ? T.home : T.stroke, lineWidth: isSel ? 2 : 0.8))
-                .shadow(color: fill.opacity(scheme == .dark && f > 0.2 ? 0.35 : 0), radius: 4)
+                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(border, lineWidth: borderWidth))
+                .shadow(color: glow, radius: 4)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .rotationEffect(.degrees(plan.rotation))
-        .help(p.map { $0.label + " · " + (byEnergy ? kWh.fixed(2) + " kWh" : $0.wattsText + " W") + " · " + $0.status.title } ?? "")
-        .accessibilityLabel(p.map { $0.label + ", " + (byEnergy ? kWh.fixed(2) + " kWh" : $0.wattsText + " W") + ", " + $0.status.title } ?? "")
+        .help(words.joined(separator: " · "))
+        .accessibilityLabel(words.joined(separator: ", "))
     }
 }
 

@@ -12,7 +12,7 @@ public struct InverterSlotRow: Codable, Sendable, Equatable {
     public var kwAvg: Double
     public var kwMax: Double
     /// Energy from the lifetime counter: increases between consecutive reports, booked on the slot
-    /// of the later report. nil when no counter increase could be measured in the slot.
+    /// of the later report (after a silence that slot holds the energy of the whole silence). nil when no counter increase could be measured in the slot.
     public var kWh: Double?
     /// Heat-sink temperature (°C): mean and highest of the reports that had one.
     public var heatsinkAvg: Double?
@@ -41,27 +41,30 @@ extension SunPulseDatabase {
             let last = try Int64.fetchOne(db, sql: "SELECT MAX(slot) FROM inverter_15min")
             let firstRaw = try Int64.fetchOne(db, sql: "SELECT MIN(ts) FROM inverter_sample")
             guard let start = last.map({ $0 + step }) ?? firstRaw.map({ $0 / step * step }), start < finishedEnd else { return 0 }
-            // One hour before the range for each panel's previous counter reading.
             let rows = try Row.fetchAll(db, sql: """
                 SELECT ts, serial, ac_kw, heatsink_c, lifetime_kwh FROM inverter_sample
                 WHERE ts >= ? AND ts < ? ORDER BY serial, ts
-                """, arguments: [start - 3600, finishedEnd])
+                """, arguments: [start, finishedEnd])
+            // Each panel's newest counter reading, starting with the one before the range however old
+            // it is: a panel that was silent for hours still gets the energy it made meanwhile.
+            var newest: [String: (ts: Int64, kwh: Double)] = [:]
+            for r in try Row.fetchAll(db, sql: """
+                SELECT serial, ts, lifetime_kwh FROM inverter_sample JOIN
+                    (SELECT serial, MAX(ts) AS ts FROM inverter_sample WHERE ts < ? AND lifetime_kwh IS NOT NULL GROUP BY serial)
+                    USING (serial, ts)
+                """, arguments: [start]) { newest[r["serial"]] = (r["ts"], r["lifetime_kwh"]) }
             struct Acc { var n = 0, kwSum = 0.0, kwMax = 0.0, kWh: Double?, tSum = 0.0, tN = 0, tMax: Double? }
             var acc: [Int64: [String: Acc]] = [:]
-            var prev: (serial: String, kwh: Double?)?
             for r in rows {
                 let ts: Int64 = r["ts"], serial: String = r["serial"], kw: Double = r["ac_kw"]
                 let heat: Double? = r["heatsink_c"], life: Double? = r["lifetime_kwh"]
-                defer { prev = (serial, life ?? (prev?.serial == serial ? prev?.kwh : nil)) }
-                guard ts >= start else { continue }
                 let slot = ts / step * step
                 var a = acc[slot, default: [:]][serial] ?? Acc()
                 a.n += 1; a.kwSum += kw; a.kwMax = max(a.kwMax, kw)
                 if let heat { a.tSum += heat; a.tN += 1; a.tMax = max(a.tMax ?? heat, heat) }
-                // A counter step between this panel's consecutive reports; resets and jumps over
-                // a gap (> 1 kWh, more than a panel makes in a slot) are left out.
-                if prev?.serial == serial, let p = prev?.kwh, let life, life >= p, life - p < 1 {
-                    a.kWh = (a.kWh ?? 0) + (life - p)
+                if let life {
+                    if let p = newest[serial], let step = panelStep(from: p, to: (ts, life)) { a.kWh = (a.kWh ?? 0) + step }
+                    newest[serial] = (ts, life)
                 }
                 acc[slot, default: [:]][serial] = a
             }
@@ -80,6 +83,19 @@ extension SunPulseDatabase {
             return written
         }
     }
+
+    /// Counter step between two reports of one panel, booked on the later one. Within one local day
+    /// any step a panel can make in a day counts, however long it was silent; across midnight only a
+    /// small one after less than a day (the usual night). nil for counter resets and anything else.
+    func panelStep(from a: (ts: Int64, kwh: Double), to b: (ts: Int64, kwh: Double)) -> Double? {
+        let d = b.kwh - a.kwh
+        guard d >= 0 else { return nil }
+        if d < 1, b.ts - a.ts < 86_400 { return d }
+        let sameDay = Self.singleDay((a.ts, b.ts), timeZone) != nil
+        return sameDay && d < Self.maxPanelDayKWh ? d : nil
+    }
+    /// More than one panel makes in a day.
+    static let maxPanelDayKWh = 5.0
 
     /// Slots in [from, to), optionally for some panels only, oldest first.
     public func panelSlots(from: Date, to: Date, serials: [String]? = nil) throws -> [InverterSlotRow] {

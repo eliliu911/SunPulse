@@ -307,6 +307,11 @@ public final class SunPulseDatabase: Sendable {
                 CREATE INDEX inverter_15min_serial ON inverter_15min(serial, slot);
                 """)
         }
+        m.registerMigration("v13") { db in
+            // 0.11.26: energy that earlier builds lost or put on the wrong day (see EnergyRepair.swift).
+            try repairGridEnergy(db, timeZone: tz)
+            try repairPanelSlots(db, timeZone: tz)
+        }
         return m
     }
 
@@ -516,43 +521,92 @@ extension SunPulseDatabase {
         try writer.write { db in try addEnergy(db, from: previous, to: current) }
     }
 
+    /// PV counters come with every live poll, import / export only with a meter reading (about every
+    /// 5 minutes). After an outage the first live poll still carries the readings from before it, so
+    /// the grid part of the outage arrives later: it goes to the gap it belongs to, not to the slot
+    /// and day in which the meters happened to answer again.
     func addEnergy(_ db: Database, from previous: EnergyCounters, to current: EnergyCounters) throws {
         let d = Derivation.delta(from: previous, to: current)
         let gap = current.time.timeIntervalSince(previous.time) > Self.gapThreshold
         guard gap || d.pvKWh > 0 || d.importedKWh > 0 || d.exportedKWh > 0 else { return }
         let slot = Self.ts(Derivation.quarterHourStart(current.time))
         let day = dayString(current.time)
-        let sameDay = dayString(previous.time) == day
-        var targets: [(String, String, DatabaseValue)] = []
+        let pv = EnergyTotals(pvKWh: d.pvKWh), grid = EnergyTotals(importedKWh: d.importedKWh, exportedKWh: d.exportedKWh)
         if gap {
             try db.execute(sql: """
                 INSERT OR REPLACE INTO energy_gap (start_ts, end_ts, pv_kwh, imported_kwh, exported_kwh)
-                VALUES (?, ?, ?, ?, ?)
-                """, arguments: [Self.ts(previous.time), Self.ts(current.time), d.pvKWh, d.importedKWh, d.exportedKWh])
-            if sameDay { targets.append(("energy_daily", "day", day.databaseValue)) }
-        } else {
-            targets = [("energy_15min", "slot", slot.databaseValue),
-                       ("energy_daily", "day", day.databaseValue)]
+                VALUES (?, ?, ?, 0, 0)
+                """, arguments: [Self.ts(previous.time), Self.ts(current.time), d.pvKWh])
+            if dayString(previous.time) == day { try Self.addToDay(db, day, pv) }
+        } else if d.pvKWh > 0 {
+            try Self.addToSlot(db, slot, pv)
+            try Self.addToDay(db, day, pv)
         }
-        for (table, key, value) in targets {
-            try db.execute(sql: """
-                INSERT INTO \(table) (\(key), pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?)
-                ON CONFLICT(\(key)) DO UPDATE SET
-                    pv_kwh = pv_kwh + excluded.pv_kwh,
-                    imported_kwh = imported_kwh + excluded.imported_kwh,
-                    exported_kwh = exported_kwh + excluded.exported_kwh
-                """, arguments: [value, d.pvKWh, d.importedKWh, d.exportedKWh])
+        guard d.importedKWh > 0 || d.exportedKWh > 0 else { return }
+        if let g = try Self.gapSince(db, Self.ts(previous.gridTime ?? previous.time), before: Self.ts(current.time)) {
+            try Self.addToGap(db, g.start, grid)
+            if let day = Self.singleDay(g, timeZone) { try Self.addToDay(db, day, grid) }
+        } else {
+            try Self.addToSlot(db, slot, grid)
+            try Self.addToDay(db, day, grid)
         }
     }
 
-    /// Counters from the newest live sample, so energy accounting continues across restarts.
+    /// The longest recorded gap that ended after `since` and began before `before`: the one a grid
+    /// counter first read at `since` and changed at `before` has been standing still across.
+    static func gapSince(_ db: Database, _ since: Int64, before: Int64) throws -> (start: Int64, end: Int64)? {
+        try Row.fetchOne(db, sql: """
+            SELECT start_ts, end_ts FROM energy_gap WHERE end_ts > ? AND start_ts < ? ORDER BY end_ts - start_ts DESC LIMIT 1
+            """, arguments: [since, before]).map { ($0["start_ts"], $0["end_ts"]) }
+    }
+
+    /// The local day a gap lies in; nil when it crosses midnight (its energy belongs to no single day).
+    static func singleDay(_ g: (start: Int64, end: Int64), _ tz: TimeZone) -> String? {
+        let a = dayString(Date(timeIntervalSince1970: TimeInterval(g.start)), tz)
+        return a == dayString(Date(timeIntervalSince1970: TimeInterval(g.end)), tz) ? a : nil
+    }
+
+    static func addToSlot(_ db: Database, _ slot: Int64, _ e: EnergyTotals) throws {
+        try addTotals(db, table: "energy_15min", key: "slot", slot.databaseValue, e)
+    }
+    static func addToDay(_ db: Database, _ day: String, _ e: EnergyTotals) throws {
+        try addTotals(db, table: "energy_daily", key: "day", day.databaseValue, e)
+    }
+    private static func addTotals(_ db: Database, table: String, key: String, _ value: DatabaseValue, _ e: EnergyTotals) throws {
+        try db.execute(sql: """
+            INSERT INTO \(table) (\(key), pv_kwh, imported_kwh, exported_kwh) VALUES (?, ?, ?, ?)
+            ON CONFLICT(\(key)) DO UPDATE SET
+                pv_kwh = pv_kwh + excluded.pv_kwh,
+                imported_kwh = imported_kwh + excluded.imported_kwh,
+                exported_kwh = exported_kwh + excluded.exported_kwh
+            """, arguments: [value, e.pvKWh, e.importedKWh, e.exportedKWh])
+    }
+    static func addToGap(_ db: Database, _ start: Int64, _ e: EnergyTotals) throws {
+        try db.execute(sql: """
+            UPDATE energy_gap SET pv_kwh = pv_kwh + ?, imported_kwh = imported_kwh + ?, exported_kwh = exported_kwh + ?
+            WHERE start_ts = ?
+            """, arguments: [e.pvKWh, e.importedKWh, e.exportedKWh, start])
+    }
+
+    /// The last known counters, so energy accounting continues across restarts: `time` of the newest
+    /// live sample, and per counter the newest sample that has it (a sample may lack the meters).
     public func lastCounters() throws -> EnergyCounters? {
         try writer.read { db in
-            guard let r = try Row.fetchOne(db, sql: """
-                SELECT ts, pv_kwh, imported_kwh, exported_kwh FROM live_sample ORDER BY ts DESC LIMIT 1
-                """) else { return nil }
-            return EnergyCounters(time: Date(timeIntervalSince1970: TimeInterval(r["ts"] as Int64)),
-                                  pvKWh: r["pv_kwh"], importedKWh: r["imported_kwh"], exportedKWh: r["exported_kwh"])
+            guard let newest = try Int64.fetchOne(db, sql: "SELECT ts FROM live_sample ORDER BY ts DESC LIMIT 1") else { return nil }
+            var c = EnergyCounters(time: Date(timeIntervalSince1970: TimeInterval(newest)))
+            c.pvKWh = try Double.fetchOne(db, sql: "SELECT pv_kwh FROM live_sample WHERE pv_kwh IS NOT NULL ORDER BY ts DESC LIMIT 1")
+            let hasGrid = "(imported_kwh IS NOT NULL OR exported_kwh IS NOT NULL)"
+            if let g = try Row.fetchOne(db, sql: "SELECT imported_kwh, exported_kwh FROM live_sample WHERE \(hasGrid) ORDER BY ts DESC LIMIT 1") {
+                c.importedKWh = g["imported_kwh"]; c.exportedKWh = g["exported_kwh"]
+                // First received right after the newest sample with another reading.
+                let other = try Int64.fetchOne(db, sql: """
+                    SELECT ts FROM live_sample WHERE \(hasGrid) AND (imported_kwh IS NOT ? OR exported_kwh IS NOT ?)
+                    ORDER BY ts DESC LIMIT 1
+                    """, arguments: [c.importedKWh, c.exportedKWh]) ?? Int64.min
+                c.gridTime = try Int64.fetchOne(db, sql: "SELECT ts FROM live_sample WHERE \(hasGrid) AND ts > ? ORDER BY ts LIMIT 1",
+                                                arguments: [other]).map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            }
+            return c
         }
     }
 

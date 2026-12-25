@@ -32,9 +32,27 @@ public struct EnergyCounters: Sendable, Equatable, Codable {
     public var pvKWh: Double?
     public var importedKWh: Double?
     public var exportedKWh: Double?
+    /// When this import / export reading was first received (nil: at `time`). The meters answer less
+    /// often than the live poll, so the same reading is carried by many samples.
+    public var gridTime: Date?
 
-    public init(time: Date, pvKWh: Double?, importedKWh: Double?, exportedKWh: Double?) {
+    public init(time: Date, pvKWh: Double? = nil, importedKWh: Double? = nil, exportedKWh: Double? = nil, gridTime: Date? = nil) {
         self.time = time; self.pvKWh = pvKWh; self.importedKWh = importedKWh; self.exportedKWh = exportedKWh
+        self.gridTime = gridTime
+    }
+
+    /// These counters read after `last`: one that is missing now keeps its last known value (so the
+    /// energy since then is booked when it is read again), and a grid reading that did not change
+    /// keeps the time it was first received.
+    public func continuing(_ last: EnergyCounters?) -> EnergyCounters {
+        guard let last else { return self }
+        var c = self
+        c.pvKWh = pvKWh ?? last.pvKWh
+        c.importedKWh = importedKWh ?? last.importedKWh
+        c.exportedKWh = exportedKWh ?? last.exportedKWh
+        let unchanged = c.importedKWh == last.importedKWh && c.exportedKWh == last.exportedKWh
+        c.gridTime = unchanged ? last.gridTime ?? last.time : time
+        return c
     }
 }
 

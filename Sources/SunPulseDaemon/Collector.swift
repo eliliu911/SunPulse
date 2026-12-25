@@ -192,6 +192,10 @@ public actor Collector {
     /// and the import / export counters from them instead of asking for the meters every time: the
     /// PVS6 itself refreshes meter data only about every 5 minutes.
     public private(set) var latestMeters: [MeterReading]?
+    /// Device polls in a row whose meter list came back empty (the last readings are kept meanwhile).
+    private var emptyMeterPolls = 0
+    /// Empty answers bridged with the last readings; after that grid power is unknown again.
+    static let maxEmptyMeterPolls = 3
 
     /// livedata (one request) + the latest meters (grid power on PV-only sites), live sample, energy
     /// counters. Meters are fetched here only until the device poll has supplied them.
@@ -205,7 +209,9 @@ public actor Collector {
         guard let power = Derivation.power(live: live, meters: meters, at: now) else {
             throw PVSError.unexpectedFormat("no PV power in livedata or production meter")
         }
-        let counters = Derivation.counters(live: live, meters: meters, at: now)
+        // A counter missing from this answer keeps its last known value: its energy is booked when it
+        // is read again instead of being lost.
+        let counters = Derivation.counters(live: live, meters: meters, at: now).continuing(lastCounters)
         // Sample and energy in one transaction; `lastCounters` moves only once both are stored.
         try db.recordLive(power, live: live, counters: counters, previous: lastCounters,
                           deviceTime: live?.time, latencyMs: latency)
@@ -216,10 +222,19 @@ public actor Collector {
     public func pollDevices() async throws {
         let now = clock()
         let meters = try await source.meters()
-        latestMeters = meters
+        // The gateway now and then answers the meter query with nothing (often around midnight or just
+        // after a restart). That is no reading, not "no meters": keep the last ones for a few polls.
+        if meters.isEmpty, latestMeters?.isEmpty == false, emptyMeterPolls < Self.maxEmptyMeterPolls {
+            emptyMeterPolls += 1
+        } else {
+            latestMeters = meters
+            if !meters.isEmpty { emptyMeterPolls = 0 }
+        }
         try db.insertMeters(meters, at: now)
-        meterExtras = Dictionary(meters.map { ($0.serial, MeterExtras(ctScaleFactor: $0.ctScaleFactor, model: $0.model)) },
-                                 uniquingKeysWith: { a, _ in a })
+        if !meters.isEmpty {
+            meterExtras = Dictionary(meters.map { ($0.serial, MeterExtras(ctScaleFactor: $0.ctScaleFactor, model: $0.model)) },
+                                     uniquingKeysWith: { a, _ in a })
+        }
         for m in meters {
             meterKinds[m.serial] = m.kind.rawValue
             let sig = [m.totalKW, m.importedKWh, m.exportedKWh, m.l1KW, m.l2KW, m.l1nVolts, m.frequencyHz].map { $0.map { String($0) } ?? "-" }.joined(separator: "|")

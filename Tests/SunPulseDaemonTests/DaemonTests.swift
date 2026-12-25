@@ -64,6 +64,8 @@ final class FakeSource: PVSSource, @unchecked Sendable {
     var reportTime: [String: Date] = [:]
     /// Heat-sink temperature per serial (default 30 °C).
     var heat: [String: Double] = [:]
+    /// The gateway answers the meter query with nothing.
+    var noMeters = false
     var now = Date()
 
     func vars() -> ([String: Any], [String: Any]) {
@@ -91,7 +93,10 @@ final class FakeSource: PVSSource, @unchecked Sendable {
         if lock.withLock({ fail }) { throw PVSError.http(status: 503, body: "") }
     }
     func liveData() async throws -> LiveData? { try check(); return VarserverParser.liveData(from: vars().0) }
-    func meters() async throws -> [MeterReading] { try check(); return VarserverParser.meters(from: vars().1) }
+    func meters() async throws -> [MeterReading] {
+        try check()
+        return lock.withLock { noMeters } ? [] : VarserverParser.meters(from: vars().1)
+    }
     func inverters() async throws -> [InverterReading] {
         try check()
         return lock.withLock {
@@ -197,6 +202,57 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(day.importedKWh, 0.5, accuracy: 1e-6)
         XCTAssertEqual(day.exportedKWh, 0.1, accuracy: 1e-6)
         XCTAssertEqual(day.pvKWh, 0.2, accuracy: 1e-6)
+    }
+
+    /// 0.11.26: an empty meter answer is no reading. Grid power stays known, and the energy of those
+    /// minutes is booked once the meters answer again (it used to be lost).
+    func testEmptyMeterAnswerLosesNothing() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.devices); await c.tick(.live)
+        src.lock.withLock { src.noMeters = true; src.imported += 0.3; src.exported += 0.1 }
+        clock.advance(300); await c.tick(.devices); await c.tick(.live)
+        XCTAssertEqual(try XCTUnwrap(db.latestLive()?.gridKW), 1.362024, accuracy: 1e-9)
+        XCTAssertEqual(try db.latestLive()?.importedLifetimeKWh, 10000)
+        src.lock.withLock { src.noMeters = false; src.imported += 0.2 }
+        clock.advance(300); await c.tick(.devices); await c.tick(.live)
+        let day = try XCTUnwrap(db.energy(.day).first)
+        XCTAssertEqual(day.importedKWh, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(day.exportedKWh, 0.1, accuracy: 1e-6)
+    }
+
+    /// Meters that stay away are not papered over: after three empty answers grid power is unknown,
+    /// but the counters are still remembered.
+    func testMetersMissingForLongLeaveGridUnknown() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.devices); await c.tick(.live)
+        src.lock.withLock { src.noMeters = true }
+        for i in 1...4 {
+            clock.advance(300); await c.tick(.devices); await c.tick(.live)
+            XCTAssertEqual(try db.latestLive()?.gridKW == nil, i == 4, "after \(i) empty answers")
+        }
+        src.lock.withLock { src.noMeters = false; src.imported += 1 }
+        clock.advance(300); await c.tick(.devices); await c.tick(.live)
+        XCTAssertEqual(try XCTUnwrap(db.energy(.day).first).importedKWh, 1, accuracy: 1e-6)
+        XCTAssertNotNil(try db.latestLive()?.gridKW)
+    }
+
+    /// After an outage the first live poll still has the meters from before it. Their energy belongs
+    /// to the outage, not to the quarter hour in which they answer again.
+    func testOutageGridEnergyGoesToTheGap() async throws {
+        let (c, src, db, clock) = try make()
+        await c.tick(.devices); await c.tick(.live)
+        src.lock.withLock { src.imported += 4; src.pvLifetime += 2 }
+        clock.advance(3 * 3600)
+        await c.tick(.live)
+        clock.advance(20)
+        await c.tick(.devices); await c.tick(.live)
+        let from = clock.date.addingTimeInterval(-86_400), to = clock.date.addingTimeInterval(3600)
+        let gaps = try db.energyGaps(from: from, to: to)
+        XCTAssertEqual(gaps.count, 1)
+        XCTAssertEqual(gaps[0].importedKWh, 4, accuracy: 1e-6)
+        XCTAssertEqual(gaps[0].pvKWh, 2, accuracy: 1e-6)
+        XCTAssertEqual(try db.energySlots(from: from, to: to).reduce(0) { $0 + $1.totals.importedKWh }, 0, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(db.energy(.day).first).importedKWh, 4, accuracy: 1e-6) // same day: in its total
     }
 
     func testEnergyContinuesAcrossRestart() async throws {

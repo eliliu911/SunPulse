@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.26] - 2026-12-24
+
+### 简体中文
+- 购电和售电不再漏记。网关有时会对电表查询返回空结果（多在半夜或刚重启后），以前这几分钟的购电、售电会永久丢失，电网和家庭用电也会空白约 5 分钟；现在保留上一次读数，等电表恢复后把电量补上。连续 3 次以上为空时，电网功率才显示为未知。
+- 断线期间的购电、售电归到那次断线，不再全部堆到恢复后的那 15 分钟里，也不会记到第二天。
+- 面板停报超过 1 小时后，补报的电量会计入它的 15 分钟曲线，“多日对比”不再把这样的面板显示成偏低。
+- 升级时自动修正已有数据：用保留的 30 天电表读数重新核对购电和售电，用每日电量补齐逐块的 15 分钟电量。修正前会自动备份数据库。
+- 历史页：跨午夜的断线会列出期间的光伏、购电和售电电量，并说明没有计入当日合计（以前误写为“已计入合计”，而且不显示购电和售电）。
+
+### English
+- Import and export are no longer lost. The gateway sometimes answers the meter query with nothing (mostly around midnight or just after a restart). The import and export of those minutes used to be lost for good, and grid and home power went blank for about 5 minutes. The last reading is now kept, and the energy is added when the meters answer again. Grid power is shown as unknown only after more than 3 empty answers in a row.
+- Import and export during an outage now belong to that outage. They no longer pile up in the 15 minutes after it, or on the next day.
+- When a panel has been silent for more than an hour, the energy it reports afterwards now counts in its 15-minute data, so "Compare days" no longer shows such a panel as weak.
+- Existing data is corrected during the update: import and export are checked again against the 30 days of meter readings on disk, and per-panel 15-minute energy is filled up to the daily totals. The database is backed up first.
+- History: an outage across midnight now lists its solar, import and export energy and says that it is not in the day's total (it used to say "counted in totals" and left out import and export).
+
 ## [0.11.25] - 2026-12-04
 
 ### 简体中文
