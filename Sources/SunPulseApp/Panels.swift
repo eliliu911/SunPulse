@@ -175,14 +175,16 @@ struct PanelHeatmapCard: View {
     var compact: Bool
 
     var body: some View {
-        let s = Self.preview(model.panelSummary)
+        let s = Self.preview(model.shownPanelSummary)
+        let night = model.dayPhase(at: model.replayTime ?? Date()).isNight
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 CardTitle(text: L("panels.heatmap"))
                 Spacer()
                 if !s.panels.isEmpty {
+                    if let t = model.replayTime { Chip(text: L("status.replay") + " · " + Clock.hm(t), dot: T.warn) }
                     Text(stats(s)).font(T.mono(10)).foregroundStyle(T.text2)
-                    if s.isSleeping || model.dayPhase().isNight {
+                    if s.isSleeping || night {
                         HStack(spacing: 4) {
                             Image(systemName: "moon.stars.fill").font(.system(size: 11)).foregroundStyle(T.moon)
                             Chip(text: L("panels.sleepingChip"), dot: T.sleep)
@@ -192,7 +194,6 @@ struct PanelHeatmapCard: View {
             }
             if s.panels.isEmpty {
                 VStack(spacing: 6) {
-                    let night = model.dayPhase().isNight
                     Image(systemName: night ? "moon.stars" : "sun.horizon").font(.system(size: 22))
                         .foregroundStyle(night ? T.moon : T.solar)
                     Text(L("panels.none")).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.text)
@@ -206,6 +207,7 @@ struct PanelHeatmapCard: View {
             }
         }
         .card()
+        .task(id: model.isLive) { await model.keepPanelCurves() }
     }
 
     /// Dev builds: `-SunPulseHeatmapSleeping YES` shows the night state with today's real energy.

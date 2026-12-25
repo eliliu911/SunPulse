@@ -561,18 +561,6 @@ struct RoofHologramCard: View {
         for o in model.orientations { f.arrayKW[o.array, default: 0] += f.kW[o.serial] ?? 0 }
     }
 
-    /// Every panel's curve over [start, end), fetched concurrently off the main actor.
-    func fetchCurves(from start: Date, to end: Date) async -> [String: [APIInverterPoint]] {
-        let serials = model.panelSummary.panels.map(\.id)
-        let c = model.client()
-        return await withTaskGroup(of: (String, [APIInverterPoint]).self) { g in
-            for s in serials { g.addTask { (s, (try? await c.inverterHistory(serial: s, from: start, to: end)) ?? []) } }
-            var out: [String: [APIInverterPoint]] = [:]
-            for await (s, p) in g { out[s] = p }
-            return out
-        }
-    }
-
     /// Which past days have per-panel data (one hourly median query over the lookback).
     func loadDays() async {
         let now = Date()
@@ -595,7 +583,7 @@ struct RoofHologramCard: View {
         defer { if day == d { loadingDay = false } }
         let client = model.client()
         async let power = (try? await client.power(from: w.start, to: w.end, step: 300)) ?? []
-        let c = await fetchCurves(from: w.start, to: w.end)
+        let c = await model.panelCurves(from: w.start, to: w.end)
         let p = await power
         guard !Task.isCancelled, day == d else { return }
         dayCache.put(d, DayData(curves: c, power: p))
@@ -606,7 +594,7 @@ struct RoofHologramCard: View {
     func loadCurves() async {
         guard !model.panelSummary.panels.isEmpty else { return }
         let start = LocalDay.start(Date())
-        let result = await fetchCurves(from: start, to: Date().addingTimeInterval(60))
+        let result = await model.panelCurves(from: start, to: Date().addingTimeInterval(60))
         guard !Task.isCancelled, day == nil else { return }
         curves = result
         if let t = pendingReplay, replay == nil { replay = t; pendingReplay = nil }

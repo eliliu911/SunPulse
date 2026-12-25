@@ -5,6 +5,14 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.29] - 2026-12-24
+
+### 简体中文
+- 总览回放：面板热力图现在跟着时间轴走，显示每块面板在所选时刻的功率（夜间为到那时的电量），各朝向的中位数、在线数量和偏低 / 离线标记也按那一刻判定。以前回放时它一直显示现在的数值。卡片标题旁会标出回放时刻。
+
+### English
+- Overview replay: the panel heatmap now follows the timeline. It shows each panel's power at the chosen moment (at night its energy up to then), and the medians per facing, the number online and the low / offline marks are judged for that moment. It used to keep showing the figures of now. The card names the replayed moment.
+
 ## [0.11.28] - 2026-12-24
 
 ### 简体中文

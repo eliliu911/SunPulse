@@ -41,6 +41,8 @@ final class AppModel {
     /// hour, so every 10 minutes is enough; empty with an older sunpulsed).
     var todayPanelSlots: [String: [APIInverterSlot]] = [:]
     @ObservationIgnored private var lastPanelSlots = Date.distantPast
+    /// Today's 5-minute power per panel, loaded while the overview is in the replay.
+    var todayPanelCurves: [String: [APIInverterPoint]] = [:]
     /// Data gaps today (energy known only in total) — hourly bars mark these hours as missing.
     var todayGaps: [APIEnergyGap] = []
     /// Set by the update note: Settings scrolls to About › What's new.
@@ -294,6 +296,59 @@ final class AppModel {
 
     var panelSummary: PanelSummary {
         PanelSummary(inverters: inverters, now: Date(), lowPercent: panelLowPercent)
+    }
+
+    /// The panels at the overview's moment: live, or as they were at `replayTime`. Until the curves
+    /// have arrived (a moment after the replay starts) the live ones.
+    var shownPanelSummary: PanelSummary {
+        guard let t = replayTime, !todayPanelCurves.isEmpty else { return panelSummary }
+        let facings = panelFacings
+        let groups = Dictionary(panelGroups.map { (String($0.id), $0) }, uniquingKeysWith: { a, _ in a })
+        var keys: [String: String] = [:]
+        for i in inverters {
+            // As sunpulsed: the facing on the roof plan, else the group's, else the group itself.
+            if let f = facings[i.serial] { keys[i.serial] = "f\(f.rawValue)" }
+            else if let g = i.roof.flatMap({ groups[$0] }) {
+                keys[i.serial] = g.azimuth.flatMap { PanelOrientation.Facing(azimuth: $0) }.map { "f\($0.rawValue)" } ?? "g\(g.id)"
+            }
+        }
+        let loc = location
+        return PanelSummary.replay(at: t, inverters: inverters, curves: todayPanelCurves, energy: panelEnergy(at: t), power: todayPower,
+                                   sunElevation: SolarClock.elevation(at: t, latitude: loc.latitude, longitude: loc.longitude),
+                                   ratedKW: ratedKW, keys: keys, lowPercent: panelLowPercent,
+                                   silentAfter: site.settings.panelAlertMinutes * 60)
+    }
+
+    /// Each panel's energy today up to `time` (nil: now, its counter). The counter of a panel that
+    /// has not reported today is yesterday's: nothing.
+    func panelEnergy(at time: Date?) -> [String: Double] {
+        let today = Int64(LocalDay.start(Date()).timeIntervalSince1970)
+        let counters = Dictionary(inverters.map { ($0.serial, $0.ts >= today ? ($0.todayKWh ?? 0) : 0) }, uniquingKeysWith: { a, _ in a })
+        return time.map { Replay.panelEnergy(at: $0, slots: todayPanelSlots, counters: counters) } ?? counters
+    }
+
+    /// Every panel's 5-minute curve over [start, end), fetched concurrently off the main actor.
+    func panelCurves(from start: Date, to end: Date) async -> [String: [APIInverterPoint]] {
+        let serials = inverters.map(\.serial)
+        let c = client()
+        return await withTaskGroup(of: (String, [APIInverterPoint]).self) { g in
+            for s in serials { g.addTask { (s, (try? await c.inverterHistory(serial: s, from: start, to: end)) ?? []) } }
+            var out: [String: [APIInverterPoint]] = [:]
+            for await (s, p) in g { out[s] = p }
+            return out
+        }
+    }
+
+    /// While the overview is in the replay: today's curves now and every 5 minutes.
+    func keepPanelCurves() async {
+        while !isLive, !Task.isCancelled {
+            let c = await panelCurves(from: LocalDay.start(Date()), to: Date().addingTimeInterval(60))
+            guard !Task.isCancelled else { return }
+            let loaded = c.contains { !$0.value.isEmpty }
+            if loaded { todayPanelCurves = c }
+            // Until the panel list has arrived, try again soon.
+            try? await Task.sleep(nanoseconds: loaded ? 300_000_000_000 : 3_000_000_000)
+        }
     }
 
     /// Timeline sun arc: astronomical sunrise / sunset at `location` (dashed when estimated from

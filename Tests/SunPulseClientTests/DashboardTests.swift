@@ -161,6 +161,50 @@ final class DashboardTests: XCTestCase {
         XCTAssertNil(at(40_000)["gone"])
     }
 
+    /// The heatmap in the replay: figures and states of the moment, by the live rules.
+    func testPanelSummaryAtAMoment() {
+        let base = Int64(dayStart.timeIntervalSince1970)
+        let serials = ["a", "b", "c", "d", "e"]
+        // Site power: dark until 07:00, then 2 kW; 5-minute points up to 17:00, dark again from 16:30.
+        let power = stride(from: Int64(0), through: 61_200, by: 300).map { t in
+            APIPowerPoint(ts: base + t, pvKW: t < 25_200 || t >= 59_400 ? 0 : 2, gridKW: 0, loadKW: 1, samples: 1)
+        }
+        func curve(_ kW: Double, _ range: ClosedRange<Int64>) -> [APIInverterPoint] {
+            stride(from: range.lowerBound, through: range.upperBound, by: 300).map { APIInverterPoint(ts: base + $0, kW: kW, heatsinkC: 30) }
+        }
+        var curves = Dictionary(uniqueKeysWithValues: serials.map { ($0, curve(0.25, 25_200...59_100)) })
+        curves["b"] = curve(0.1, 25_200...59_100)                                  // 40 % of the others: low
+        curves["c"] = curve(0.25, 25_200...39_600) + curve(0.25, 50_400...59_100)  // silent 11:00–14:00
+        // Now (evening) every panel sleeps, with other figures than at the moment.
+        let now = serials.map { sn -> APIInverter in
+            var i = inverter(sn, 0, ts: base + 59_100); i.status = "sleeping"; i.todayKWh = 9; i.dcVolts = 40; i.roof = "7"; return i
+        }
+        func at(_ s: TimeInterval, sun: Double, keys: [String: String] = [:]) -> PanelSummary {
+            PanelSummary.replay(at: dayStart.addingTimeInterval(s), inverters: now, curves: curves, energy: ["a": 0.5, "b": 0.2],
+                                power: power, sunElevation: sun, ratedKW: 5, keys: keys, lowPercent: 40, silentAfter: 1800)
+        }
+        let noon = at(43_200, sun: 35)
+        XCTAssertFalse(noon.isSleeping)
+        XCTAssertEqual(noon.panels.map(\.status), [.producing, .low, .offline, .producing, .producing])
+        XCTAssertEqual(noon.panels.map(\.label), ["P01", "P02", "P03", "P04", "P05"])
+        XCTAssertEqual(noon.panels[0].inverter.acKW, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(noon.panels[0].inverter.todayKWh, 0.5)
+        XCTAssertEqual(noon.panels[0].groupID, 7)
+        XCTAssertNil(noon.panels[0].inverter.dcVolts)
+        XCTAssertEqual(noon.panels[2].inverter.acKW, 0)
+        XCTAssertEqual(noon.online, 4)
+        // Ten minutes into the silence it still counts as reporting, as live.
+        XCTAssertEqual(at(40_200, sun: 35).panels[2].status, .producing)
+        // Low is judged only against enough panels of the same facing, and only under a high sun.
+        XCTAssertEqual(at(43_200, sun: 35, keys: ["a": "f0", "b": "f1", "d": "f0", "e": "f0"]).panels[1].status, .producing)
+        XCTAssertEqual(at(43_200, sun: 10).panels[1].status, .producing)
+        // Night before and after: sleeping, coloured by the energy so far.
+        XCTAssertTrue(at(10_800, sun: -40).isSleeping)
+        XCTAssertEqual(at(10_800, sun: -40).panels.map(\.status), Array(repeating: .sleeping, count: 5))
+        XCTAssertTrue(at(61_200, sun: -5).isSleeping)
+        XCTAssertEqual(at(61_200, sun: -5).maxTodayKWh, 0.5)
+    }
+
     func inverter(_ sn: String, _ kW: Double, ts: Int64) -> APIInverter {
         APIInverter(ts: ts, serial: sn, model: nil, measuredAt: ts, acKW: kW)
     }

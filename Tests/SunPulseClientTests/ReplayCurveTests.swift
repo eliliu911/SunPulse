@@ -2,6 +2,17 @@ import XCTest
 @testable import SunPulseClient
 
 final class ReplayCurveTests: XCTestCase {
+    func testLastKnownReport() {
+        let pts = [APIInverterPoint(ts: 1000, kW: 0.1), APIInverterPoint(ts: 1300, kW: 0.3), APIInverterPoint(ts: 5000, kW: 0.2)]
+        func at(_ t: Double) -> (ts: Int64, kW: Double)? { ReplayCurve.known(pts, at: Date(timeIntervalSince1970: t)) }
+        XCTAssertNil(at(999))
+        XCTAssertEqual(at(1150)?.kW ?? 0, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(at(1150)?.ts, 1000)
+        XCTAssertEqual(at(2500)?.kW, 0.3) // held in a silence, with the time it was reported
+        XCTAssertEqual(at(2500)?.ts, 1300)
+        XCTAssertEqual(at(9000)?.ts, 5000)
+    }
+
     func p(_ ts: Int64, _ kW: Double, _ c: Double? = nil) -> APIInverterPoint { APIInverterPoint(ts: ts, kW: kW, heatsinkC: c) }
     func at(_ ts: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
 

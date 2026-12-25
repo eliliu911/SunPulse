@@ -178,3 +178,48 @@ public struct PanelSummary: Sendable, Equatable {
         lowest = list.filter(\.isReporting).min { $0.inverter.acKW < $1.inverter.acKW }
     }
 }
+
+extension PanelSummary {
+    /// The panels as they were at `time` today, judged by the same rules as sunpulsed's live states.
+    /// - inverters: the panels now (identity and group); - curves: today's 5-minute power per serial;
+    /// - energy: each panel's energy up to `time`; - power: today's site power curve;
+    /// - keys: comparison key per serial (its facing), as in `PanelAnalysis.peerMedians`.
+    public static func replay(at time: Date, inverters: [APIInverter], curves: [String: [APIInverterPoint]],
+                              energy: [String: Double], power: [APIPowerPoint], sunElevation: Double, ratedKW: Double,
+                              keys: [String: String], lowPercent: Double, silentAfter: TimeInterval) -> PanelSummary {
+        let rated = ratedKW > 0 ? ratedKW : 1
+        let past = power.filter { $0.date <= time }
+        let sitePV = past.last.flatMap { time.timeIntervalSince($0.date) < 900 ? $0.pvKW : nil }
+        let threshold = rated * PanelAnalysis.daytimeShare
+        let lastDark = past.last { $0.pvKW <= threshold }?.ts ?? 0
+        let daytimeSince = past.first { $0.pvKW > threshold && $0.ts > lastDark }?.date
+
+        var rows = inverters.map { now -> APIInverter in
+            let pts = curves[now.serial] ?? []
+            let known = ReplayCurve.known(pts, at: time)
+            var r = now
+            r.ts = known?.ts ?? 0
+            r.acKW = known?.kW ?? 0
+            r.heatsinkC = ReplayCurve.nearestTemp(pts, at: time)
+            r.todayKWh = energy[now.serial] ?? 0
+            // Not recorded per moment.
+            r.measuredAt = nil; r.acVolts = nil; r.acAmps = nil; r.frequencyHz = nil
+            r.dcVolts = nil; r.dcAmps = nil; r.dcKW = nil; r.lifetimeKWh = nil; r.lastSeen = nil
+            return r
+        }
+        let fresh = rows.filter { time.timeIntervalSince1970 - Double($0.ts) < silentAfter }
+        let peers = PanelAnalysis.peerMedians(fresh.map { ($0.serial, keys[$0.serial], $0.acKW) })
+        let judged = PanelAnalysis.lowJudgementAllowed(sunElevation: sunElevation, arrayKW: fresh.isEmpty ? sitePV : fresh.reduce(0) { $0 + $1.acKW },
+                                                       ratedKW: rated)
+        for i in rows.indices {
+            let last = rows[i].ts > 0 ? Date(timeIntervalSince1970: TimeInterval(rows[i].ts)) : nil
+            var state = PanelAnalysis.state(lastReport: last, kW: rows[i].acKW, now: time, sitePVKW: sitePV, ratedKW: rated,
+                                            daytimeSince: daytimeSince, median: peers[rows[i].serial], lowPercent: lowPercent,
+                                            silentAfter: silentAfter, sunUp: sunElevation > SolarClock.horizon)
+            if state == .low && !judged { state = .producing }
+            rows[i].status = state.rawValue
+            if state == .sleeping || state == .offline { rows[i].acKW = 0 }
+        }
+        return PanelSummary(inverters: rows, now: time, lowPercent: lowPercent, silentAfter: silentAfter)
+    }
+}

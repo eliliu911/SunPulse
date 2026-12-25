@@ -63,14 +63,10 @@ struct EnergySankeyCard: View {
     func build() -> Model {
         var m = Model()
         let holo = HoloPalette(dark: scheme == .dark)
-        let today = LocalDay.start(Date())
         let pv = max(0, totals.pvKWh), export = min(max(0, totals.exportedKWh), pv)
         let panels = model.panelSummary.panels
-        // Today's counter of panels that reported today (a stale counter is yesterday's); in the
-        // replay what each panel had made by then.
-        var energy = Dictionary(panels.map { p in (p.id, p.lastReport >= today ? (p.inverter.todayKWh ?? 0) : 0) },
-                                uniquingKeysWith: { a, _ in a })
-        if let time = model.replayTime { energy = Replay.panelEnergy(at: time, slots: model.todayPanelSlots, counters: energy) }
+        // Today's counter, in the replay what each panel had made by then.
+        let energy = model.panelEnergy(at: model.replayTime)
         let share = Dictionary(Sankey.apportion(pv, energy.map { ($0.key, $0.value) }), uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(panels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let groups = model.panelArrays(panels.filter { (share[$0.id] ?? 0) > 0 })

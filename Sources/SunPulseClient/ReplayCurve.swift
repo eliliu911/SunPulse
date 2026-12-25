@@ -14,6 +14,17 @@ public enum ReplayCurve {
         return a.kW + (b.kW - a.kW) * k
     }
 
+    /// The last report at or before `t`: its time, and the power at `t` (linear to the next report;
+    /// held over a longer silence, as the live view holds it). nil before the first report.
+    public static func known(_ pts: [APIInverterPoint], at t: Date) -> (ts: Int64, kW: Double)? {
+        let ts = Int64(t.timeIntervalSince1970)
+        guard let i = pts.lastIndex(where: { $0.ts <= ts }) else { return nil }
+        let a = pts[i]
+        guard i + 1 < pts.count, pts[i + 1].ts - a.ts <= 900 else { return (a.ts, a.kW) }
+        let b = pts[i + 1]
+        return (a.ts, a.kW + (b.kW - a.kW) * Double(ts - a.ts) / Double(max(1, b.ts - a.ts)))
+    }
+
     /// The temperature recorded nearest to `t` (within 15 minutes; otherwise no data).
     public static func nearestTemp(_ pts: [APIInverterPoint], at t: Date) -> Double? {
         let ts = Int64(t.timeIntervalSince1970)
