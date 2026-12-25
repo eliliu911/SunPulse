@@ -5,6 +5,16 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.33] - 2026-12-24
+
+### 简体中文
+- 应用更新或重新打开后，还没结束的预警不再重复通知。以前应用刚启动、后台服务还没应答的几秒里，会忘掉已经通知过哪些预警。
+- 已经确认过的预警不会再作为新预警通知；如果它升级为紧急，仍会通知。
+
+### English
+- Open alerts are no longer notified again after the app is updated or reopened. In the first seconds after the start, before the background service answered, the app forgot which alerts it had already notified.
+- An alert you have acknowledged is not notified as new again. If it becomes critical, it still is.
+
 ## [0.11.32] - 2026-12-24
 
 ### 简体中文

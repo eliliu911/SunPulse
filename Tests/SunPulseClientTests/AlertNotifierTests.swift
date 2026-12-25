@@ -85,6 +85,36 @@ final class AlertNotifierTests: XCTestCase {
         XCTAssertTrue(AlertNotifier.decide([alert(6, "critical")], prefs: off, now: noon, timeZone: utc, state: &s2).isEmpty)
     }
 
+    /// 0.11.33: an update restarts the app and sunpulsed; until sunpulsed answers, the list is empty.
+    /// That made the app forget what it had notified, and every open warning popped up again.
+    func testRestartDoesNotNotifyAgain() throws {
+        let p = AlertNotifyPrefs()
+        var s = AlertNotifier.State()
+        XCTAssertEqual(AlertNotifier.decide([alert(1, "warning"), alert(2, "critical")], prefs: p, now: noon, timeZone: utc, state: &s).count, 2)
+        // Restart: the state as saved, no list yet, then the list.
+        s = try JSONDecoder().decode(AlertNotifier.State.self, from: JSONEncoder().encode(s))
+        for i in 1...3 {
+            XCTAssertTrue(AlertNotifier.decide([], listKnown: false, prefs: p, now: noon.addingTimeInterval(Double(i) * 5), timeZone: utc, state: &s).isEmpty)
+        }
+        XCTAssertTrue(AlertNotifier.decide([alert(1, "warning"), alert(2, "critical")], prefs: p, now: noon.addingTimeInterval(20),
+                                           timeZone: utc, state: &s).isEmpty)
+        // New ones still notify, and what is over is forgotten once the list is known.
+        XCTAssertEqual(AlertNotifier.decide([alert(3, "warning")], prefs: p, now: noon.addingTimeInterval(30), timeZone: utc, state: &s).map(\.alertID), [3])
+        XCTAssertNil(s.records[1])
+        XCTAssertNotNil(s.records[2]) // its recovery is still to be announced
+    }
+
+    /// An acknowledged alert is not news, even if there is no record of it (e.g. settings were reset).
+    func testAcknowledgedAlertIsNotNewsButItsEscalationIs() {
+        let p = AlertNotifyPrefs()
+        var s = AlertNotifier.State()
+        XCTAssertTrue(AlertNotifier.decide([alert(1, "warning", acked: t), alert(2, "critical", acked: t)], prefs: p, now: noon,
+                                           timeZone: utc, state: &s).isEmpty)
+        let n = AlertNotifier.decide([alert(1, "critical"), alert(2, "critical", acked: t)], prefs: p, now: noon.addingTimeInterval(3600),
+                                     timeZone: utc, state: &s)
+        XCTAssertEqual(n.map(\.alertID), [1]); XCTAssertEqual(n.map(\.kind), [.new])
+    }
+
     func testEscalationFromPendingNotifiesAsCritical() {
         let p = AlertNotifyPrefs()
         var s = AlertNotifier.State()

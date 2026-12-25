@@ -19,6 +19,9 @@ final class AlertCenter {
 
     @ObservationIgnored private var apiAlerts: [APIAlert] = []
     @ObservationIgnored private var localAlerts: [APIAlert] = []
+    /// Both lists have been read since the app started.
+    @ObservationIgnored private var apiKnown = false
+    @ObservationIgnored private var localKnown = false
     @ObservationIgnored private var serviceEngine = AlertEngine()
     @ObservationIgnored private var lastReachable = Date()
     @ObservationIgnored private var notifierState = AlertCenter.loadState()
@@ -54,6 +57,7 @@ final class AlertCenter {
             lastReachable = now
             if let a = try? await client.alerts(since: now.addingTimeInterval(-86_400), limit: 500) {
                 apiAlerts = a.filter { $0.code != AlertEvent.Code.serviceStopped.rawValue }
+                apiKnown = true
             }
         }
         judgeService(reachable: reachable, now: now)
@@ -78,6 +82,7 @@ final class AlertCenter {
             try db.apply(serviceEngine.evaluate([e], open: open, now: now), now: now)
             localAlerts = try db.alerts(AlertFilter(code: rule.code, updatedSince: Int64(now.timeIntervalSince1970) - 86_400,
                                                     limit: 50)).map(Self.apiAlert)
+            localKnown = true
         } catch { lastError = "\(error)" }
     }
 
@@ -147,7 +152,7 @@ final class AlertCenter {
     private func notify(now: Date) {
         let p = prefs
         var state = notifierState
-        let notes = AlertNotifier.decide(alerts, prefs: p, now: now, state: &state)
+        let notes = AlertNotifier.decide(alerts, listKnown: apiKnown && localKnown, prefs: p, now: now, state: &state)
         if state != notifierState { notifierState = state; Self.saveState(state) }
         guard !notes.isEmpty else { return }
         for n in notes {

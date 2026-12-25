@@ -63,8 +63,11 @@ public enum AlertNotifier {
 
     static func notifiable(_ level: String) -> Bool { level == "critical" || level == "warning" }
 
-    public static func decide(_ alerts: [APIAlert], prefs: AlertNotifyPrefs, now: Date, timeZone: TimeZone = LocalDay.timeZone,
-                              state: inout State) -> [Note] {
+    /// - listKnown: `alerts` is what the service holds. false until it has answered after the app
+    ///   started (an update restarts both): an alert missing from the list is then not over, and
+    ///   forgetting it would notify the user of it again.
+    public static func decide(_ alerts: [APIAlert], listKnown: Bool = true, prefs: AlertNotifyPrefs, now: Date,
+                              timeZone: TimeZone = LocalDay.timeZone, state: inout State) -> [Note] {
         var notes: [Note] = []
         let t = Int64(now.timeIntervalSince1970)
         let quiet = prefs.inQuietHours(now, timeZone: timeZone)
@@ -92,7 +95,9 @@ public enum AlertNotifier {
             guard !a.isPending, notifiable(a.level), a.parentID == nil, !a.isMuted(at: now) else { continue }
 
             let escalated = r.level != nil && r.level != a.level && a.level == "critical"
-            if r.level == nil || escalated {
+            if r.level == nil, a.isAcknowledged {
+                r.level = a.level // the user has dealt with it: not news (an escalation clears the acknowledgement)
+            } else if r.level == nil || escalated {
                 r.level = a.level
                 guard allowed(a.level) else { continue } // quiet hours: recorded, not sent later
                 r.notifiedAt = t
@@ -107,8 +112,10 @@ public enum AlertNotifier {
             }
         }
         // Forget alerts that are gone from the list and done with.
-        let ids = Set(alerts.map(\.id))
-        state.records = state.records.filter { ids.contains($0.key) || !($0.value.recoverySent || !$0.value.criticalNotified) }
+        if listKnown {
+            let ids = Set(alerts.map(\.id))
+            state.records = state.records.filter { ids.contains($0.key) || !($0.value.recoverySent || !$0.value.criticalNotified) }
+        }
         if state.records.count > 500 {
             state.records = Dictionary(uniqueKeysWithValues: state.records.sorted { $0.key > $1.key }.prefix(500).map { ($0.key, $0.value) })
         }
