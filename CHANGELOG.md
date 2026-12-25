@@ -5,6 +5,14 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.34] - 2026-12-24
+
+### 简体中文
+- 修复应用连续运行多天后内存越占越多的问题。总览的图表以前每次刷新都会重画，即使数据没变、窗口已经关闭，而系统的图表组件每次重画都会留下一点不释放的内存。现在只在数据变化时重画，并且隔一段时间重建图表，把留下的内存释放掉。面板详情里的图表也一样。
+
+### English
+- The app's memory no longer keeps growing when it runs for many days. The overview charts were redrawn with every refresh, even when nothing had changed and the window was closed, and the system's chart component keeps a little memory after every redraw. They are now redrawn only when their data changes, and built anew from time to time, which frees that memory. The charts in the panel details do the same.
+
 ## [0.11.33] - 2026-12-24
 
 ### 简体中文

@@ -407,13 +407,23 @@ final class AppModel {
                 guard let self else { return }
                 await self.refreshFast()
                 if self.siteError != self.site.lastError { self.siteError = self.site.lastError }
-                if Date().timeIntervalSince(self.lastSlow) >= 60 { await self.refreshSlow() }
-                try? await Task.sleep(nanoseconds: UInt64(max(2, self.refreshSeconds) * 1e9))
+                if Date().timeIntervalSince(self.lastSlow) >= self.slowSeconds { await self.refreshSlow() }
+                try? await Task.sleep(nanoseconds: UInt64(self.fastSeconds * 1e9))
             }
         }
     }
 
     func restart() { loop?.cancel(); loop = nil; start() }
+
+    /// Seconds between two refreshes of the live values, and of everything else.
+    private var fastSeconds: Double { max(2, refreshSeconds) / Self.hurry }
+    private var slowSeconds: Double { 60 / Self.hurry }
+    #if DEBUG || SUNPULSE_DEV
+    /// `-SunPulseHurry 50`: refresh 50 times as often, to see within minutes what days of running do.
+    private static let hurry = max(1, UserDefaults.standard.double(forKey: "SunPulseHurry"))
+    #else
+    private static let hurry = 1.0
+    #endif
 
     func client() -> SunPulseAPIClient {
         if token == nil { token = try? TokenFile().read() }

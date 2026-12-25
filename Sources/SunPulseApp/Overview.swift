@@ -465,7 +465,7 @@ struct HourlyEnergyCard: View {
         LocalDay.hours(time).filter { h in h <= time && isMissing(h) }
     }
 
-    struct Bar: Identifiable {
+    struct Bar: Identifiable, Equatable {
         var id: String { "\(hour.timeIntervalSince1970)-\(series)" }
         var hour: Date, series: String, kWh: Double, future: Bool
     }
@@ -482,6 +482,8 @@ struct HourlyEnergyCard: View {
         }
     }
 
+    struct ChartData: Equatable { var missing: [Date], bars: [Bar], hover: Date? }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -493,27 +495,31 @@ struct HourlyEnergyCard: View {
                         .font(T.mono(10)).foregroundStyle(T.text)
                 }
             }
-            Chart {
-                // 数据缺失: greyed hour bands (no bars are drawn into them).
-                ForEach(missingHours, id: \.self) { h in
-                    RectangleMark(xStart: .value(L("chart.time"), h), xEnd: .value(L("chart.time"), h.addingTimeInterval(3600)))
-                        .foregroundStyle(T.track.opacity(0.55))
+            let shown = ChartData(missing: missingHours, bars: bars.filter { !isMissing($0.hour) || $0.future }, hover: hover)
+            SteadyChart(data: shown, hold: hover != nil) { d in
+                Chart {
+                    // 数据缺失: greyed hour bands (no bars are drawn into them).
+                    ForEach(d.missing, id: \.self) { h in
+                        RectangleMark(xStart: .value(L("chart.time"), h), xEnd: .value(L("chart.time"), h.addingTimeInterval(3600)))
+                            .foregroundStyle(T.track.opacity(0.55))
+                    }
+                    ForEach(d.bars) { b in
+                        BarMark(x: .value(L("chart.time"), b.hour, unit: .hour), y: .value("kWh", b.kWh), width: .ratio(0.62))
+                            .foregroundStyle(by: .value(L("chart.series"), b.series))
+                            .cornerRadius(3)
+                            .opacity(d.hover == nil || d.hover == b.hour ? 1 : 0.45)
+                    }
                 }
-                ForEach(bars.filter { !isMissing($0.hour) || $0.future }) { b in
-                    BarMark(x: .value(L("chart.time"), b.hour, unit: .hour), y: .value("kWh", b.kWh), width: .ratio(0.62))
-                        .foregroundStyle(by: .value(L("chart.series"), b.series))
-                        .cornerRadius(3)
-                        .opacity(hover == nil || hover == b.hour ? 1 : 0.45)
-                }
+                .chartForegroundStyleScale(["solarHome": T.solar, "solarGrid": T.export, "gridHome": T.importC, "future": T.track])
+                .chartLegend(.hidden)
+                .chartXSelection(value: Binding(get: { hover }, set: { hover = $0.flatMap { d in Calendar.current.dateInterval(of: .hour, for: d)?.start } }))
+                .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 3)) { v in
+                    AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
+                } }
+                .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
+                .frame(height: 200)
             }
-            .chartForegroundStyleScale(["solarHome": T.solar, "solarGrid": T.export, "gridHome": T.importC, "future": T.track])
-            .chartLegend(.hidden)
-            .chartXSelection(value: Binding(get: { hover }, set: { hover = $0.flatMap { d in Calendar.current.dateInterval(of: .hour, for: d)?.start } }))
-            .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 3)) { v in
-                AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
-            } }
-            .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
-            .frame(height: 200)
+            .equatable()
             HStack(spacing: 14) {
                 dot(T.solar, L("legend.solarHome")); dot(T.export, L("legend.solarGrid")); dot(T.importC, L("legend.gridHome"))
                 if !missingHours.isEmpty { dot(T.track, L("legend.missing")) }
@@ -541,6 +547,8 @@ struct PowerTodayCard: View {
     var time: Date
     @State private var hover: Date?
 
+    struct ChartData: Equatable { var past: [APIPowerPoint], start: Date, lim: Double, hover: Date? }
+
     var body: some View {
         let pts = model.todayPower
         let past = pts.filter { $0.date <= time }
@@ -559,43 +567,46 @@ struct PowerTodayCard: View {
             if pts.isEmpty {
                 Text(L("chart.empty")).font(.callout).foregroundStyle(T.text3).frame(maxWidth: .infinity, minHeight: 200)
             } else {
-                Chart {
-                    ForEach(past) { p in
-                        AreaMark(x: .value(L("chart.time"), p.date), y: .value("kW", p.pvKW), series: .value("s", "pv"))
-                            .foregroundStyle(LinearGradient(colors: [T.solar.opacity(0.55), T.solar.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                            .interpolationMethod(.monotone)
-                        LineMark(x: .value(L("chart.time"), p.date), y: .value("kW", p.pvKW), series: .value("s", "pvLine"))
-                            .foregroundStyle(T.solar).lineStyle(StrokeStyle(lineWidth: 1.8)).interpolationMethod(.monotone)
-                        if let g = p.gridKW {
-                            AreaMark(x: .value(L("chart.time"), p.date), y: .value("kW", g), series: .value("s", "grid"))
-                                .foregroundStyle(T.importC.opacity(0.10)).interpolationMethod(.monotone)
-                            LineMark(x: .value(L("chart.time"), p.date), y: .value("kW", g), series: .value("s", "gridLine"))
-                                .foregroundStyle(T.importC).lineStyle(StrokeStyle(lineWidth: 1.4, dash: [4, 3])).interpolationMethod(.monotone)
+                SteadyChart(data: ChartData(past: past, start: start, lim: lim, hover: hover), hold: hover != nil) { d in
+                    Chart {
+                        ForEach(d.past) { p in
+                            AreaMark(x: .value(L("chart.time"), p.date), y: .value("kW", p.pvKW), series: .value("s", "pv"))
+                                .foregroundStyle(LinearGradient(colors: [T.solar.opacity(0.55), T.solar.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                                .interpolationMethod(.monotone)
+                            LineMark(x: .value(L("chart.time"), p.date), y: .value("kW", p.pvKW), series: .value("s", "pvLine"))
+                                .foregroundStyle(T.solar).lineStyle(StrokeStyle(lineWidth: 1.8)).interpolationMethod(.monotone)
+                            if let g = p.gridKW {
+                                AreaMark(x: .value(L("chart.time"), p.date), y: .value("kW", g), series: .value("s", "grid"))
+                                    .foregroundStyle(T.importC.opacity(0.10)).interpolationMethod(.monotone)
+                                LineMark(x: .value(L("chart.time"), p.date), y: .value("kW", g), series: .value("s", "gridLine"))
+                                    .foregroundStyle(T.importC).lineStyle(StrokeStyle(lineWidth: 1.4, dash: [4, 3])).interpolationMethod(.monotone)
+                            }
+                            if let l = p.loadKW {
+                                LineMark(x: .value(L("chart.time"), p.date), y: .value("kW", l), series: .value("s", "load"))
+                                    .foregroundStyle(T.home).lineStyle(StrokeStyle(lineWidth: 1.8)).interpolationMethod(.monotone)
+                            }
                         }
-                        if let l = p.loadKW {
-                            LineMark(x: .value(L("chart.time"), p.date), y: .value("kW", l), series: .value("s", "load"))
-                                .foregroundStyle(T.home).lineStyle(StrokeStyle(lineWidth: 1.8)).interpolationMethod(.monotone)
+                        RuleMark(y: .value("0", 0)).foregroundStyle(T.stroke)
+                        if let last = d.past.last {
+                            PointMark(x: .value(L("chart.time"), last.date), y: .value("kW", last.pvKW))
+                                .symbolSize(60).foregroundStyle(T.solarBright)
+                                .annotation(position: .top) { Circle().fill(T.solar.opacity(0.3)).frame(width: 18, height: 18).blur(radius: 4) }
+                        }
+                        if let hover = d.hover {
+                            RuleMark(x: .value(L("chart.time"), hover)).foregroundStyle(T.text2.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                         }
                     }
-                    RuleMark(y: .value("0", 0)).foregroundStyle(T.stroke)
-                    if let last = past.last {
-                        PointMark(x: .value(L("chart.time"), last.date), y: .value("kW", last.pvKW))
-                            .symbolSize(60).foregroundStyle(T.solarBright)
-                            .annotation(position: .top) { Circle().fill(T.solar.opacity(0.3)).frame(width: 18, height: 18).blur(radius: 4) }
-                    }
-                    if let hover {
-                        RuleMark(x: .value(L("chart.time"), hover)).foregroundStyle(T.text2.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    }
+                    .chartXScale(domain: d.start...LocalDay.end(d.start))
+                    .chartYScale(domain: -d.lim...d.lim)
+                    .chartXSelection(value: $hover)
+                    .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 3)) { v in
+                        AxisGridLine().foregroundStyle(T.stroke)
+                        AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
+                    } }
+                    .chartYAxis { AxisMarks(values: .stride(by: 3)) { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
+                    .frame(height: 200)
                 }
-                .chartXScale(domain: start...LocalDay.end(start))
-                .chartYScale(domain: -lim...lim)
-                .chartXSelection(value: $hover)
-                .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 3)) { v in
-                    AxisGridLine().foregroundStyle(T.stroke)
-                    AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
-                } }
-                .chartYAxis { AxisMarks(values: .stride(by: 3)) { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
-                .frame(height: 200)
+                .equatable()
             }
             HStack(spacing: 14) {
                 line(T.solar, L("series.solar"), false); line(T.home, L("series.home"), false); line(T.importC, L("legend.gridSigned"), true)

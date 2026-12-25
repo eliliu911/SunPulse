@@ -520,26 +520,29 @@ struct PanelInspector: View {
                         }
                         .buttonStyle(.borderless)
                     }
-                    Chart {
-                        RuleMark(x: .value(L("chart.time"), Date())).foregroundStyle(T.text3.opacity(0.6))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
-                        ForEach(detail.median) { p in
-                            LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "m"))
-                                .foregroundStyle(T.text3).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                    SteadyChart(data: CurveData(median: detail.median, today: detail.today, now: Self.fiveMinutes(Date()))) { d in
+                        Chart {
+                            RuleMark(x: .value(L("chart.time"), d.now)).foregroundStyle(T.text3.opacity(0.6))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                            ForEach(d.median) { p in
+                                LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "m"))
+                                    .foregroundStyle(T.text3).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                            }
+                            ForEach(d.today) { p in
+                                AreaMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000))
+                                    .foregroundStyle(LinearGradient(colors: [T.solar.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom))
+                                LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "p"))
+                                    .foregroundStyle(T.solar)
+                            }
                         }
-                        ForEach(detail.today) { p in
-                            AreaMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000))
-                                .foregroundStyle(LinearGradient(colors: [T.solar.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom))
-                            LineMark(x: .value(L("chart.time"), p.date), y: .value("W", p.kW * 1000), series: .value("s", "p"))
-                                .foregroundStyle(T.solar)
-                        }
+                        .chartXScale(domain: LocalDay.start(d.now)...LocalDay.end(d.now))
+                        .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 6)) { v in
+                            AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
+                        } }
+                        .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
+                        .frame(height: 140)
                     }
-                    .chartXScale(domain: LocalDay.start(Date())...LocalDay.end(Date()))
-                    .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 6)) { v in
-                        AxisValueLabel { if let d = v.as(Date.self) { Text(Clock.hh(d)).foregroundStyle(T.text3) } }
-                    } }
-                    .chartYAxis { AxisMarks { _ in AxisGridLine().foregroundStyle(T.stroke); AxisValueLabel().foregroundStyle(T.text3) } }
-                    .frame(height: 140)
+                    .equatable()
                     .overlay { if detail.today.isEmpty { Text(L("panels.curve.none")).font(.caption).foregroundStyle(T.text3) } }
                     HStack(spacing: 12) {
                         Label(panel.label, systemImage: "line.diagonal").foregroundStyle(T.solar)
@@ -551,24 +554,27 @@ struct PanelInspector: View {
                     CardTitle(text: L("panels.week"))
                     // Always the last 7 days with a fixed bar width; days without data keep their slot.
                     let week = Self.lastSevenDays(detail.daily)
-                    Chart(week, id: \.day) { d in
-                        if let kWh = d.kWh {
-                            BarMark(x: .value(L("history.period"), String(d.day.suffix(5))), y: .value("kWh", kWh), width: .fixed(18))
-                                .foregroundStyle(d.day == LocalDay.string(Date()) ? T.solarBright : T.solar).cornerRadius(3)
-                                .annotation(position: .top) { Text(kWh.fixed(1)).font(T.mono(8)).foregroundStyle(T.text3) }
-                        } else {
-                            // Placeholder: a low grey stub, so the day reads as "no data", not as 0 kWh.
-                            BarMark(x: .value(L("history.period"), String(d.day.suffix(5))),
-                                    y: .value("kWh", max(0.1, (week.compactMap(\.kWh).max() ?? 0) * 1.2) * 0.03), width: .fixed(18))
-                                .foregroundStyle(T.track).cornerRadius(2)
-                                .annotation(position: .top) { Text("—").font(T.mono(8)).foregroundStyle(T.text3) }
+                    SteadyChart(data: week) { week in
+                        Chart(week, id: \.day) { d in
+                            if let kWh = d.kWh {
+                                BarMark(x: .value(L("history.period"), String(d.day.suffix(5))), y: .value("kWh", kWh), width: .fixed(18))
+                                    .foregroundStyle(d.day == LocalDay.string(Date()) ? T.solarBright : T.solar).cornerRadius(3)
+                                    .annotation(position: .top) { Text(kWh.fixed(1)).font(T.mono(8)).foregroundStyle(T.text3) }
+                            } else {
+                                // Placeholder: a low grey stub, so the day reads as "no data", not as 0 kWh.
+                                BarMark(x: .value(L("history.period"), String(d.day.suffix(5))),
+                                        y: .value("kWh", max(0.1, (week.compactMap(\.kWh).max() ?? 0) * 1.2) * 0.03), width: .fixed(18))
+                                    .foregroundStyle(T.track).cornerRadius(2)
+                                    .annotation(position: .top) { Text("—").font(T.mono(8)).foregroundStyle(T.text3) }
+                            }
                         }
+                        .chartYAxis(.hidden)
+                        .chartYScale(domain: 0...max(0.1, (week.compactMap(\.kWh).max() ?? 0) * 1.2))
+                        .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(T.text3) } }
+                        .frame(height: 110)
                     }
-                    .chartYAxis(.hidden)
-                    .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(T.text3) } }
-                    .frame(height: 110)
+                    .equatable()
                     .overlay { if detail.daily.isEmpty { Text(L("chart.empty")).font(.caption).foregroundStyle(T.text3) } }
-                    .chartYScale(domain: 0...max(0.1, (week.compactMap(\.kWh).max() ?? 0) * 1.2))
                 }
             }
             .padding(16)
@@ -594,7 +600,10 @@ struct PanelInspector: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.35)))
     }
 
-    struct WeekDay { var day: String; var kWh: Double? }
+    struct WeekDay: Equatable { var day: String; var kWh: Double? }
+
+    struct CurveData: Equatable { var median: [APIInverterPoint], today: [APIInverterPoint], now: Date }
+    static func fiveMinutes(_ d: Date) -> Date { Date(timeIntervalSince1970: (d.timeIntervalSince1970 / 300).rounded(.down) * 300) }
 
     /// The 7 local days ending today, with the daily energy where there is any.
     static func lastSevenDays(_ daily: [APIPanelDay], now: Date = Date()) -> [WeekDay] {
