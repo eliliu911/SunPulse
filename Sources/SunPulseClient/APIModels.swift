@@ -216,6 +216,9 @@ public struct APIPowerPoint: Codable, Sendable, Equatable, Identifiable {
     public var gridKW: Double?
     public var loadKW: Double?
     public var samples: Int
+    /// As in `APILive` (sunpulsed ≥ 0.11.30).
+    public var snapshotPVKW: Double?
+    public var gridAgeS: Int64?
     public var date: Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
 }
 

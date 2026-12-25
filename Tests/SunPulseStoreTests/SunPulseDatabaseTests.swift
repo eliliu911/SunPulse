@@ -298,6 +298,24 @@ final class SunPulseDatabaseTests: XCTestCase {
         XCTAssertEqual(pts[0].pvKW, 2.0)
         XCTAssertEqual(pts[0].samples, 2)
         XCTAssertEqual(pts[1].gridKW, -5.0)
+        XCTAssertNil(pts[0].snapshotPVKW) // grid from the same live reading
+    }
+
+    /// Grid and load come from the meters every 5 minutes: the curve keeps the PV read with them.
+    func testPowerHistoryKeepsTheMeterSnapshot() throws {
+        let db = try SunPulseDatabase.inMemory()
+        let empty = EnergyCounters(time: t0, pvKWh: nil, importedKWh: nil, exportedKWh: nil)
+        for (i, v) in [(pv: 2.6, snap: 3.0, grid: -1.4, load: 1.6), (pv: 3.5, snap: 2.4, grid: -1.0, load: 1.4)].enumerated() {
+            let time = t0.addingTimeInterval(Double(i) * 100)
+            let p = SitePower(time: time, pvKW: v.pv, gridKW: v.grid, loadKW: v.load, pvSource: .livedata, gridSource: .meter,
+                              snapshotPVKW: v.snap, gridMeasuredAt: time.addingTimeInterval(-60 - Double(i) * 120))
+            try db.insertLive(p, live: nil, counters: empty, deviceTime: time)
+        }
+        let p = try XCTUnwrap(db.powerHistory(from: t0, to: t0.addingTimeInterval(300), step: 300).first)
+        XCTAssertEqual(p.pvKW, 3.05, accuracy: 1e-9)
+        XCTAssertEqual(p.snapshotPVKW ?? 0, 2.7, accuracy: 1e-9)
+        XCTAssertEqual((p.snapshotPVKW ?? 0) + (p.gridKW ?? 0), p.loadKW ?? 0, accuracy: 1e-9)
+        XCTAssertEqual(p.gridAgeS, 120)
     }
 
     func testCheckpointTruncatesWAL() throws {

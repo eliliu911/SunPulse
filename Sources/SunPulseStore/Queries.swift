@@ -131,6 +131,10 @@ public struct PowerPoint: Codable, Sendable, Equatable {
     public var gridKW: Double?
     public var loadKW: Double?
     public var samples: Int
+    /// PV of the meter snapshots that grid and load belong to (see `SitePower.snapshotPVKW`).
+    public var snapshotPVKW: Double?
+    /// Average age of the grid / load readings in seconds.
+    public var gridAgeS: Int64?
 }
 
 public struct EnergyRow: Codable, Sendable, Equatable {
@@ -342,11 +346,12 @@ extension SunPulseDatabase {
         return try writer.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT (ts / ?) * ? AS bucket, AVG(pv_kw) AS pv, AVG(grid_kw) AS grid, AVG(load_kw) AS load,
-                       COUNT(*) AS n
+                       COUNT(*) AS n, AVG(snap_pv_kw) AS snap, CAST(AVG(MAX(0, device_ts - grid_measured_at)) AS INTEGER) AS age
                 FROM live_sample WHERE ts >= ? AND ts < ?
                 GROUP BY bucket ORDER BY bucket
                 """, arguments: [step, step, Self.ts(from), Self.ts(to)]).map { r in
-                PowerPoint(ts: r["bucket"], pvKW: r["pv"], gridKW: r["grid"], loadKW: r["load"], samples: r["n"])
+                PowerPoint(ts: r["bucket"], pvKW: r["pv"], gridKW: r["grid"], loadKW: r["load"], samples: r["n"],
+                           snapshotPVKW: r["snap"], gridAgeS: r["age"])
             }
         }
     }

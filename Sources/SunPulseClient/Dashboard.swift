@@ -55,7 +55,11 @@ public enum Replay {
         if let live, live.date <= time.addingTimeInterval(1), time.timeIntervalSince(live.date) < 900 {
             current = live
         } else if let p = past.last {
-            current = APILive(ts: p.ts, pvKW: p.pvKW, gridKW: p.gridKW, loadKW: p.loadKW)
+            var l = APILive(ts: p.ts, pvKW: p.pvKW, gridKW: p.gridKW, loadKW: p.loadKW)
+            // As live: the flows use the PV read together with grid and load, so they balance.
+            l.snapshotPVKW = p.snapshotPVKW
+            l.gridAgeS = p.gridAgeS
+            current = l
         }
         let hrs = slots.map { Hourly.fromSlots($0.compactMap { part($0, until: time, now: now) }, calendar: calendar) }
             ?? Hourly.estimate(from: past, step: 300, calendar: calendar)

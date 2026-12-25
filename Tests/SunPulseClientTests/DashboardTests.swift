@@ -83,6 +83,24 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(h[0].exportedKWh, 1, accuracy: 1e-9)
     }
 
+    /// In the replay the flows match the grid and home figures beside them, also under moving clouds,
+    /// when the PV of the moment differs from the PV read with the meters.
+    func testReplayFlowsMatchTheReadings() throws {
+        let base = Int64(dayStart.timeIntervalSince1970)
+        var p = APIPowerPoint(ts: base + 50_400, pvKW: 3.33, gridKW: -1.19, loadKW: 1.48, samples: 15)
+        func live() throws -> APILive {
+            try XCTUnwrap(Replay.snapshot(at: dayStart.addingTimeInterval(50_500), points: [p], slots: [], live: nil, day: "2026-11-22", calendar: cal).live)
+        }
+        XCTAssertEqual(try live().flows.solarToGrid, 1.85, accuracy: 1e-9) // an older sunpulsed
+        p.snapshotPVKW = 2.67; p.gridAgeS = 130
+        let l = try live()
+        XCTAssertEqual(l.pvKW, 3.33) // the PV card keeps the PV of the moment
+        XCTAssertEqual(l.flows.solarToGrid, l.exportKW, accuracy: 1e-9)
+        XCTAssertEqual(l.flows.solarToHome, 1.48, accuracy: 1e-9)
+        XCTAssertEqual(l.flows.gridToHome, 0, accuracy: 1e-9)
+        XCTAssertEqual(l.gridAgeS, 130)
+    }
+
     func testReplaySnapshot() throws {
         let base = Int64(dayStart.timeIntervalSince1970)
         let pts = [APIPowerPoint(ts: base + 36_000, pvKW: 1, gridKW: 0.5, loadKW: 1.5, samples: 1),

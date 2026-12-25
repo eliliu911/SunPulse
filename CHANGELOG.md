@@ -5,6 +5,16 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.30] - 2026-12-24
+
+### 简体中文
+- 总览回放：能量流的流向线现在与旁边的电网、家庭用电读数一致。以前回放时用的是另一时刻的光伏值，云层变化快时会对不上（例如电网送出 1.19 kW，流向线却是 1.86 kW）。家庭用电的“光伏占比”也随之更准。实时画面和电量统计不受影响。
+- 回放时，能量流卡片也会标出电网 / 用电数据是多少分钟前读的，和实时一样。
+
+### English
+- Overview replay: the energy flow lines now match the grid and home figures beside them. The replay used the solar power of another moment, so they disagreed when clouds moved fast (for example 1.19 kW to the grid, but 1.86 kW on the line). The solar share of home use is more accurate for the same reason. The live view and the energy totals were not affected.
+- In the replay the energy flow card also says how many minutes old the grid / home data was, as it does live.
+
 ## [0.11.29] - 2026-12-24
 
 ### 简体中文

@@ -5865,13 +5865,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "网关每 5 分钟更新一次电表；能量流显示同一次电表读数中的光伏、电网和用电，三者相加平衡。光伏卡片显示的是每 10 秒更新的实时值。"
+            "value": "网关每 5 分钟更新一次电表；能量流显示同一次电表读数中的光伏、电网和用电，三者相加平衡。光伏卡片的读数更新更频繁，云层变化快时会与图中的光伏不同。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The gateway refreshes its meters every 5 minutes; the flow shows PV, grid and home from the same meter reading so they balance. The PV card shows the live value (every 10 s)."
+            "value": "The gateway refreshes its meters every 5 minutes; the flow shows PV, grid and home from the same meter reading so they balance. The PV card is read more often, so it differs from the PV shown here when clouds move fast."
           }
         }
       }
