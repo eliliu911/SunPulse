@@ -107,14 +107,21 @@ extension SunPulseDatabase {
         }
     }
 
-    /// Sum of 15-minute slots in [from, to) (energy across gaps is not in slots).
-    public func slotTotals(from: Date, to: Date) throws -> EnergyTotals {
+    /// First and last live sample ever recorded (the first may be past retention: from the day summaries).
+    public func recorded() throws -> (from: Date, until: Date)? {
         try writer.read { db in
-            let r = try Row.fetchOne(db, sql: """
-                SELECT COALESCE(SUM(pv_kwh),0) AS pv, COALESCE(SUM(imported_kwh),0) AS imp, COALESCE(SUM(exported_kwh),0) AS exp
-                FROM energy_15min WHERE slot >= ? AND slot < ?
-                """, arguments: [Self.ts(from), Self.ts(to)])!
-            return EnergyTotals(pvKWh: r["pv"], importedKWh: r["imp"], exportedKWh: r["exp"])
+            guard let r = try Row.fetchOne(db, sql: "SELECT MIN(ts) AS a, MAX(ts) AS b FROM live_sample"),
+                  let a: Int64 = r["a"], let b: Int64 = r["b"] else { return nil }
+            let first = try Int64.fetchOne(db, sql: "SELECT MIN(data_from) FROM day_summary") ?? a
+            return (Date(timeIntervalSince1970: TimeInterval(min(a, first))), Date(timeIntervalSince1970: TimeInterval(b)))
         }
+    }
+
+    /// Energy in [from, to) for a comparison; nil when it is not known well enough (`EnergyComparison`).
+    public func comparableEnergy(from: Date, to: Date, recorded: (from: Date, until: Date)) throws -> EnergyTotals? {
+        EnergyComparison.energy(from: from, to: to, slots: try energySlots(from: from, to: to),
+                                gaps: try energyGaps(from: from, to: to).map {
+                                    ($0.from, $0.to, EnergyTotals(pvKWh: $0.pvKWh, importedKWh: $0.importedKWh, exportedKWh: $0.exportedKWh))
+                                }, recordedFrom: recorded.from, recordedUntil: recorded.until)
     }
 }

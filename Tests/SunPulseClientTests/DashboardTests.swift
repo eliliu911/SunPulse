@@ -179,6 +179,33 @@ final class DashboardTests: XCTestCase {
         XCTAssertNil(at(40_000)["gone"])
     }
 
+    /// "vs. yesterday" on the overview: the same time of day on both sides, live and in the replay.
+    func testYesterdayAtTheSameTime() {
+        let d = Int64(dayStart.timeIntervalSince1970), y = d - 86_400
+        // Both days make 0.4 kWh per quarter from 08:00 (yesterday until 16:00, today so far until 12:05).
+        func quarters(_ base: Int64, _ to: Int64) -> [APIEnergySlot] {
+            stride(from: Int64(28_800), to: to, by: 900).map { APIEnergySlot(slot: base + $0, pvKWh: 0.4 * Double(min(900, to - $0)) / 900, importedKWh: 0, exportedKWh: 0, loadKWh: 0) }
+        }
+        let slots = quarters(y, 57_600) + quarters(d, 43_500), until = dayStart.addingTimeInterval(43_500)
+        func at(_ s: TimeInterval, _ gaps: [APIEnergyGap] = [], from: Int64? = nil, slots own: [APIEnergySlot]? = nil) -> (kWh: Double, change: Double?)? {
+            Replay.yesterday(at: dayStart.addingTimeInterval(s), slots: own ?? slots, gaps: gaps,
+                             recordedFrom: Date(timeIntervalSince1970: TimeInterval(from ?? y)), until: until, calendar: cal)
+        }
+        XCTAssertEqual(at(43_500)?.change ?? 1, 0, accuracy: 1e-9)   // five minutes into a slot: equal, not −2 %
+        XCTAssertEqual(at(50_000)?.change ?? 1, 0, accuracy: 1e-9)   // gateway offline since 12:05: up to there
+        XCTAssertEqual(at(36_300)?.change ?? 1, 0, accuracy: 1e-9)   // replay
+        XCTAssertEqual(at(36_300)?.kWh ?? 0, 0.4 * 7500 / 900, accuracy: 1e-9)
+        // Before sunrise there is a figure (0 kWh) but no change.
+        XCTAssertEqual(at(18_000)?.kWh, 0)
+        XCTAssertNil(at(18_000)?.change)
+        // Yesterday's outage 08:00–11:00 counts with its energy once over, and hides the comparison while it ran.
+        let rest = slots.filter { $0.slot < y + 28_800 || $0.slot >= y + 39_600 }
+        let outage = [APIEnergyGap(from: y + 28_800, to: y + 39_600, pvKWh: 4.8, importedKWh: 0, exportedKWh: 0)]
+        XCTAssertEqual(at(43_500, outage, slots: rest)?.change ?? 1, 0, accuracy: 1e-9)
+        XCTAssertNil(at(36_300, outage, slots: rest))
+        XCTAssertNil(at(43_500, from: y + 36_000))                   // installed yesterday at 10:00
+    }
+
     /// The heatmap in the replay: figures and states of the moment, by the live rules.
     func testPanelSummaryAtAMoment() {
         let base = Int64(dayStart.timeIntervalSince1970)

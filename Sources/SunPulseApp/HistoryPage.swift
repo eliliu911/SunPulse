@@ -284,8 +284,7 @@ struct HistoryPage: View {
     }
 
     private func compare(_ r: APIHistory) -> String? {
-        guard let c = r.comparison, c.previous.pvKWh > 0.05 else { return nil }
-        let pct = (c.current.pvKWh - c.previous.pvKWh) / c.previous.pvKWh
+        guard let c = r.comparison, let pct = EnergyComparison.change(c.current.pvKWh, from: c.previous.pvKWh) else { return nil }
         return period.compareTitle + " " + pct.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always()))
     }
 

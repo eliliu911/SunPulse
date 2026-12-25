@@ -236,7 +236,7 @@ struct KPIRow: View {
                     spark: pts.compactMap(\.gridKW))
             KPICard(title: L("kpi.solarToday"), symbol: phase.isNight ? "moon.stars.fill" : "sun.horizon.fill",
                     color: phase.isNight ? T.moon : T.solar,
-                    value: s.totals.pvKWh.fixed(1), unit: "kWh", sub: vsYesterday(s.totals.pvKWh),
+                    value: s.totals.pvKWh.fixed(1), unit: "kWh", sub: vsYesterday(),
                     spark: Hourly.cumulative(s.hours) { $0.pvKWh })
             KPICard(title: L("kpi.netToday"), symbol: "arrow.left.arrow.right", color: todayNet > 0 ? T.importC : T.export,
                     value: todayNet.signedFixed1, unit: "kWh",
@@ -249,9 +249,10 @@ struct KPIRow: View {
         }
     }
 
-    func vsYesterday(_ pv: Double) -> String {
-        guard model.isLive, let y = model.yesterdaySameTime, y.pv > 0.05 else { return L("kpi.vsYesterday.none") }
-        return String(format: L("kpi.vsYesterday"), ((pv - y.pv) / y.pv).formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())))
+    func vsYesterday() -> String {
+        guard let y = model.yesterdaySolar else { return L("kpi.vsYesterday.none") }
+        guard let change = y.change else { return String(format: L("kpi.vsYesterday.kWh"), y.kWh.fixed(1)) }
+        return String(format: L("kpi.vsYesterday"), change.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())))
     }
 }
 

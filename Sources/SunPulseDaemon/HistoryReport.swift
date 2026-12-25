@@ -72,15 +72,15 @@ public struct HistoryReport: Codable, Sendable, Equatable {
             totals.missingMinutes = d.missingMinutes; totals.gapMinutes = d.gapMinutes
         }
 
-        // Same elapsed span of the previous period (15-minute slots on both sides).
+        // Same elapsed span of the previous period; up to the last sample, not further than there is data.
         let prevStartDate = cal.date(byAdding: comp.0, value: -comp.1, to: startDate)!
-        let span = min(now, endDate).timeIntervalSince(startDate)
         var comparison: Comparison?
-        if span > 0 {
-            let cur = try db.slotTotals(from: startDate, to: startDate.addingTimeInterval(span))
-            let prevEnd = min(prevStartDate.addingTimeInterval(span), startDate)
-            let prev = try db.slotTotals(from: prevStartDate, to: prevEnd)
-            if prev.pvKWh > 0 || prev.importedKWh > 0 {
+        if let recorded = try db.recorded() {
+            let to = min(now, endDate, recorded.until)
+            let prevEnd = min(prevStartDate.addingTimeInterval(to.timeIntervalSince(startDate)), startDate)
+            if let cur = try db.comparableEnergy(from: startDate, to: to, recorded: recorded),
+               let prev = try db.comparableEnergy(from: prevStartDate, to: prevEnd, recorded: recorded),
+               prev.pvKWh > 0 || prev.importedKWh > 0 {
                 comparison = Comparison(current: cur, previous: prev, previousStart: db.dayString(prevStartDate))
             }
         }

@@ -87,6 +87,22 @@ public enum Replay {
                              exportedKWh: s.exportedKWh * f, loadKWh: s.loadKWh * f)
     }
 
+    /// Yesterday's solar energy up to the same time of day, and today's change against it (nil while
+    /// yesterday had made next to nothing). nil when either day is not known well enough to compare.
+    /// - slots, gaps: of both days; - recordedFrom: yesterday's first sample; - until: last sample in `slots`.
+    public static func yesterday(at time: Date, slots: [APIEnergySlot], gaps: [APIEnergyGap], recordedFrom: Date?, until: Date,
+                                 calendar: Calendar = .current) -> (kWh: Double, change: Double?)? {
+        let start = calendar.startOfDay(for: time), t = min(time, until)
+        guard t > start, let yStart = calendar.date(byAdding: .day, value: -1, to: start) else { return nil }
+        func energy(_ from: Date, _ to: Date) -> Double? {
+            EnergyComparison.energy(from: from, to: to, slots: slots.map { ($0.slot, EnergyTotals(pvKWh: $0.pvKWh)) },
+                                    gaps: gaps.map { ($0.from, $0.to, EnergyTotals(pvKWh: $0.pvKWh)) },
+                                    recordedFrom: recordedFrom, recordedUntil: until)?.pvKWh
+        }
+        guard let now = energy(start, t), let then = energy(yStart, min(yStart.addingTimeInterval(t.timeIntervalSince(start)), start)) else { return nil }
+        return (then, EnergyComparison.change(now, from: then))
+    }
+
     /// Each panel's energy today up to `time`, for sharing the solar total at that moment.
     /// - slots: today's 15-minute energy per serial (sunpulsed adds to it once an hour);
     /// - counters: today's energy per serial up to `now`: what the slots do not hold yet lies between

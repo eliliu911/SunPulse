@@ -33,7 +33,11 @@ final class AppModel {
     private var lastHealth = Date.distantPast
     var alerts: [APIAlert] = []
     var today: APIEnergy?
-    var yesterdaySameTime: HourTotals?
+    /// Slots and outages of yesterday and today, up to `energyUntil`, for the comparison with yesterday.
+    private var twoDaySlots: [APIEnergySlot] = []
+    private var twoDayGaps: [APIEnergyGap] = []
+    private var yesterdayFrom: Date?
+    private var energyUntil = Date.distantPast
     var todayPower: [APIPowerPoint] = []
     /// Today's 15-minute energy; nil when sunpulsed does not provide it.
     var todaySlots: [APIEnergySlot]? = []
@@ -132,7 +136,6 @@ final class AppModel {
     @ObservationIgnored private var player: Task<Void, Never>?
     @ObservationIgnored private var lastSlow = Date.distantPast
 
-    struct HourTotals: Equatable { var imported: Double; var exported: Double; var pv: Double }
 
     init() {
         site.importAppDefaultsOnce()
@@ -292,6 +295,11 @@ final class AppModel {
                                 live: isLive ? live : nil, day: dayString)
         if isLive, let today { s.totals = today } // exact counters in live mode
         return s
+    }
+
+    /// Yesterday's solar energy up to the overview's time of day, and today's change against it.
+    var yesterdaySolar: (kWh: Double, change: Double?)? {
+        Replay.yesterday(at: replayTime ?? Date(), slots: twoDaySlots, gaps: twoDayGaps, recordedFrom: yesterdayFrom, until: energyUntil)
     }
 
     var panelSummary: PanelSummary {
@@ -473,24 +481,25 @@ final class AppModel {
         let day = dayString
         let sameDay = today?.period == day
         let zero = APIEnergy(period: day, pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)
-        if let rows = try? await c.energy(period: "day", from: day) {
+        let yesterday = LocalDay.string(yStart)
+        if let rows = try? await c.energy(period: "day", from: yesterday) {
             today = rows.first { $0.period == day } ?? zero
+            yesterdayFrom = rows.first { $0.period == yesterday }?.dataFrom.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         } else if !sameDay {
             today = zero
         }
         todayPower = (try? await c.power(from: start, to: now.addingTimeInterval(60), step: 300)) ?? (sameDay ? todayPower : [])
         if let slots = try? await c.energySlots(from: yStart, to: now.addingTimeInterval(60)) {
             todaySlots = slots.filter { $0.slot >= Int64(start.timeIntervalSince1970) }
-            let sameTime = Int64(now.addingTimeInterval(-86_400).timeIntervalSince1970)
-            let ySlots = slots.filter { $0.slot < Int64(start.timeIntervalSince1970) && $0.slot <= sameTime }
-            yesterdaySameTime = ySlots.isEmpty ? nil : HourTotals(imported: ySlots.reduce(0) { $0 + $1.importedKWh },
-                                                                  exported: ySlots.reduce(0) { $0 + $1.exportedKWh },
-                                                                  pv: ySlots.reduce(0) { $0 + $1.pvKWh })
+            twoDaySlots = slots
+            energyUntil = min(now, live?.date ?? now) // the gateway may be offline: compare up to the last reading
         } else {
             todaySlots = nil // older sunpulsed without slots: estimated from the power curve
         }
-        if let gaps = try? await c.energyGaps(from: start, to: now.addingTimeInterval(60)) { todayGaps = gaps }
-        else if !sameDay { todayGaps = [] }
+        if let gaps = try? await c.energyGaps(from: yStart, to: now.addingTimeInterval(60)) {
+            twoDayGaps = gaps
+            todayGaps = gaps.filter { $0.end > start }
+        } else if !sameDay { twoDayGaps = []; todayGaps = [] }
         inverters = (try? await c.inverters()) ?? inverters
         if !sameDay || now.timeIntervalSince(lastPanelSlots) >= 600 {
             if let s = try? await c.panelSlots(from: start, to: now.addingTimeInterval(60), serials: inverters.map(\.serial)) {

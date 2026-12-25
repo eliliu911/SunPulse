@@ -901,7 +901,15 @@ final class HistoryReportTests: XCTestCase {
         XCTAssertNil(day.comparison)
         let day2 = try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .day, start: "2026-11-23", now: now)
         XCTAssertEqual(day2.comparison?.previousStart, "2026-11-22")
-        XCTAssertEqual(day2.comparison?.current.pvKWh ?? 0, day2.comparison?.previous.pvKWh ?? -1, accuracy: 0.2)
+        XCTAssertEqual(day2.comparison?.current.pvKWh ?? 0, day2.comparison?.previous.pvKWh ?? -1, accuracy: 0.01)
+        // 10:05 is compared with 10:05, although the slots hold whole quarters.
+        let morning = try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .day, start: "2026-11-23",
+                                              now: start.addingTimeInterval(86_400 + 36_300))
+        XCTAssertEqual(morning.comparison?.current.pvKWh ?? 0, morning.comparison?.previous.pvKWh ?? -1, accuracy: 0.01)
+        // The records begin on 11-22: the week before and most of November have none, so no "+1282 %".
+        XCTAssertNil(week.comparison)
+        XCTAssertNil(try HistoryReport.build(db: db, config: DaemonConfig(host: ""), period: .month, start: "2026-12-01",
+                                             now: start.addingTimeInterval(12 * 86_400)).comparison)
         // The app's model decodes what the daemon sends.
         let api = try JSONDecoder().decode(APIHistory.self, from: JSONEncoder().encode(day))
         XCTAssertEqual(api.slots.count, day.slots.count)

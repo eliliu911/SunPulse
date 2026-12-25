@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.31] - 2026-12-24
+
+### 简体中文
+- “较昨日同时”现在两边都算到同一分钟。以前昨天那边最多会多算 15 分钟，所以今天总显得略少。
+- 昨天有断线时，断线期间的发电量也会计入对比，不再出现“+15674%”这样的数字。如果那个时刻昨天正好断线、无法得知发电量，就不显示百分比。
+- 总览回放时也会显示与昨日同一时刻的对比，以前总是写“昨日同时无数据”。日出前显示“昨日同时 0.0 kWh”。
+- 历史页的较上日 / 上周 / 上月 / 上年用同一套规则。上一个周期没有完整记录时不再显示百分比（例如 11 月 22 日才开始记录，12 月却显示“+1282%”）。
+
+### English
+- "vs. yesterday" now counts both days up to the same minute. Yesterday used to include up to 15 minutes more, so today always looked slightly worse.
+- Solar energy made during an outage yesterday is now part of the comparison, so figures like "+15674%" are gone. If yesterday was in the middle of an outage at that time, its energy is not known and no percentage is shown.
+- The overview also compares with yesterday while replaying; it used to say "No data for yesterday". Before sunrise it shows yesterday's 0.0 kWh.
+- The History page uses the same rule for the previous day, week, month and year. No percentage is shown when the previous period was not recorded in full (records began on November 22, and December showed "+1282%").
+
 ## [0.11.30] - 2026-12-24
 
 ### 简体中文
