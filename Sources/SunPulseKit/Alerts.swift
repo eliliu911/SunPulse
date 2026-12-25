@@ -22,6 +22,8 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         case gatewayFlashFull = "gateway.flash_full"
         /// Grid import at night (params: kw, minutes).
         case nightImport = "consumption.night_import"
+        /// Alert rules whose data cannot be read (params: count, rules = comma-separated ids, error, minutes).
+        case ruleFailed = "service.rule_failed"
     }
     public enum Level: String, Sendable, Codable { case info, warning, critical }
 
@@ -86,6 +88,8 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         case .nightImport:
             return String(localized: "alert.consumption.night_import \(p["kw"] ?? "?") \(lasted)",
                           bundle: bundle, locale: locale)
+        case .ruleFailed:
+            return String(localized: "alert.service.rule_failed \(Int(p["count"] ?? "") ?? 1) \(lasted)", bundle: bundle, locale: locale)
         }
     }
 

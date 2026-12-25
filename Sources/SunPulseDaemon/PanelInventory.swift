@@ -6,7 +6,8 @@ import SunPulseStore
 public enum PanelInventory {
     /// Rows with status, plus the peer median each panel was compared against (serial → kW) and the
     /// comparison keys (serial → facing or group).
-    public static func evaluate(db: SunPulseDatabase, config: DaemonConfig, now: Date)
+    /// `keys`: the panels' facings, if the caller has read them already (or could not read them).
+    public static func evaluate(db: SunPulseDatabase, config: DaemonConfig, now: Date, keys known: [String: String]? = nil)
         throws -> (rows: [InverterRow], peers: [String: Double], judged: Bool, keys: [String: String]) {
         var rows = try db.latestInverters(now: now)
         let window = config.panelAlertMinutes * 60
@@ -20,7 +21,7 @@ public enum PanelInventory {
         // orientation once panels are assigned to arrays with an azimuth.
         let arrayKW = fresh.isEmpty ? sitePV : fresh.reduce(0) { $0 + $1.acKW }
         let judged = PanelAnalysis.lowJudgementAllowed(sunElevation: elevation, arrayKW: arrayKW, ratedKW: config.daylightRatedKW)
-        let keys = try orientationKeys(db: db)
+        let keys = try known ?? orientationKeys(db: db)
         let peers = PanelAnalysis.peerMedians(fresh.map { ($0.serial, keys[$0.serial], $0.acKW) })
         for i in rows.indices {
             let r = rows[i]

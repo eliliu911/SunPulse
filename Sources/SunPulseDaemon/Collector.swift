@@ -79,12 +79,14 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
 
     /// Last hourly summary / retention failure (nil once a run succeeds). Encoded only when set.
     public var maintenance: String?
+    /// Why alerts cannot be read or recorded at all now (nil when they can). Encoded only when set.
+    public var alertError: String?
 
     /// Mock gateway (development demo server). Encoded only when true; the app then shows a
     /// permanent "demo data" banner.
     public var demo = false
 
-    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, build, demo, link, requests, maintenance }
+    enum CodingKeys: String, CodingKey { case startedAt, live, devices, gateway, online, version, build, demo, link, requests, maintenance, alertError }
     public init(startedAt: Int64) { self.startedAt = startedAt }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,6 +98,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         link = try c.decodeIfPresent(Link.self, forKey: .link) ?? Link()
         requests = try c.decodeIfPresent(Int.self, forKey: .requests) ?? 0
         maintenance = try c.decodeIfPresent(String.self, forKey: .maintenance)
+        alertError = try c.decodeIfPresent(String.self, forKey: .alertError)
         build = try c.decodeIfPresent(String.self, forKey: .build)
     }
     public func encode(to encoder: Encoder) throws {
@@ -111,6 +114,7 @@ public struct CollectorStatus: Codable, Sendable, Equatable {
         try c.encode(link, forKey: .link)
         try c.encode(requests, forKey: .requests)
         try c.encodeIfPresent(maintenance, forKey: .maintenance)
+        try c.encodeIfPresent(alertError, forKey: .alertError)
     }
 }
 
@@ -140,6 +144,8 @@ public actor Collector {
     var maintenanceError: String?
     /// Alert centre state: when each condition began, meter change times, hot-spot streaks.
     var alerts = AlertEngine()
+    /// Rules that failed in the last round, and since when.
+    var failedRules: [AlertRule.ID: Date] = [:]
     var meterChanged: [String: (signature: String, at: Date)] = [:]
     var meterKinds: [String: String] = [:]
     /// Meters whose readings have been seen changing since the start (the first poll proves nothing).
@@ -165,8 +171,8 @@ public actor Collector {
     public private(set) var link: GatewayLink
     /// The last live failure was a timeout (starts probing at once).
     private var lastTimedOut = false
-    /// Told about every change of the link state (sunpulsed writes it to its log).
-    private var onLinkChange: (@Sendable (String) -> Void)?
+    /// Told about every change of the link state and of failing alert rules (sunpulsed writes it to its log).
+    var onLinkChange: (@Sendable (String) -> Void)?
     private var loggedState: GatewayLink.State = .online
     private var loggedHealthFields = false
 
@@ -249,7 +255,9 @@ public actor Collector {
         await source.setQuietPeriod(Self.inverterQuietPeriod(now: now, config: config))
         let inverters = try await source.inverters()
         try db.insertInverters(inverters, at: now)
-        try trackHotspots(inverters, at: now)
+        // The samples are stored: a hot-spot check that fails is not a failed poll. The rule reads the
+        // same data and reports it (`service.rule_failed`); what was hot before is no longer known.
+        do { try trackHotspots(inverters, at: now) } catch { hotStreak = [:]; hotCool = [:] }
     }
 
     /// Quiet period for the inverter match: the usual 15 minutes by day; at night (sun below the

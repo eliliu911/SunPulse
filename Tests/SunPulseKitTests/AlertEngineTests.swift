@@ -251,6 +251,13 @@ final class AlertEngineTests: XCTestCase {
         }
     }
 
+    func testRuleFailureMessage() {
+        let e = AlertEvent(code: .ruleFailed, level: .warning, params: ["count": "2", "rules": "panel.low_output,panel.hotspot", "minutes": "130"])
+        XCTAssertEqual(e.message(locale: Locale(identifier: "zh-Hans")), "有 2 条预警规则运行出错，已持续 2 小时 10 分钟，期间不会发出这类预警；其他规则正常")
+        XCTAssertEqual(e.message(locale: Locale(identifier: "en")),
+                       "Alert rules not working: 2, for 2 h 10 min. They raise no alerts meanwhile; all other rules work")
+    }
+
     func testSwitchedOffResolvesAtOnce() {
         var e = AlertEngine(), s = Store()
         run(&e, &s, [lowEval(true)], at: t0)

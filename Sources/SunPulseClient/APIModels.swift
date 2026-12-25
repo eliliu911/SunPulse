@@ -24,6 +24,8 @@ public struct APIStatus: Codable, Sendable, Equatable {
     public var demo: Bool?
     /// Last hourly summary / retention failure in sunpulsed (≥ 0.11.8); nil when fine.
     public var maintenance: String?
+    /// Why sunpulsed cannot read or record alerts now (≥ 0.11.35); nil when it can.
+    public var alertError: String?
     /// Connection state machine (sunpulsed ≥ 0.9.1).
     public struct Link: Codable, Sendable, Equatable {
         /// "online", "probing" or "recovering".

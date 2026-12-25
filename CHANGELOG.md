@@ -5,6 +5,18 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.35] - 2026-12-24
+
+### 简体中文
+- 一条预警规则出错时，不再让所有预警一起停掉。以前只要有一条规则读不到数据（例如屋顶布局损坏），连“网关离线”都不会报，而且没有任何提示。现在每条规则各自运行，出错的规则不影响其他规则，它自己未结束的预警保持原样。
+- 某条规则持续出错 10 分钟，会发出“规则出错”预警，写明是哪几条规则和原因；恢复后自动结束。
+- 预警完全无法读取或记录时，告警页会直接说明，不再显示“没有告警”。
+
+### English
+- One alert rule that fails no longer stops all alerts. When a single rule could not read its data (a damaged roof layout, for example), not even "gateway offline" was raised, and nothing said so. Every rule now runs on its own: a failing one does not affect the others, and its own open alerts stay as they are.
+- A rule that keeps failing for 10 minutes raises a "Rule failure" alert, which names the rules and the reason and ends by itself once they work again.
+- When alerts cannot be read or recorded at all, the Alerts page says so instead of showing "No alerts".
+
 ## [0.11.34] - 2026-12-24
 
 ### 简体中文

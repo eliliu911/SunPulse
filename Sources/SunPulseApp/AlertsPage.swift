@@ -28,13 +28,19 @@ struct AlertsPage: View {
             // README screenshots: the permission card shows this Mac's own notification state.
             if !ScreenshotDemo.isOn { Section { NotificationPermissionCard() } }
             Section {
-                if open.isEmpty {
+                if let error = model.status?.alertError {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L("alerts.failed.all"))
+                            Text(error).font(T.mono(10)).foregroundStyle(T.text3).textSelection(.enabled).lineLimit(3)
+                        }
+                    } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(T.warn) }
+                } else if open.isEmpty {
                     Label { Text(L("alerts.empty")).foregroundStyle(.secondary) } icon: {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(T.export)
                     }
-                } else {
-                    ForEach(open) { a in AlertRowView(alert: a, nested: a.parentID != nil) }
                 }
+                ForEach(open) { a in AlertRowView(alert: a, nested: a.parentID != nil) }
             } header: {
                 Text(L("alerts.open") + " · \(open.filter { $0.parentID == nil }.count)")
             }
@@ -173,6 +179,14 @@ struct AlertRowView: View {
                 if nested { Text(L("alerts.nested")).font(.caption).foregroundStyle(T.text3) }
                 if a.code == AlertEvent.Code.gatewayOffline.rawValue {
                     Text(L("alerts.offline.gapNote")).font(.caption).foregroundStyle(T.text3)
+                }
+                if a.code == AlertEvent.Code.ruleFailed.rawValue {
+                    let rules = (a.params["rules"] ?? "").split(separator: ",").map { AlertPresentation.ruleName(String($0)) }
+                    Text(String(format: L("alerts.failed.rules"), rules.formatted(.list(type: .and, width: .narrow).locale(uiLocale))))
+                        .font(.caption).foregroundStyle(T.text3)
+                    if let e = a.params["error"] {
+                        Text(e).font(T.mono(10)).foregroundStyle(T.text3).textSelection(.enabled).lineLimit(2)
+                    }
                 }
             }
             Spacer()

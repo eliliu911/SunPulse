@@ -10024,6 +10024,40 @@
         }
       }
     },
+    "alerts.failed.rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules affected: %@. This alert ends by itself once they work again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出错的规则：%@。恢复正常后，这条预警会自动结束。"
+          }
+        }
+      }
+    },
+    "alerts.failed.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alerts cannot be read or recorded right now, so this list may be out of date. The background service retries every 30 seconds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预警现在无法读取或记录，下面的列表可能不是最新的。后台服务每 30 秒重试一次。"
+          }
+        }
+      }
+    },
     "alerts.offline.gapNote": {
       "extractionState": "manual",
       "localizations": {
@@ -10955,6 +10989,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Flash nearly full"
+          }
+        }
+      }
+    },
+    "alerts.rule.service.rule_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rule failure"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则出错"
           }
         }
       }

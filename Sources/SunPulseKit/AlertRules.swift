@@ -69,6 +69,8 @@ public struct AlertRule: Sendable, Equatable, Identifiable {
 
     /// Recovery has to hold this long before an alert counts as resolved.
     public static let recoveryDebounce: TimeInterval = 300
+    /// A rule that fails this long is an alert of its own (a busy database for a moment is not).
+    public static let failedAfter: TimeInterval = 600
     /// Alerts (and their history) are kept for a year.
     public static let retention: TimeInterval = 365 * 86_400
 }

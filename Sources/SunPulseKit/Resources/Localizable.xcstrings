@@ -167,6 +167,22 @@
         }
       }
     },
+    "alert.service.rule_failed %lld %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert rules not working: %1$lld, for %2$@. They raise no alerts meanwhile; all other rules work"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %1$lld 条预警规则运行出错，已持续 %2$@，期间不会发出这类预警；其他规则正常"
+          }
+        }
+      }
+    },
     "alert.service.stopped %@": {
       "localizations": {
         "en": {
