@@ -9633,23 +9633,6 @@
         }
       }
     },
-    "alerts.duration": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 分钟"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld min"
-          }
-        }
-      }
-    },
     "alerts.export": {
       "extractionState": "manual",
       "localizations": {
@@ -10013,13 +9996,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已恢复，共 %lld 分钟"
+            "value": "已恢复，共 %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "recovered after %lld min"
+            "value": "recovered after %@"
           }
         }
       }
@@ -10370,13 +10353,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "条件须持续满足设定时长才触发；恢复须稳定 5 分钟才算恢复。面板类规则只在日出后 1 小时到日落前 1 小时判断。网关离线期间，面板离线、电表停更等不单独提醒，归到网关离线下。"
+            "value": "条件须持续满足设定时长才触发；恢复须稳定 5 分钟才算恢复。面板类规则只在日出后 1 小时到日落前 1 小时判断。夜间、阴天等无法判断的时候，未结束的预警保持原样，不算恢复。网关离线期间，面板离线、电表停更等不单独提醒，归到网关离线下。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A condition must hold for the set time before it alerts; recovery must hold for 5 minutes. Panel rules are judged from 1 h after sunrise to 1 h before sunset. While the gateway is offline, panel-offline, stale-meter and similar alerts are grouped under it instead of notifying on their own."
+            "value": "A condition must hold for the set time before it alerts; recovery must hold for 5 minutes. Panel rules are judged from 1 h after sunrise to 1 h before sunset. When a rule cannot be judged (at night, under clouds), an open alert stays open; that does not count as recovery. While the gateway is offline, panel-offline, stale-meter and similar alerts are grouped under it instead of notifying on their own."
           }
         }
       }
@@ -10455,13 +10438,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自 %1$@ 起 · %2$lld 分钟"
+            "value": "自 %1$@ 起 · %2$@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "since %1$@ · %2$lld min"
+            "value": "since %1$@ · %2$@"
           }
         }
       }

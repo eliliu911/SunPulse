@@ -142,8 +142,13 @@ public actor Collector {
     var alerts = AlertEngine()
     var meterChanged: [String: (signature: String, at: Date)] = [:]
     var meterKinds: [String: String] = [:]
-    /// Consecutive new reports above the hot-spot threshold: count, latest excess and when it began.
-    var hotStreak: [String: (count: Int, delta: Double, since: Date)] = [:]
+    /// Meters whose readings have been seen changing since the start (the first poll proves nothing).
+    var meterMoved: Set<String> = []
+    /// Consecutive new reports above the hot-spot threshold: count, latest excess, when it began and
+    /// the lowest output (kW) at which the panel was that hot.
+    var hotStreak: [String: (count: Int, delta: Double, since: Date, kW: Double)] = [:]
+    /// Panels whose latest compared report was below the hot-spot threshold: their output then.
+    var hotCool: [String: Double] = [:]
     var lastMeasured: [String: Date] = [:]
     var lastAlertRun = Date.distantPast
 
@@ -238,6 +243,7 @@ public actor Collector {
         for m in meters {
             meterKinds[m.serial] = m.kind.rawValue
             let sig = [m.totalKW, m.importedKWh, m.exportedKWh, m.l1KW, m.l2KW, m.l1nVolts, m.frequencyHz].map { $0.map { String($0) } ?? "-" }.joined(separator: "|")
+            if let last = meterChanged[m.serial], last.signature != sig { meterMoved.insert(m.serial) }
             if meterChanged[m.serial]?.signature != sig { meterChanged[m.serial] = (sig, now) }
         }
         await source.setQuietPeriod(Self.inverterQuietPeriod(now: now, config: config))
@@ -267,22 +273,28 @@ public actor Collector {
     func trackHotspots(_ inverters: [InverterReading], at now: Date) throws {
         let delta = config.rule(.panelHotspot).value ?? 8
         let keys = try PanelInventory.orientationKeys(db: db)
-        var temps: [String: Double] = [:]
+        var temps: [String: (c: Double, kW: Double)] = [:]
         for inv in inverters {
             guard let c = inv.heatsinkC else { continue }
             if let m = inv.measuredAt, lastMeasured[inv.serial] == m { continue } // same report as last time
             if let m = inv.measuredAt { lastMeasured[inv.serial] = m }
-            temps[inv.serial] = c
+            temps[inv.serial] = (c, inv.acKW)
         }
         guard !temps.isEmpty else { return }
         var groups: [String: [Double]] = [:]
         for inv in inverters { if let c = inv.heatsinkC, let k = keys[inv.serial] { groups[k, default: []].append(c) } }
-        for (serial, c) in temps {
+        for (serial, t) in temps {
+            hotCool[serial] = nil
             guard let k = keys[serial], let g = groups[k], g.count >= 3, let med = PanelAnalysis.median(g) else {
                 hotStreak[serial] = nil; continue
             }
-            let d = c - med
-            hotStreak[serial] = d >= delta ? ((hotStreak[serial]?.count ?? 0) + 1, d, hotStreak[serial]?.since ?? now) : nil
+            let d = t.c - med, last = hotStreak[serial]
+            if d >= delta {
+                hotStreak[serial] = ((last?.count ?? 0) + 1, d, last?.since ?? now, min(last?.kW ?? t.kW, t.kW))
+            } else {
+                hotStreak[serial] = nil
+                hotCool[serial] = t.kW
+            }
         }
     }
 

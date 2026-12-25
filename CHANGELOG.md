@@ -5,6 +5,22 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.32] - 2026-12-24
+
+### 简体中文
+- 坏掉的面板现在只报一次警，直到真正恢复。以前每天傍晚会自动“恢复”，第二天早上又报一次，所以“静音直到恢复”最多只管一天。
+- 夜间、阴天、面板没有报文等无法判断的时候，未结束的预警保持原样，不再算作恢复。面板重新报数，或同样条件下读数恢复正常，才算恢复；面板过热要在不低于当时的出力下温度正常才算。
+- 网关离线期间后台服务重启，不再误报“已恢复”、过一会儿又重报。电表停更预警在重启后或夜里同样保持。
+- 网关离线期间出现的预警，如果在网关恢复后仍然存在，会单独列出并提醒，以前会一直藏在已结束的离线预警下面。
+- 较长的时间改用小时和天显示，例如“已 3 天 4 小时没有报文”。
+
+### English
+- A broken panel now raises one alert that lasts until it really recovers. It used to "recover" every evening and be raised again every morning, so "Mute until it recovers" lasted a day at most.
+- When a rule cannot be judged (at night, under clouds, while a panel does not report), an open alert stays as it is instead of counting as recovered. It ends when the panel reports again or its readings are normal under the same conditions; a hot panel has to be cool at no less output than it was hot at.
+- Restarting the background service while the gateway is offline no longer reports a recovery and then the same outage again. A stale-meter alert is kept through a restart or a night in the same way.
+- An alert that appeared while the gateway was offline and is still there afterwards is now listed and notified on its own. It used to stay hidden under the outage that had ended.
+- Longer times are shown in hours and days, for example "has not reported for 3 d 4 h".
+
 ## [0.11.31] - 2026-12-24
 
 ### 简体中文

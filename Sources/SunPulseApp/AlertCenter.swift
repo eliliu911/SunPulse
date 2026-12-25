@@ -163,7 +163,8 @@ final class AlertCenter {
                 switch n.kind {
                 case .recovered:
                     c.title = L("alerts.notify.recovered")
-                    c.body = self.message(a) + " · " + String(format: L("alerts.notify.recoveredAfter"), n.minutes ?? 0)
+                    c.body = self.message(a) + " · " + String(format: L("alerts.notify.recoveredAfter"),
+                                                                    AlertEvent.duration(minutes: n.minutes ?? 0, locale: uiLocale))
                 case .new, .reminder:
                     c.title = n.level == "critical" ? L("alerts.level.critical") : L("alerts.level.warning")
                     if n.kind == .reminder { c.title += " · " + L("alerts.notify.reminder") }

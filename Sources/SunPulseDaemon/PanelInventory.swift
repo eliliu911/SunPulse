@@ -4,9 +4,10 @@ import SunPulseStore
 
 /// The panel list with a status for each panel, shared by the collector (alerts) and the API.
 public enum PanelInventory {
-    /// Rows with status, plus the peer median each panel was compared against (serial → kW).
+    /// Rows with status, plus the peer median each panel was compared against (serial → kW) and the
+    /// comparison keys (serial → facing or group).
     public static func evaluate(db: SunPulseDatabase, config: DaemonConfig, now: Date)
-        throws -> (rows: [InverterRow], peers: [String: Double], judged: Bool) {
+        throws -> (rows: [InverterRow], peers: [String: Double], judged: Bool, keys: [String: String]) {
         var rows = try db.latestInverters(now: now)
         let window = config.panelAlertMinutes * 60
         let sitePV = try db.latestLive().map(\.pvKW)
@@ -33,7 +34,7 @@ public enum PanelInventory {
             // Power is only meaningful while the panel is reporting.
             if state == .sleeping || state == .offline { rows[i].acKW = 0 }
         }
-        return (rows, peers, judged)
+        return (rows, peers, judged, keys)
     }
 
     public static func rows(db: SunPulseDatabase, config: DaemonConfig, now: Date) throws -> [InverterRow] {

@@ -44,24 +44,25 @@ public struct AlertEvent: Sendable, Equatable, Codable {
     public func message(locale: Locale = .current) -> String {
         let p = params
         let bundle = Self.localizationBundle(for: locale)
+        let lasted = p["minutes"].flatMap { Int($0) }.map { Self.duration(minutes: $0, locale: locale) } ?? "?"
         switch code {
         case .panelSilent:
             if let count = p["count"] {
                 // Site-level: panels silent together (a gateway-side data gap); named while they are few.
                 if let names = p["panels"] {
-                    return String(localized: "alert.panel.silent_some \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(Int(p["minutes"] ?? "") ?? 0) \(names)",
+                    return String(localized: "alert.panel.silent_some \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(lasted) \(names)",
                                   bundle: bundle, locale: locale)
                 }
-                return String(localized: "alert.panel.silent_many \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(Int(p["minutes"] ?? "") ?? 0)",
+                return String(localized: "alert.panel.silent_many \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(lasted)",
                               bundle: bundle, locale: locale)
             }
-            return String(localized: "alert.panel.silent \(p["panel"] ?? "?") \(Int(p["minutes"] ?? "") ?? 0)",
+            return String(localized: "alert.panel.silent \(p["panel"] ?? "?") \(lasted)",
                           bundle: bundle, locale: locale)
         case .panelLowOutput:
             return String(localized: "alert.panel.low_output \(p["panel"] ?? "?") \(Int(p["percent"] ?? "") ?? 0) \(Int(p["threshold"] ?? "") ?? 0)",
                           bundle: bundle, locale: locale)
         case .gatewayOffline:
-            return String(localized: "alert.gateway.offline \(Int(p["minutes"] ?? "") ?? 0)",
+            return String(localized: "alert.gateway.offline \(lasted)",
                           bundle: bundle, locale: locale)
         case .gatewayFlashWear:
             return String(localized: "alert.gateway.flash_wear \(Int(p["percent"] ?? "") ?? 0)",
@@ -70,11 +71,11 @@ public struct AlertEvent: Sendable, Equatable, Codable {
             return String(localized: "alert.gateway.certificate_mismatch \(p["expected"] ?? "?") \(p["actual"] ?? "?")",
                           bundle: bundle, locale: locale)
         case .serviceStopped:
-            return String(localized: "alert.service.stopped \(p["minutes"] ?? "?")", bundle: bundle, locale: locale)
+            return String(localized: "alert.service.stopped \(lasted)", bundle: bundle, locale: locale)
         case .meterStale:
             let meter = p["meter"] == "production" ? String(localized: "alert.meter.production", bundle: bundle, locale: locale)
                 : String(localized: "alert.meter.consumption", bundle: bundle, locale: locale)
-            return String(localized: "alert.meter.stale \(meter) \(p["minutes"] ?? "?")", bundle: bundle, locale: locale)
+            return String(localized: "alert.meter.stale \(meter) \(lasted)", bundle: bundle, locale: locale)
         case .panelHotspot:
             return String(localized: "alert.panel.hotspot \(p["panel"] ?? "?") \(p["delta"] ?? "?") \(p["readings"] ?? "?")",
                           bundle: bundle, locale: locale)
@@ -83,9 +84,22 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         case .gatewayFlashFull:
             return String(localized: "alert.gateway.flash_full \(p["percent"] ?? "?")", bundle: bundle, locale: locale)
         case .nightImport:
-            return String(localized: "alert.consumption.night_import \(p["kw"] ?? "?") \(p["minutes"] ?? "?")",
+            return String(localized: "alert.consumption.night_import \(p["kw"] ?? "?") \(lasted)",
                           bundle: bundle, locale: locale)
         }
+    }
+
+    /// "47 min", from 2 hours on "5 h 12 min", from 2 days on "3 d 4 h": an alert can stay open for days.
+    public static func duration(minutes: Int, locale: Locale = .current) -> String {
+        let bundle = localizationBundle(for: locale), m = max(0, minutes)
+        if m < 120 { return String(localized: "duration.minutes \(m)", bundle: bundle, locale: locale) }
+        let hours = m / 60
+        if hours < 48 {
+            return m % 60 == 0 ? String(localized: "duration.hours \(hours)", bundle: bundle, locale: locale)
+                : String(localized: "duration.hours_minutes \(hours) \(m % 60)", bundle: bundle, locale: locale)
+        }
+        return hours % 24 == 0 ? String(localized: "duration.days \(hours / 24)", bundle: bundle, locale: locale)
+            : String(localized: "duration.days_hours \(hours / 24) \(hours % 24)", bundle: bundle, locale: locale)
     }
 
     /// Languages the String Catalog ships, e.g. ["en", "zh-Hans"].

@@ -33,22 +33,6 @@
         }
       }
     },
-    "alert.gateway.offline %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gateway unreachable for %lld min"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "网关已 %lld 分钟无法连接"
-          }
-        }
-      }
-    },
     "alert.panel.low_output %@ %lld %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -62,39 +46,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Panel %1$@ is at %2$lld%% of its facing's median (threshold %3$lld%%)"
-          }
-        }
-      }
-    },
-    "alert.panel.silent %@ %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Panel %1$@ has not reported for %2$lld min"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "面板 %1$@ 已 %2$lld 分钟没有报文"
-          }
-        }
-      }
-    },
-    "alert.service.stopped %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SunPulse 后台服务（sunpulsed）已 %@ 分钟无响应"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The SunPulse background service (sunpulsed) has not responded for %@ min"
           }
         }
       }
@@ -129,23 +80,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "consumption meter"
-          }
-        }
-      }
-    },
-    "alert.meter.stale %@ %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@读数已 %2$@ 分钟没有变化"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The %1$@ readings have not changed for %2$@ min"
           }
         }
       }
@@ -201,51 +135,194 @@
         }
       }
     },
+    "alert.gateway.offline %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gateway unreachable for %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关已 %@无法连接"
+          }
+        }
+      }
+    },
+    "alert.panel.silent %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel %1$@ has not reported for %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板 %1$@ 已 %2$@没有报文"
+          }
+        }
+      }
+    },
+    "alert.service.stopped %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SunPulse background service (sunpulsed) has not responded for %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SunPulse 后台服务（sunpulsed）已 %@无响应"
+          }
+        }
+      }
+    },
+    "alert.meter.stale %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %1$@ readings have not changed for %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@读数已 %2$@没有变化"
+          }
+        }
+      }
+    },
     "alert.consumption.night_import %@ %@": {
-      "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "夜间从电网取电 %1$@ kW，已持续 %2$@ 分钟"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Night-time grid import of %1$@ kW for %2$@ min"
+            "value": "Night-time grid import of %1$@ kW for %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜间从电网取电 %1$@ kW，已持续 %2$@"
           }
         }
       }
     },
-    "alert.panel.silent_many %lld %lld %lld": {
+    "alert.panel.silent_many %lld %lld %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld of %2$lld panels have not reported for %3$lld min (gateway data gap)"
+            "value": "%1$lld of %2$lld panels have not reported for %3$@ (gateway data gap)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld 块面板中 %1$lld 块已 %3$lld 分钟没有报文（网关数据缺口）"
+            "value": "%2$lld 块面板中 %1$lld 块已 %3$@没有报文（网关数据缺口）"
           }
         }
       }
     },
-    "alert.panel.silent_some %lld %lld %lld %@": {
+    "alert.panel.silent_some %lld %lld %@ %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld of %2$lld panels have not reported for %3$lld min (possibly a gateway data gap): %4$@"
+            "value": "%1$lld of %2$lld panels have not reported for %3$@ (possibly a gateway data gap): %4$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld 块面板中 %1$lld 块已 %3$lld 分钟没有报文（可能是网关数据缺口）：%4$@"
+            "value": "%2$lld 块面板中 %1$lld 块已 %3$@没有报文（可能是网关数据缺口）：%4$@"
+          }
+        }
+      }
+    },
+    "duration.minutes %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟"
+          }
+        }
+      }
+    },
+    "duration.hours %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时"
+          }
+        }
+      }
+    },
+    "duration.hours_minutes %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld h %2$lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 小时 %2$lld 分钟"
+          }
+        }
+      }
+    },
+    "duration.days %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 天"
+          }
+        }
+      }
+    },
+    "duration.days_hours %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld d %2$lld h"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 天 %2$lld 小时"
           }
         }
       }

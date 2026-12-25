@@ -33,12 +33,18 @@ public struct AlertEngine: Sendable {
         public var code: String
         /// Stages by increasing `after`; empty = the rule is switched off (its open alerts resolve).
         public var stages: [Stage]
-        /// false = the rule cannot be judged now (night for panel rules): its open alerts resolve
-        /// at once and nothing new opens.
+        /// false = the rule cannot be judged now (night for panel rules): nothing new opens, and its
+        /// open alerts stay as they are, except `recovered`. Not knowing is not recovery.
         public var judged: Bool
         /// Subjects whose condition holds now, with the parameters to show. `since` (optional)
         /// says when it began, if the observer knows better than "first seen" (e.g. last contact).
         public var conditions: [AlertKey: Condition]
+        /// Subjects nothing can be said about although the rule is judged (e.g. the output of a panel
+        /// that does not report): their open alerts stay as they are too.
+        public var unknown: Set<AlertKey> = []
+        /// Subjects with proof of recovery that counts even while the rule is not judged (e.g. a
+        /// silent panel that reported again in the evening).
+        public var recovered: Set<AlertKey> = []
         /// Hangs under an open gateway.offline alert.
         public var dependsOnGateway: Bool
         /// Resolve as soon as the condition stops, without the recovery debounce (the observer
@@ -86,12 +92,15 @@ public struct AlertEngine: Sendable {
         case cancelClearing(id: Int64)
         /// `at` = when it recovered.
         case resolve(id: Int64, at: Date)
+        /// Hang under another outage, or (nil) stand on its own.
         case attach(id: Int64, parentID: Int64?)
     }
 
     public var recoveryDebounce: TimeInterval
     /// When each subject's condition was first seen (in memory; open alerts carry their own start).
     public private(set) var since: [AlertKey: Date] = [:]
+    /// Alerts that appeared during an outage and still hold after it: since when there is no outage.
+    private var outageOver: [Int64: Date] = [:]
 
     public init(recoveryDebounce: TimeInterval = AlertRule.recoveryDebounce) { self.recoveryDebounce = recoveryDebounce }
 
@@ -125,8 +134,19 @@ public struct AlertEngine: Sendable {
                 guard enabled, e.judged, let cond = e.conditions[key] else {
                     since[key] = nil
                     guard let o = existing else { continue }
-                    if !enabled || !e.judged || o.status == .pending || e.resolvesAtOnce {
-                        // Switched off, not judgeable, or never became an alert: no debounce.
+                    let known = !enabled || (e.judged ? !e.unknown.contains(key) : e.recovered.contains(key))
+                    if !known {
+                        if o.parentID != nil, parent == nil {
+                            // The outage it appeared in is over and explains it. A fault of its own is
+                            // raised again, on its own, once it can be judged.
+                            actions.append(.resolve(id: o.id, at: now))
+                        } else if o.clearingSince != nil {
+                            actions.append(.cancelClearing(id: o.id)) // recovery could not be confirmed
+                        }
+                        continue
+                    }
+                    if !enabled || o.status == .pending || e.resolvesAtOnce {
+                        // Switched off, or never became an alert: no debounce.
                         actions.append(.resolve(id: o.id, at: o.clearingSince ?? now))
                         if o.id == parent { parent = nil }
                     } else if let c = o.clearingSince {
@@ -152,7 +172,22 @@ public struct AlertEngine: Sendable {
                         actions.append(.escalate(id: o.id, level: s.level, status: s.status))
                     }
                     if o.params != cond.params { actions.append(.update(id: o.id, params: cond.params)) }
-                    if e.dependsOnGateway, o.parentID == nil, let p = parent, p != o.id { actions.append(.attach(id: o.id, parentID: p)) }
+                    // Only alerts that appeared during an outage hang under it; a fault from before
+                    // the outage stays on its own.
+                    if o.parentID != nil {
+                        if let p = parent {
+                            outageOver[o.id] = nil
+                            if o.parentID != p { actions.append(.attach(id: o.id, parentID: p)) } // the next outage
+                        } else {
+                            let over = outageOver[o.id] ?? now
+                            outageOver[o.id] = over
+                            // Still there the rule's time after the outage: a fault of its own.
+                            if now.timeIntervalSince(over) >= (stages.first { $0.status == .active }?.after ?? 0) {
+                                actions.append(.attach(id: o.id, parentID: nil))
+                                outageOver[o.id] = nil
+                            }
+                        }
+                    }
                 } else if let s = stage {
                     actions.append(.open(key: key, level: s.level, status: s.status, params: cond.params, startedAt: start,
                                          parentID: e.dependsOnGateway ? parent : nil))
@@ -160,6 +195,8 @@ public struct AlertEngine: Sendable {
                 }
             }
         }
+        let ids = Set(open.map(\.id))
+        outageOver = outageOver.filter { ids.contains($0.key) }
         return actions
     }
 }

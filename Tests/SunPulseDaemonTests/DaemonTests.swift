@@ -461,16 +461,168 @@ final class CollectorTests: XCTestCase {
         }
         for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
         XCTAssertNotNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
-        // 16:00 PST in November: the sun is below 20°. Same numbers, no judgement — the alert resolves.
-        clock.advance(2.9 * 3600); await cycle(c, src, clock)
-        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        // 16:00 PST in November: the sun is below 20°. Same numbers, no judgement — the open alert
+        // stays, and another panel going low raises none.
+        clock.advance(2.9 * 3600)
+        src.lock.withLock { src.panels["E00000000000003"] = 0.05 }
+        await cycle(c, src, clock)
         XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[3].status, "producing")
         for _ in 0..<70 { clock.advance(60); await cycle(c, src, clock) }
-        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
+        XCTAssertEqual(try db.alerts().filter { $0.code == "panel.low_output" }.map(\.deviceSerial), ["E00000000000004"])
+        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" }?.clearingSince)
+        // The next day at noon it is fine: resolved then.
+        src.lock.withLock { src.panels["E00000000000003"] = 0.24; src.panels["E00000000000004"] = 0.25 }
+        clock.advance(20 * 3600); let noon = clock.date
+        for _ in 0..<7 { clock.advance(60); await cycle(c, src, clock) }
+        let done = try XCTUnwrap(db.alerts().first { $0.code == "panel.low_output" })
+        XCTAssertEqual(try XCTUnwrap(done.resolvedAt), Int64(noon.timeIntervalSince1970) + 60)
     }
 
-    /// Weak array (< 15 % of the rating): no low judgement either; the night sweep closes old alerts.
-    func testLowOutputNeedsWorkingArrayAndNightSweep() async throws {
+    /// 0.11.32: a panel broken for days is one alert, muted until it recovers, through the nights, a
+    /// restart of sunpulsed and a gateway outage. It ends when the panel reports, at whatever hour.
+    func testBrokenPanelIsOneAlertForDays() async throws {
+        var (c, src, db, clock) = try make()
+        let serials = (1...6).map { "E0000000000000\($0)" }
+        src.lock.withLock { src.pvKW = 3.0; for sn in serials { src.panels[sn] = 0.25 } }
+        func run(minutes: Int, step: Double = 300) async {
+            for _ in 0..<Int(Double(minutes) * 60 / step) { clock.advance(step); await cycle(c, src, clock) }
+        }
+        func silent() throws -> [AlertRow] { try db.alerts().filter { $0.code == "panel.silent" && $0.deviceSerial != nil } }
+        /// From now to noon tomorrow: sun until 16:30, dark until 07:00.
+        func night() async {
+            await run(minutes: 270)
+            src.lock.withLock { src.pvKW = 0; src.frozen = Set(serials) }
+            await run(minutes: 870)
+            src.lock.withLock { src.pvKW = 3.0; src.frozen = ["E00000000000002"] }
+            await run(minutes: 300)
+        }
+        await run(minutes: 40)
+        src.lock.withLock { src.frozen = ["E00000000000002"] }
+        await run(minutes: 40)
+        let a = try XCTUnwrap(silent().first)
+        XCTAssertEqual(a.params["panel"], "P02")
+        try db.muteAlert(id: a.id, kind: .untilRecovery, until: nil, at: clock.date)
+        await night()
+        c = Collector(source: src, db: db, config: c.config, clock: { [clock] in clock.date }) // an update restarts sunpulsed
+        await c.evaluateAlerts(now: clock.date)
+        src.lock.withLock { src.fail = true }; await run(minutes: 50)
+        src.lock.withLock { src.fail = false }; await run(minutes: 60)
+        // The others were missing during the outage: one alert under it, over with it.
+        let gap = try db.alerts().filter { $0.code == "panel.silent" && $0.deviceSerial == nil }
+        XCTAssertEqual(gap.count, 1)
+        XCTAssertNotNil(gap.first?.parentID); XCTAssertNotNil(gap.first?.resolvedAt)
+        await night()
+        XCTAssertEqual(try silent().map(\.id), [a.id])
+        var now = try XCTUnwrap(silent().first)
+        XCTAssertNil(now.resolvedAt); XCTAssertNil(now.parentID)
+        XCTAssertEqual(now.startedAt, a.startedAt)
+        XCTAssertEqual(now.muteKind, "recovery")
+        // Repaired; it reports for the first time after the panel rules' hours (16:15).
+        src.lock.withLock { src.pvKW = 0.5 }
+        while SolarClock.elevation(at: clock.date, latitude: 34.05, longitude: -118.24) > 6 { await run(minutes: 5) }
+        XCTAssertFalse(AlertDaytime.contains(clock.date, latitude: 34.05, longitude: -118.24, timeZone: TimeZone(identifier: "America/Los_Angeles")!))
+        src.lock.withLock { src.frozen = [] }
+        await run(minutes: 15)
+        now = try XCTUnwrap(silent().first)
+        XCTAssertNotNil(now.resolvedAt)
+        XCTAssertEqual(try silent().count, 1)
+    }
+
+    /// A restart of sunpulsed during an outage is no recovery: the same alert, from its beginning.
+    func testRestartDuringAnOutageKeepsTheAlert() async throws {
+        var (c, src, db, clock) = try make()
+        await c.tick(.live)
+        let began = Int64(clock.date.timeIntervalSince1970)
+        src.lock.withLock { src.fail = true }
+        for _ in 0..<20 { clock.advance(60); await c.tick(.live) }
+        let a = try XCTUnwrap(db.alerts(openOnly: true).first { $0.code == "gateway.offline" })
+        XCTAssertEqual(a.level, "critical")
+        c = Collector(source: src, db: db, config: c.config, clock: { [clock] in clock.date })
+        await c.evaluateAlerts(now: clock.date) // before the first poll
+        for _ in 0..<20 { clock.advance(60); await c.tick(.live) }
+        var all = try db.alerts().filter { $0.code == "gateway.offline" }
+        XCTAssertEqual(all.map(\.id), [a.id])
+        XCTAssertNil(all[0].resolvedAt)
+        XCTAssertEqual(all[0].startedAt, began)
+        XCTAssertEqual(all[0].params["minutes"], "40")
+        // The first real data ends it.
+        src.lock.withLock { src.fail = false }
+        clock.advance(60); await c.tick(.live)
+        all = try db.alerts().filter { $0.code == "gateway.offline" }
+        XCTAssertEqual(all.map(\.resolvedAt), [Int64(clock.date.timeIntervalSince1970)])
+    }
+
+    /// Frozen meter readings: a restart or a night proves nothing, a change does.
+    func testFrozenMeterStaysUntilItsReadingsChange() async throws {
+        var (c, src, db, clock) = try make()
+        func stale() throws -> [AlertRow] { try db.alerts().filter { $0.code == "meter.stale" } }
+        for _ in 0..<6 { clock.advance(300); await cycle(c, src, clock) }
+        XCTAssertEqual(try stale().count, 2)
+        c = Collector(source: src, db: db, config: c.config, clock: { [clock] in clock.date })
+        await c.evaluateAlerts(now: clock.date)
+        for _ in 0..<120 { clock.advance(300); await cycle(c, src, clock) } // 10 hours, into the night
+        XCTAssertEqual(try stale().count, 2)
+        XCTAssertTrue(try stale().allSatisfy { $0.resolvedAt == nil && $0.clearingSince == nil })
+        src.lock.withLock { src.imported += 1 } // the consumption meter only
+        for _ in 0..<2 { clock.advance(300); await cycle(c, src, clock) }
+        XCTAssertEqual(try db.alerts(openOnly: true).filter { $0.code == "meter.stale" }.map { $0.params["meter"] }, ["production"])
+    }
+
+    /// A joint that gets hot under load is cool at low output: that is no recovery. Normal at the
+    /// output it was hot at is.
+    func testHotspotRecoversOnlyUnderLoad() async throws {
+        var (c, src, db, clock) = try make()
+        let serials = (1...4).map { "E0000000000000\($0)" }, sick = "E00000000000004"
+        let g = try db.addPanelGroup(name: "AR-01", azimuth: 180, expectedCount: 4)
+        func set(kW: Double, heat: Double) { src.lock.withLock { src.pvKW = kW * 12; for sn in serials { src.panels[sn] = kW }; src.heat[sick] = heat } }
+        func run(minutes: Int) async { for _ in 0..<(minutes / 5) { clock.advance(300); await cycle(c, src, clock) } }
+        func hot() throws -> [AlertRow] { try db.alerts().filter { $0.code == "panel.hotspot" } }
+        set(kW: 0.25, heat: 42)
+        await cycle(c, src, clock)
+        try db.assignPanels(serials, to: g.id)
+        await run(minutes: 40)
+        XCTAssertEqual(try hot().map(\.params["kw"]), ["0.250"])
+        set(kW: 0.12, heat: 33); await run(minutes: 30)  // clouds
+        c = Collector(source: src, db: db, config: c.config, clock: { [clock] in clock.date })
+        await c.evaluateAlerts(now: clock.date)
+        await run(minutes: 10)
+        XCTAssertEqual(try hot().count, 1)
+        XCTAssertNil(try hot()[0].resolvedAt); XCTAssertNil(try hot()[0].clearingSince)
+        set(kW: 0.2, heat: 42); await run(minutes: 10)   // hot at less output: that is the new measure
+        XCTAssertEqual(try hot().map(\.params["kw"]), ["0.200"])
+        set(kW: 0.22, heat: 31); await run(minutes: 10)
+        XCTAssertEqual(try hot().count, 1)
+        XCTAssertNotNil(try hot()[0].resolvedAt)
+    }
+
+    /// Clouds, or a panel that stops reporting, say nothing about its output; a panel that can never be
+    /// compared is outside the rule.
+    func testLowOutputStaysWhileItCannotBeCompared() async throws {
+        let (c, src, db, clock) = try make()
+        let serials = (1...4).map { "E0000000000000\($0)" }, sick = "E00000000000004"
+        let g = try db.addPanelGroup(name: "AR-01", azimuth: 180, expectedCount: 4)
+        func set(_ kW: Double, _ low: Double) { src.lock.withLock { src.pvKW = kW * 12; for sn in serials { src.panels[sn] = sn == sick ? low : kW } } }
+        func run(minutes: Int) async { for _ in 0..<(minutes / 5) { clock.advance(300); await cycle(c, src, clock) } }
+        func low() throws -> [AlertRow] { try db.alerts().filter { $0.code == "panel.low_output" } }
+        set(0.25, 0.1); await cycle(c, src, clock)
+        try db.assignPanels(serials, to: g.id)
+        await run(minutes: 40)
+        XCTAssertEqual(try low().count, 1)
+        set(0.02, 0.02); await run(minutes: 20)                    // clouds: under 15 % of the rating
+        XCTAssertNil(try low()[0].resolvedAt)
+        set(0.25, 0.1); src.lock.withLock { src.frozen = [sick] }  // silent
+        await run(minutes: 45)
+        XCTAssertNotNil(try db.alerts(openOnly: true).first { $0.code == "panel.silent" })
+        XCTAssertNil(try low()[0].resolvedAt); XCTAssertNil(try low()[0].clearingSince)
+        src.lock.withLock { src.frozen = [] }; await run(minutes: 10)
+        XCTAssertEqual(try low().count, 1)
+        XCTAssertNil(try low()[0].resolvedAt)
+        try db.assignPanels([sick], to: nil); await run(minutes: 10)
+        XCTAssertNotNil(try low()[0].resolvedAt)
+    }
+
+    /// Weak array (< 15 % of the rating): no low judgement either.
+    func testLowOutputNeedsWorkingArray() async throws {
         let (c, src, db, clock) = try make()
         var config = c.config; config.ratedKW = 7.848
         await c.update(config: config)
@@ -480,11 +632,6 @@ final class CollectorTests: XCTestCase {
         }
         for _ in 0..<62 { clock.advance(60); await cycle(c, src, clock) }
         XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" }) // 0.9 kW < 15 % of 7.848
-        try db.raiseAlert(AlertEvent(code: .panelLowOutput, level: .warning, deviceSerial: "E00000000000004",
-                                     params: [:], raisedAt: clock.date))
-        clock.advance(8 * 3600) // 21:00 PST: panel rules are not judged at night
-        await c.evaluateAlerts(now: clock.date)
-        XCTAssertNil(try db.alerts(openOnly: true).first { $0.code == "panel.low_output" })
     }
 
     /// Once panels belong to arrays with an azimuth, they are compared within their orientation only.

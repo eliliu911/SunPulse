@@ -11,7 +11,8 @@ import Foundation
 /// - A panel silent since an earlier day counts from the start of today's production, so a morning
 ///   gap does not read "915 minutes". Once an alert has begun, its beginning stays.
 /// - Once silent, a panel stays silent until it reports again: a dip of the site's output that
-///   briefly makes the state "sleeping" does not resolve and re-raise the alert.
+///   briefly makes the state "sleeping" does not resolve and re-raise the alert, nor does a night.
+/// - A panel with an open alert of its own keeps it: a later gap of other panels does not take it over.
 public enum PanelSilence {
     public struct Panel: Sendable, Equatable {
         public var serial: String
@@ -33,18 +34,25 @@ public enum PanelSilence {
 
     /// - dayStart: local midnight; - daytimeSince: when the current production began;
     /// - held: subjects of this rule that held in the previous round or are still open, with their beginning;
+    /// - open: those of them that are open alerts;
     /// - window: how long without a report makes a panel silent.
     public static func conditions(code: String, panels: [Panel], dayStart: Date, daytimeSince: Date?,
-                                  held: [AlertKey: Date], silentAfter window: TimeInterval,
+                                  held: [AlertKey: Date], open: Set<AlertKey> = [], silentAfter window: TimeInterval,
                                   now: Date) -> [AlertKey: AlertEngine.Condition] {
         let groupKey = AlertKey(code)
         let groupSince = held[groupKey]
         let moment = min(sameMoment, window / 3)
         func heldSince(_ p: Panel) -> Date? { held[AlertKey(code, p.serial)] }
+        func hasOwn(_ p: Panel) -> Bool { open.contains(AlertKey(code, p.serial)) }
         func quiet(_ p: Panel) -> TimeInterval { now.timeIntervalSince(p.lastReport) }
+        /// Silent since the open group alert, or silent today while it is open. Not: a healthy panel
+        /// that has yet to report this morning while an older group alert is open.
+        func inGroup(_ p: Panel) -> Bool {
+            groupSince.map { p.lastReport <= $0.addingTimeInterval(moment) || p.lastReport >= dayStart } ?? false
+        }
 
         let silent = panels.filter { p in
-            p.offline || (quiet(p) >= window && (heldSince(p) != nil || groupSince != nil))
+            p.offline || (quiet(p) >= window && (heldSince(p) != nil || inGroup(p)))
         }
         guard !silent.isEmpty else { return [:] }
 
@@ -57,13 +65,13 @@ public enum PanelSilence {
             // Not heard since the open group alert began: still part of it.
             grouped.formUnion(silent.filter { heldSince($0) == nil && $0.lastReport <= groupSince.addingTimeInterval(moment) }.map(\.serial))
         }
-        for p in silent where !grouped.contains(p.serial) {
+        for p in silent where !grouped.contains(p.serial) && !hasOwn(p) {
             // Counts panels about to be silent too: their last reports may be some minutes apart.
-            let same = panels.filter { quiet($0) >= window - moment && together(p, $0) }
+            let same = panels.filter { quiet($0) >= window - moment && !hasOwn($0) && together(p, $0) }
             if same.count >= minGroup { grouped.formUnion(same.map(\.serial)) }
         }
         let half = max(minGroup, Int((Double(panels.count) * groupShare).rounded(.up)))
-        let rest = silent.filter { !grouped.contains($0.serial) }
+        let rest = silent.filter { !grouped.contains($0.serial) && !hasOwn($0) }
         if rest.count >= minGroup, groupSince != nil || silent.count >= half { grouped.formUnion(rest.map(\.serial)) }
 
         func minutes(_ since: Date) -> String { String(Int(max(0, now.timeIntervalSince(since)) / 60)) }
@@ -82,5 +90,21 @@ public enum PanelSilence {
             out[AlertKey(code, p.serial)] = .init(params: ["panel": p.label, "minutes": minutes(since)], since: since)
         }
         return out
+    }
+
+    /// Open alerts of this rule whose panels have all reported since it began (`open`: with their
+    /// beginning). Holds at any hour, so an alert from the afternoon can end in the evening, while a
+    /// panel that is still silent keeps its alert through the night.
+    public static func recovered(code: String, panels: [Panel], open: [AlertKey: Date],
+                                 silentAfter window: TimeInterval) -> Set<AlertKey> {
+        let moment = min(sameMoment, window / 3)
+        return Set(open.filter { key, since in
+            guard key.code == code else { return false }
+            // The stored beginning is in whole seconds.
+            if let serial = key.device {
+                return !panels.contains { $0.serial == serial && $0.lastReport < since.addingTimeInterval(1) }
+            }
+            return !panels.contains { $0.lastReport <= since.addingTimeInterval(moment) }
+        }.keys)
     }
 }

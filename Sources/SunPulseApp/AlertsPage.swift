@@ -166,7 +166,7 @@ struct AlertRowView: View {
                 HStack(spacing: 8) {
                     AlertStatusChip(alert: a)
                     Text(AlertPresentation.ruleName(a.code)).foregroundStyle(T.text3)
-                    Text(String(format: L("alerts.since"), AlertPresentation.time(a.start), a.minutes(now: Date())))
+                    Text(String(format: L("alerts.since"), AlertPresentation.time(a.start), AlertPresentation.lasted(a, now: Date())))
                         .foregroundStyle(T.text2)
                 }
                 .font(.system(size: 11))
@@ -239,9 +239,9 @@ struct AlertHistoryTable: View {
             }
             .width(min: 70, ideal: 80)
             TableColumn(L("alerts.col.duration")) { a in
-                Text(String(format: L("alerts.duration"), a.minutes(now: now))).monospacedDigit().foregroundStyle(.secondary)
+                Text(AlertPresentation.lasted(a, now: now)).monospacedDigit().foregroundStyle(.secondary)
             }
-            .width(min: 54, ideal: 60)
+            .width(min: 54, ideal: 96)
             TableColumn(L("alerts.col.status")) { a in AlertStatusChip(alert: a) }
                 .width(min: 56, ideal: 64)
         }
@@ -319,6 +319,7 @@ enum AlertPresentation {
         level == "critical" ? "xmark.octagon.fill" : level == "warning" ? "exclamationmark.triangle.fill" : "info.circle.fill"
     }
     static func color(_ level: String) -> Color { level == "critical" ? T.alert : level == "warning" ? T.warn : T.home }
+    static func lasted(_ a: APIAlert, now: Date) -> String { AlertEvent.duration(minutes: a.minutes(now: now), locale: uiLocale) }
     static func time(_ t: Int64) -> String {
         let d = Date(timeIntervalSince1970: TimeInterval(t))
         return Calendar.current.isDateInToday(d) ? d.formatted(.site(date: .omitted, time: .shortened))
@@ -336,7 +337,7 @@ struct CriticalAlertBanner: View {
                 Image(systemName: "xmark.octagon.fill")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.alertCenter.message(a)).font(.system(size: 13, weight: .semibold))
-                    Text(String(format: L("alerts.since"), AlertPresentation.time(a.start), a.minutes(now: Date()))
+                    Text(String(format: L("alerts.since"), AlertPresentation.time(a.start), AlertPresentation.lasted(a, now: Date()))
                          + (critical.count > 1 ? " · " + String(format: L("alerts.banner.more"), critical.count - 1) : ""))
                         .font(.system(size: 11)).opacity(0.85)
                 }

@@ -23,9 +23,9 @@ final class PanelSilenceTests: XCTestCase {
     let evening = 15.0 * 60
 
     func judge(_ panels: [PanelSilence.Panel], daytimeSince: Date?, held: [AlertKey: Date] = [:],
-               window: TimeInterval = 1800) -> [AlertKey: AlertEngine.Condition] {
+               open: Set<AlertKey> = [], window: TimeInterval = 1800) -> [AlertKey: AlertEngine.Condition] {
         PanelSilence.conditions(code: code, panels: panels, dayStart: midnight, daytimeSince: daytimeSince, held: held,
-                                silentAfter: window, now: now)
+                                open: open, silentAfter: window, now: now)
     }
 
     func testManySilentTogetherIsOneSiteAlert() {
@@ -88,6 +88,40 @@ final class PanelSilenceTests: XCTestCase {
         // Another panel failing later is a fault of its own.
         XCTAssertEqual(Set(judge(panels(24, silent: [1: 90, 4: 90, 9: 40]), daytimeSince: ago(300), held: held).keys), [site, one(9)])
         XCTAssertTrue(judge(panels(24, silent: [:]), daytimeSince: ago(300), held: held).isEmpty)
+    }
+
+    /// A panel that died yesterday afternoon keeps its alert when the others are missing this morning:
+    /// taking it into the site alert would end its own ("mute until it recovers") and notify again.
+    func testOpenAlertIsNotTakenOverByAGap() {
+        var silent = same(0..<24, evening); silent[7] = evening + 180
+        let began = ago(evening + 180)
+        let c = judge(panels(24, silent: silent), daytimeSince: sunrise, held: [one(7): began], open: [one(7)])
+        XCTAssertEqual(Set(c.keys), [site, one(7)])
+        XCTAssertEqual(c[site]?.params["count"], "23")
+        XCTAssertEqual(c[one(7)]?.since, began)
+        // Not reported on yet: part of the gap, as before.
+        XCTAssertEqual(Array(judge(panels(24, silent: silent), daytimeSince: sunrise, held: [one(7): began]).keys), [site])
+    }
+
+    /// Five panels dead since yesterday noon; early this morning the healthy ones have yet to report.
+    func testOldGroupAlertDoesNotCountPanelsStillAsleep() {
+        var silent = same(0..<24, evening)
+        for i in 0..<5 { silent[i] = evening + 270 }
+        let c = judge(panels(24, silent: silent, offline: false), daytimeSince: nil, held: [site: ago(evening + 270)], open: [site])
+        XCTAssertEqual(c[site]?.params["count"], "5")
+        XCTAssertEqual(c[site]?.params["panels"], "P0 P1 P2 P3 P4")
+    }
+
+    func testRecoveredOnlyOnceReportedAgain() {
+        let open = [one(3): ago(300), site: ago(200)]
+        func back(_ silent: [Int: Double]) -> Set<AlertKey> {
+            PanelSilence.recovered(code: code, panels: panels(24, silent: silent), open: open, silentAfter: 1800)
+        }
+        // Evening: everyone is quiet by now. P3 and the group's P5 were not heard again; the rest were.
+        let asleep = same(0..<24, 100)
+        XCTAssertEqual(back(asleep.merging([3: 300, 5: 200]) { $1 }), [])
+        XCTAssertEqual(back(asleep.merging([5: 200]) { $1 }), [one(3)])
+        XCTAssertEqual(back(asleep), [one(3), site])
     }
 
     func testMidDaySilenceCountsFromLastReport() {
