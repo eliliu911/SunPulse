@@ -37,6 +37,10 @@ final class AppModel {
     var todayPower: [APIPowerPoint] = []
     /// Today's 15-minute energy; nil when sunpulsed does not provide it.
     var todaySlots: [APIEnergySlot]? = []
+    /// Today's 15-minute energy per panel, for the shares in the replay (sunpulsed adds to it once an
+    /// hour, so every 10 minutes is enough; empty with an older sunpulsed).
+    var todayPanelSlots: [String: [APIInverterSlot]] = [:]
+    @ObservationIgnored private var lastPanelSlots = Date.distantPast
     /// Data gaps today (energy known only in total) — hourly bars mark these hours as missing.
     var todayGaps: [APIEnergyGap] = []
     /// Set by the update note: Settings scrolls to About › What's new.
@@ -330,6 +334,11 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: .sunPulseOpenAlerts, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.section = .alerts }
         }
+        #if DEBUG || SUNPULSE_DEV
+        // `-SunPulseReplayAt 10.5`: the overview opens replaying 10:30 of today (for screenshots).
+        let hour = UserDefaults.standard.double(forKey: "SunPulseReplayAt")
+        if hour > 0 { replayTime = min(Date(), LocalDay.start(Date()).addingTimeInterval(hour * 3600)) }
+        #endif
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -428,6 +437,12 @@ final class AppModel {
         if let gaps = try? await c.energyGaps(from: start, to: now.addingTimeInterval(60)) { todayGaps = gaps }
         else if !sameDay { todayGaps = [] }
         inverters = (try? await c.inverters()) ?? inverters
+        if !sameDay || now.timeIntervalSince(lastPanelSlots) >= 600 {
+            if let s = try? await c.panelSlots(from: start, to: now.addingTimeInterval(60), serials: inverters.map(\.serial)) {
+                todayPanelSlots = Dictionary(grouping: s, by: \.serial)
+                lastPanelSlots = now
+            } else if !sameDay { todayPanelSlots = [:] }
+        }
         meters = (try? await c.meters()) ?? meters
         gateway = (try? await c.gateway()) ?? gateway
         if now.timeIntervalSince(lastHealth) >= 300 {

@@ -5,6 +5,14 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.28] - 2026-12-24
+
+### 简体中文
+- 总览回放：“今日能量流向”按所选时刻各阵列、各面板已发的电量分摊。以前回放时用的是现在的占比，例如晚上回放上午 10 点，西面会显示占 43%，实际只有 18%。卡片说明会写明截止时刻。
+
+### English
+- Overview replay: "Today's energy flow" now shares the solar total by what each array and panel had made by the chosen moment. It used to apply the shares of now: replaying 10 am in the evening showed 43% for the west array instead of 18%. The note on the card names the moment.
+
 ## [0.11.27] - 2026-12-24
 
 ### 简体中文

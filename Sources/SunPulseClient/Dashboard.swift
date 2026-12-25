@@ -83,6 +83,29 @@ public enum Replay {
                              exportedKWh: s.exportedKWh * f, loadKWh: s.loadKWh * f)
     }
 
+    /// Each panel's energy today up to `time`, for sharing the solar total at that moment.
+    /// - slots: today's 15-minute energy per serial (sunpulsed adds to it once an hour);
+    /// - counters: today's energy per serial up to `now`: what the slots do not hold yet lies between
+    ///   the panel's last slot and now.
+    /// A slot after a silence holds the energy of the whole silence, so it is spread over it.
+    public static func panelEnergy(at time: Date, slots: [String: [APIInverterSlot]], counters: [String: Double],
+                                   now: Date = Date(), calendar: Calendar = .current) -> [String: Double] {
+        let t = time.timeIntervalSince1970
+        func share(_ kWh: Double, _ a: Double, _ b: Double) -> Double { b > a ? kWh * min(1, max(0, (t - a) / (b - a))) : t >= b ? kWh : 0 }
+        var out: [String: Double] = [:]
+        for (serial, counter) in counters {
+            var sum = 0.0, booked = 0.0, end: Double?
+            for s in (slots[serial] ?? []).sorted(by: { $0.slot < $1.slot }) {
+                let a = end ?? Double(s.slot), b = Double(s.slot) + 900
+                if let k = s.kWh, k > 0 { sum += share(k, a, b); booked += k }
+                end = b
+            }
+            let from = end ?? calendar.startOfDay(for: now).timeIntervalSince1970
+            out[serial] = sum + share(max(0, counter - booked), from, now.timeIntervalSince1970)
+        }
+        return out
+    }
+
     /// Solar-derived sunrise/sunset from the PV curve (first/last point above 20 W), if any.
     public static func solarWindow(_ points: [APIPowerPoint], threshold: Double = 0.02) -> (rise: Date, set: Date)? {
         let on = points.filter { $0.pvKW > threshold }

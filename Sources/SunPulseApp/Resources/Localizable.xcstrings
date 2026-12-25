@@ -13399,6 +13399,22 @@
         }
       }
     },
+    "sankey.note.replay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽度代表今天到 %@ 为止的电量。光伏总量来自发电电表，各阵列、各面板按自己计数器的占比分摊；鼠标移到色带或节点上可以看具体数值和占比。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Width is today's energy up to %@. The solar total is the production meter's; arrays and panels share it in proportion to their own counters. Hover over a band or a node for its figure and share."
+          }
+        }
+      }
+    },
     "panels.display.hologram": {
       "localizations": {
         "zh-Hans": {

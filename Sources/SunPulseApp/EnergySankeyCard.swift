@@ -45,7 +45,7 @@ struct EnergySankeyCard: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(accessibilityText)
-            Text(L("sankey.note")).font(.system(size: 10)).foregroundStyle(T.text3)
+            Text(model.replayTime.map { String(format: L("sankey.note.replay"), Clock.hm($0)) } ?? L("sankey.note")).font(.system(size: 10)).foregroundStyle(T.text3)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .card()
@@ -66,9 +66,12 @@ struct EnergySankeyCard: View {
         let today = LocalDay.start(Date())
         let pv = max(0, totals.pvKWh), export = min(max(0, totals.exportedKWh), pv)
         let panels = model.panelSummary.panels
-        // Today's counter of panels that reported today (a stale counter is yesterday's).
-        let weights = panels.map { p in (p.id, p.lastReport >= today ? (p.inverter.todayKWh ?? 0) : 0) }
-        let share = Dictionary(Sankey.apportion(pv, weights), uniquingKeysWith: { a, _ in a })
+        // Today's counter of panels that reported today (a stale counter is yesterday's); in the
+        // replay what each panel had made by then.
+        var energy = Dictionary(panels.map { p in (p.id, p.lastReport >= today ? (p.inverter.todayKWh ?? 0) : 0) },
+                                uniquingKeysWith: { a, _ in a })
+        if let time = model.replayTime { energy = Replay.panelEnergy(at: time, slots: model.todayPanelSlots, counters: energy) }
+        let share = Dictionary(Sankey.apportion(pv, energy.map { ($0.key, $0.value) }), uniquingKeysWith: { a, _ in a })
         let byID = Dictionary(panels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let groups = model.panelArrays(panels.filter { (share[$0.id] ?? 0) > 0 })
         let arrayKeys = groups.map(\.key)

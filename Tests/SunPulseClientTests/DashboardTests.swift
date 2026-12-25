@@ -132,6 +132,35 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(w.set, pts[2].date)
     }
 
+    /// Replay shares: what each panel had made by the moment, not its share of now.
+    func testPanelEnergyAtAMoment() {
+        let base = Int64(dayStart.timeIntervalSince1970)
+        func slot(_ sn: String, _ s: Int64, _ kWh: Double?) -> APIInverterSlot {
+            APIInverterSlot(slot: base + s, serial: sn, kwAvg: 0, kwMax: 0, kWh: kWh, heatsinkAvg: nil, heatsinkMax: nil, samples: 3)
+        }
+        // "east" works in the morning, "west" in the afternoon; "gap" was silent 10:15–11:45.
+        let slots = ["east": [slot("east", 36_000, 0.2), slot("east", 36_900, 0.2), slot("east", 50_400, nil)],
+                     "west": [slot("west", 36_000, 0), slot("west", 49_500, 0), slot("west", 50_400, 0.1)],
+                     "gap": [slot("gap", 36_000, 0.1), slot("gap", 42_300, 0.7)]]
+        let counters = ["east": 0.4, "west": 0.5, "gap": 0.8, "new": 0.6]
+        let now = dayStart.addingTimeInterval(54_000) // 15:00; the slots end at 14:15 (gap: 12:00)
+        func at(_ s: TimeInterval) -> [String: Double] {
+            Replay.panelEnergy(at: dayStart.addingTimeInterval(s), slots: slots, counters: counters, now: now, calendar: cal)
+        }
+        XCTAssertEqual(at(36_450)["east"] ?? 0, 0.1, accuracy: 1e-9) // half of the first slot
+        XCTAssertEqual(at(37_800)["east"] ?? 0, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(at(37_800)["west"] ?? 0, 0, accuracy: 1e-9)
+        // The silence's energy lies in the silence: half of it at its middle.
+        XCTAssertEqual(at(40_050)["gap"] ?? 0, 0.1 + 0.35, accuracy: 1e-9)
+        // Not in a slot yet: between the last slot and now; at now it is the counter, as in live mode.
+        XCTAssertEqual(at(52_650)["west"] ?? 0, 0.1 + 0.2, accuracy: 1e-9)
+        for (sn, kWh) in counters { XCTAssertEqual(at(54_000)[sn] ?? 0, kWh, accuracy: 1e-9) }
+        // No slots at all (older sunpulsed): in proportion to the counters, as before.
+        let old = Replay.panelEnergy(at: dayStart.addingTimeInterval(27_000), slots: [:], counters: counters, now: now, calendar: cal)
+        for (sn, kWh) in counters { XCTAssertEqual(old[sn] ?? 0, kWh / 2, accuracy: 1e-9) }
+        XCTAssertNil(at(40_000)["gone"])
+    }
+
     func inverter(_ sn: String, _ kW: Double, ts: Int64) -> APIInverter {
         APIInverter(ts: ts, serial: sn, model: nil, measuredAt: ts, acKW: kW)
     }
