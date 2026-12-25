@@ -88,17 +88,45 @@ final class DashboardTests: XCTestCase {
         let pts = [APIPowerPoint(ts: base + 36_000, pvKW: 1, gridKW: 0.5, loadKW: 1.5, samples: 1),
                    APIPowerPoint(ts: base + 43_200, pvKW: 4, gridKW: -2, loadKW: 2, samples: 1),
                    APIPowerPoint(ts: base + 50_400, pvKW: 2, gridKW: 0, loadKW: 2, samples: 1)]
-        let hours = [HourEnergy(hour: dayStart.addingTimeInterval(36_000), pvKWh: 1, importedKWh: 0.5),
-                     HourEnergy(hour: dayStart.addingTimeInterval(43_200), pvKWh: 4, exportedKWh: 2)]
-        let s = Replay.snapshot(at: dayStart.addingTimeInterval(40_000), points: pts, hours: hours, live: nil, day: "2026-11-22")
+        // 10:00–11:00: 0.25 kWh PV and 0.125 kWh import per quarter; 12:00–13:00: 1 kWh PV, 0.5 kWh export.
+        let slots = (0..<4).map { APIEnergySlot(slot: base + 36_000 + $0 * 900, pvKWh: 0.25, importedKWh: 0.125, exportedKWh: 0, loadKWh: 0.375) }
+            + (0..<4).map { APIEnergySlot(slot: base + 43_200 + $0 * 900, pvKWh: 1, importedKWh: 0, exportedKWh: 0.5, loadKWh: 0.5) }
+        let end = dayStart.addingTimeInterval(60_000)
+        func at(_ s: TimeInterval, now: Date? = nil, gaps: [APIEnergyGap] = []) -> DaySnapshot {
+            Replay.snapshot(at: dayStart.addingTimeInterval(s), points: pts, slots: slots, gaps: gaps, live: nil, day: "2026-11-22",
+                            now: now ?? end, calendar: cal)
+        }
+        let s = at(40_000)
         XCTAssertEqual(s.live?.pvKW, 1)
         XCTAssertEqual(s.hours.count, 1)
-        XCTAssertEqual(s.totals.pvKWh, 1)
-        XCTAssertEqual(s.totals.loadKWh, 1.5)
+        XCTAssertEqual(s.totals.pvKWh, 1, accuracy: 1e-9)
+        XCTAssertEqual(s.totals.loadKWh, 1.5, accuracy: 1e-9)
         XCTAssertEqual(s.peakPV?.kW, 1)
-        let noon = Replay.snapshot(at: dayStart.addingTimeInterval(45_000), points: pts, hours: hours, live: nil, day: "2026-11-22")
-        XCTAssertEqual(noon.peakPV?.kW, 4)
-        XCTAssertEqual(noon.totals.exportedKWh, 2)
+
+        // Only the energy up to the moment: 10:05 is a third of the first quarter, not the whole hour.
+        XCTAssertEqual(at(36_300).totals.pvKWh, 0.25 / 3, accuracy: 1e-9)
+        XCTAssertEqual(at(36_300).hours.first?.pvKWh ?? 0, 0.25 / 3, accuracy: 1e-9)
+        XCTAssertEqual(at(36_000).totals.pvKWh, 0)
+        XCTAssertTrue(at(36_000).hours.isEmpty)
+        XCTAssertEqual(at(45_000).totals.pvKWh, 3, accuracy: 1e-9)
+        XCTAssertEqual(at(45_000).totals.exportedKWh, 1, accuracy: 1e-9)
+        XCTAssertEqual(at(45_000).peakPV?.kW, 4)
+        // The slot of now holds energy only up to now: five minutes into it, 12:04 is 4/5 of it.
+        XCTAssertEqual(at(43_440, now: dayStart.addingTimeInterval(43_500)).totals.pvKWh, 1 + 0.8, accuracy: 1e-9)
+        XCTAssertEqual(at(43_500, now: dayStart.addingTimeInterval(43_500)).totals.pvKWh, 2, accuracy: 1e-9)
+
+        // An outage counts once it is over; one from yesterday never does.
+        let gaps = [APIEnergyGap(from: base - 3600, to: base + 600, pvKWh: 9, importedKWh: 9, exportedKWh: 9),
+                    APIEnergyGap(from: base + 39_600, to: base + 43_000, pvKWh: 2, importedKWh: 0.5, exportedKWh: 1)]
+        XCTAssertEqual(at(42_000, gaps: gaps).totals.pvKWh, 1, accuracy: 1e-9)
+        XCTAssertEqual(at(43_100, gaps: gaps).totals.pvKWh, 3, accuracy: 1e-9)
+        XCTAssertEqual(at(43_100, gaps: gaps).totals.importedKWh, 1, accuracy: 1e-9)
+        XCTAssertEqual(at(43_100, gaps: gaps).totals.exportedKWh, 1, accuracy: 1e-9)
+
+        // Without slots (older sunpulsed) the energy comes from the curve up to the moment.
+        let old = Replay.snapshot(at: dayStart.addingTimeInterval(45_000), points: pts, slots: nil, live: nil, day: "2026-11-22",
+                                  now: end, calendar: cal)
+        XCTAssertEqual(old.totals.pvKWh, 5.0 / 12, accuracy: 1e-9)
         let w = try XCTUnwrap(Replay.solarWindow(pts))
         XCTAssertEqual(w.rise, pts[0].date)
         XCTAssertEqual(w.set, pts[2].date)

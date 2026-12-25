@@ -5,6 +5,20 @@ Every release that ships gets a new version (`VERSION`) and an entry here, newes
 `scripts/bump-version.sh patch|minor` adds the stub; `scripts/make-app.sh` refuses a release build
 without one. The app shows the latest entries in Settings › About.
 
+## [0.11.27] - 2026-12-24
+
+### 简体中文
+- 几块面板同一时刻停报（3 块以上，最后一次报文相差不超过 10 分钟）时，只发一条告警并列出是哪几块；以前少于一半时会每块各发一条（12-09 有 10 条，12-14 有 5 条）。先后各自停报的面板仍单独告警。
+- 这条告警会一直保留到其中每块都重新报文，陆续恢复时不会再为最后几块另发告警。
+- “已停报多少分钟”不再因为中途云遮、出力短暂下降而跳变。
+- 总览回放：“今日”电量只算到所选时刻。以前会把那一整个小时都算进去，最多偏大约 3.8 kWh；已结束的断线期间的电量现在也计入。
+
+### English
+- When panels go silent at the same moment (3 or more, last reports within 10 minutes), there is now one alert that names them. With fewer than half of the panels it used to be one alert per panel (10 on 9 Dec, 5 on 14 Dec). Panels that go silent at different times still get their own alerts.
+- That alert stays until each of its panels reports again, so a recovery in steps no longer raises new alerts for the last ones.
+- The minutes of silence no longer jump when the site's output dips for a moment.
+- Overview replay: "today" energy now stops at the chosen moment. It used to include the whole hour, up to about 3.8 kWh too much. Energy from an outage that has ended is now counted too.
+
 ## [0.11.26] - 2026-12-24
 
 ### 简体中文

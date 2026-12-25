@@ -35,7 +35,8 @@ final class AppModel {
     var today: APIEnergy?
     var yesterdaySameTime: HourTotals?
     var todayPower: [APIPowerPoint] = []
-    var todayHours: [HourEnergy] = []
+    /// Today's 15-minute energy; nil when sunpulsed does not provide it.
+    var todaySlots: [APIEnergySlot]? = []
     /// Data gaps today (energy known only in total) — hourly bars mark these hours as missing.
     var todayGaps: [APIEnergyGap] = []
     /// Set by the update note: Settings scrolls to About › What's new.
@@ -281,7 +282,8 @@ final class AppModel {
     /// Everything the overview shows, for the selected moment.
     var snapshot: DaySnapshot {
         let t = replayTime ?? Date()
-        var s = Replay.snapshot(at: t, points: todayPower, hours: todayHours, live: isLive ? live : nil, day: dayString)
+        var s = Replay.snapshot(at: t, points: todayPower, slots: todaySlots, gaps: todayGaps,
+                                live: isLive ? live : nil, day: dayString)
         if isLive, let today { s.totals = today } // exact counters in live mode
         return s
     }
@@ -414,15 +416,14 @@ final class AppModel {
         }
         todayPower = (try? await c.power(from: start, to: now.addingTimeInterval(60), step: 300)) ?? (sameDay ? todayPower : [])
         if let slots = try? await c.energySlots(from: yStart, to: now.addingTimeInterval(60)) {
-            let todaySlots = slots.filter { $0.slot >= Int64(start.timeIntervalSince1970) }
-            todayHours = Hourly.fromSlots(todaySlots)
+            todaySlots = slots.filter { $0.slot >= Int64(start.timeIntervalSince1970) }
             let sameTime = Int64(now.addingTimeInterval(-86_400).timeIntervalSince1970)
             let ySlots = slots.filter { $0.slot < Int64(start.timeIntervalSince1970) && $0.slot <= sameTime }
             yesterdaySameTime = ySlots.isEmpty ? nil : HourTotals(imported: ySlots.reduce(0) { $0 + $1.importedKWh },
                                                                   exported: ySlots.reduce(0) { $0 + $1.exportedKWh },
                                                                   pv: ySlots.reduce(0) { $0 + $1.pvKWh })
         } else {
-            todayHours = Hourly.estimate(from: todayPower, step: 300) // older sunpulsed without slots
+            todaySlots = nil // older sunpulsed without slots: estimated from the power curve
         }
         if let gaps = try? await c.energyGaps(from: start, to: now.addingTimeInterval(60)) { todayGaps = gaps }
         else if !sameDay { todayGaps = [] }

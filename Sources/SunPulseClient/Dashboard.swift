@@ -34,7 +34,7 @@ public struct DaySnapshot: Equatable, Sendable {
     public var time: Date
     public var live: APILive?
     public var totals: APIEnergy
-    /// Hours of today up to `time` (later hours omitted).
+    /// Hours of today up to `time` (later hours omitted, the current one only as far as `time`).
     public var hours: [HourEnergy]
     public var peakPV: (kW: Double, at: Date)?
 
@@ -45,10 +45,11 @@ public struct DaySnapshot: Equatable, Sendable {
 }
 
 public enum Replay {
-    /// - points: today's power curve; - hours: today's hourly energy; - live: latest live sample
-    ///   (used when `time` is at/after it, so live mode shows exact current values).
-    public static func snapshot(at time: Date, points: [APIPowerPoint], hours: [HourEnergy],
-                                live: APILive?, day: String) -> DaySnapshot {
+    /// - points: today's power curve; - slots: today's 15-minute energy (nil: an older sunpulsed, energy
+    ///   is estimated from `points`); - gaps: outages, counted in the totals once they are over;
+    /// - live: latest live sample (used when `time` is at/after it, so live mode shows exact current values).
+    public static func snapshot(at time: Date, points: [APIPowerPoint], slots: [APIEnergySlot]?, gaps: [APIEnergyGap] = [],
+                                live: APILive?, day: String, now: Date = Date(), calendar: Calendar = .current) -> DaySnapshot {
         let past = points.filter { $0.date <= time }
         var current: APILive?
         if let live, live.date <= time.addingTimeInterval(1), time.timeIntervalSince(live.date) < 900 {
@@ -56,12 +57,30 @@ public enum Replay {
         } else if let p = past.last {
             current = APILive(ts: p.ts, pvKW: p.pvKW, gridKW: p.gridKW, loadKW: p.loadKW)
         }
-        let hrs = hours.filter { $0.hour <= time }
+        let hrs = slots.map { Hourly.fromSlots($0.compactMap { part($0, until: time, now: now) }, calendar: calendar) }
+            ?? Hourly.estimate(from: past, step: 300, calendar: calendar)
         var t = APIEnergy(period: day, pvKWh: 0, importedKWh: 0, exportedKWh: 0, loadKWh: 0)
         for h in hrs { t.pvKWh += h.pvKWh; t.importedKWh += h.importedKWh; t.exportedKWh += h.exportedKWh }
+        // An outage's energy is known only as a whole; one that began yesterday is in no day's total.
+        let dayStart = calendar.startOfDay(for: time)
+        for g in gaps where g.start >= dayStart && g.end <= time {
+            t.pvKWh += g.pvKWh; t.importedKWh += g.importedKWh; t.exportedKWh += g.exportedKWh
+        }
         t.loadKWh = max(0, t.pvKWh + t.importedKWh - t.exportedKWh)
         let peak = past.max { $0.pvKW < $1.pvKW }.flatMap { $0.pvKW > 0.02 ? ($0.pvKW, $0.date) : nil }
         return DaySnapshot(time: time, live: current, totals: t, hours: hrs, peakPV: peak)
+    }
+
+    /// The energy of a 15-minute slot up to `time`: all of it once the slot is over, an even share while
+    /// it runs (the slot of `now` holds energy only up to now), nil before it.
+    static func part(_ s: APIEnergySlot, until time: Date, now: Date) -> APIEnergySlot? {
+        let start = Date(timeIntervalSince1970: TimeInterval(s.slot))
+        let end = min(start.addingTimeInterval(900), max(now, time))
+        guard time > start else { return nil }
+        guard time < end else { return s }
+        let f = time.timeIntervalSince(start) / end.timeIntervalSince(start)
+        return APIEnergySlot(slot: s.slot, pvKWh: s.pvKWh * f, importedKWh: s.importedKWh * f,
+                             exportedKWh: s.exportedKWh * f, loadKWh: s.loadKWh * f)
     }
 
     /// Solar-derived sunrise/sunset from the PV curve (first/last point above 20 W), if any.

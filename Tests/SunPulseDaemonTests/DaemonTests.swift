@@ -426,6 +426,32 @@ final class CollectorTests: XCTestCase {
         XCTAssertEqual(try PanelInventory.rows(db: db, config: c.config, now: clock.date)[1].status, "offline")
     }
 
+    /// 12-14: 5 of 24 panels stopped at one moment. Fewer than half, but one gap: one alert from the
+    /// first to the last of them.
+    func testPanelsSilentTogetherAreOneAlert() async throws {
+        let (c, src, db, clock) = try make()
+        let serials = (1...8).map { "E0000000000000\($0)" }
+        src.lock.withLock { src.pvKW = 3.0; for sn in serials { src.panels[sn] = 0.25 } }
+        for _ in 0..<40 { clock.advance(60); await cycle(c, src, clock) }
+        func silent(openOnly: Bool = true) throws -> [AlertRow] { try db.alerts(openOnly: openOnly).filter { $0.code == "panel.silent" } }
+        src.lock.withLock { src.frozen = Set(serials.prefix(3)) }
+        for _ in 0..<32 { clock.advance(60); await cycle(c, src, clock) }
+        let a = try XCTUnwrap(silent().first)
+        XCTAssertEqual(try silent().count, 1)
+        XCTAssertNil(a.deviceSerial)
+        XCTAssertEqual(a.params["count"], "3")
+        XCTAssertEqual(a.params["panels"], "P01 P02 P03")
+        // Two report again: still that alert, now about the last one.
+        src.lock.withLock { src.frozen = [serials[2]] }
+        for _ in 0..<10 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertEqual(try silent().map(\.id), [a.id])
+        XCTAssertEqual(try silent().first?.params["panels"], "P03")
+        src.lock.withLock { src.frozen = [] }
+        for _ in 0..<8 { clock.advance(60); await cycle(c, src, clock) }
+        XCTAssertTrue(try silent().isEmpty)
+        XCTAssertEqual(try silent(openOnly: false).count, 1)
+    }
+
     /// Late afternoon: big differences between panels are orientation / shading, not faults.
     func testLowOutputSuppressedAtLowSunAndResolved() async throws {
         let (c, src, db, clock) = try make()

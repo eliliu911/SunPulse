@@ -78,17 +78,20 @@ extension Collector {
                 let labels = PanelAnalysis.labels(serials: panels.map(\.serial))
                 if !judged { low.judged = false }
                 let window = cfg.panelAlertMinutes * 60
-                let held = Set(alerts.since.keys.filter { $0.code == silentRule.code })
-                    .union(try db.openAlertStates().filter { $0.key.code == silentRule.code && $0.status != .resolved }.map(\.key))
+                var held = alerts.since.filter { $0.key.code == silentRule.code }
+                for o in try db.openAlertStates() where o.key.code == silentRule.code && held[o.key] == nil { held[o.key] = o.startedAt }
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = tz
                 silent.conditions = PanelSilence.conditions(
                     code: silentRule.code,
                     panels: panels.map { p in
-                        let last = Date(timeIntervalSince1970: TimeInterval(p.ts))
-                        return .init(serial: p.serial, label: labels[p.serial] ?? p.serial, lastReport: last,
-                                     offline: p.status == PanelState.offline.rawValue, stale: now.timeIntervalSince(last) >= window)
+                        .init(serial: p.serial, label: labels[p.serial] ?? p.serial,
+                              lastReport: Date(timeIntervalSince1970: TimeInterval(p.ts)),
+                              offline: p.status == PanelState.offline.rawValue)
                     },
+                    dayStart: calendar.startOfDay(for: now),
                     daytimeSince: try db.daytimeSince(thresholdKW: cfg.daylightRatedKW * PanelAnalysis.daytimeShare),
-                    held: held, now: now)
+                    held: held, silentAfter: window, now: now)
                 for p in panels {
                     let label = labels[p.serial] ?? p.serial
                     switch PanelState(rawValue: p.status ?? "") ?? .sleeping {

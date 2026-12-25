@@ -47,7 +47,11 @@ public struct AlertEvent: Sendable, Equatable, Codable {
         switch code {
         case .panelSilent:
             if let count = p["count"] {
-                // Site-level: many panels silent together (a gateway-side data gap).
+                // Site-level: panels silent together (a gateway-side data gap); named while they are few.
+                if let names = p["panels"] {
+                    return String(localized: "alert.panel.silent_some \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(Int(p["minutes"] ?? "") ?? 0) \(names)",
+                                  bundle: bundle, locale: locale)
+                }
                 return String(localized: "alert.panel.silent_many \(Int(count) ?? 0) \(Int(p["total"] ?? "") ?? 0) \(Int(p["minutes"] ?? "") ?? 0)",
                               bundle: bundle, locale: locale)
             }
